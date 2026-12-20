@@ -1,0 +1,3164 @@
+import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import geography from '../../data/geography.json';
+import {
+  CARGO_COLORS,
+  CLOSURE_POLYS,
+  FACTION_COLORS,
+  FOURTH_STYLES,
+  HOUSE_COLORS,
+  IND_COLORS,
+  ISLANDS,
+  OIL_COLORS,
+  PICKET_KEYS,
+  PLACES_LOOKUP,
+  REVIEW_STATUS_META,
+  SEAL_COLORS,
+  SEAS,
+  SERV_COLORS,
+  TIER_STYLES,
+} from '../../data/seedWorld';
+import {
+  getConnectedEntityIds,
+  RELATION_META,
+  resolveEntityAnchor,
+} from '../../engine/graph';
+import {
+  computeGroupSummary,
+  computeNodeMetrics,
+  DEFAULT_GROWTH_CONFIG,
+  formatPopulationK,
+} from '../../engine/math';
+import { buildCoupledFrontPolygons } from '../../engine/topology';
+import type {
+  AgeEra,
+  CatalogItem,
+  EntityRef,
+  GraphEntityKind,
+  LayerKey,
+  LineCategory,
+  LonLat,
+  MapNode,
+  MapTool,
+  MilitaryUnit,
+  NodeCategory,
+  PendingProposal,
+  RelationType,
+  ReviewStatus,
+  SelectionTarget,
+  WorldBaseMap,
+  ZoneCategory,
+} from '../../types/world';
+import {
+  computeTravelEstimates,
+  distToSegmentSq,
+  formatCoord,
+  lonLatToXY,
+  pointInPolygon,
+  polygonCentroid,
+  polylineKm,
+  PROJ,
+  PX_PER_KM,
+  xyToLonLat,
+} from '../../utils/geo';
+
+export interface SituationMapHandle {
+  flyTo: (lon: number, lat: number, zoom: number) => void;
+  zoomBy: (factor: number) => void;
+  resetView: () => void;
+  exportPng: () => void;
+  finishActiveDrawing: () => void;
+  cancelActiveDrawing: () => void;
+  clearMeasurement: () => void;
+}
+
+export type CanvasDropPayload =
+  | { source: 'catalog'; catalogId: string }
+  | { source: 'age'; sourceAgeId: string; kind: 'unit' | 'node' | 'line' | 'zone'; entityId: string };
+
+interface SituationMapCanvasProps {
+  age: AgeEra;
+  baseMap: WorldBaseMap;
+  proposals: PendingProposal[];
+  layers: Record<LayerKey, boolean>;
+  tool: MapTool;
+  placeKind: NodeCategory | 'unit';
+  activeStampItem: CatalogItem | null;
+  drawLineCategory: LineCategory;
+  drawZoneCategory: ZoneCategory;
+  drawCoupledFrontMode: boolean;
+  linkRelation: RelationType;
+  drawFaction: string;
+  selection: SelectionTarget;
+  multiSelection: EntityRef[];
+  highlightFlaggedOnly: boolean;
+  onSelect: (sel: SelectionTarget) => void;
+  onMultiSelect: (refs: EntityRef[]) => void;
+  onPlaceAt: (lon: number, lat: number) => void;
+  onStampAt: (lon: number, lat: number) => void;
+  onDropPayloadAt: (payload: CanvasDropPayload, lon: number, lat: number) => void;
+  onCommitLine: (pts: LonLat[]) => void;
+  onCommitZone: (pts: LonLat[]) => void;
+  onCommitLink: (
+    fromKind: GraphEntityKind,
+    fromId: string,
+    toKind: GraphEntityKind,
+    toId: string
+  ) => void;
+  onMoveUnit: (id: string, lon: number, lat: number) => void;
+  onMoveNode: (id: string, lon: number, lat: number) => void;
+  onMoveGroupBy: (id: string, dLon: number, dLat: number) => void;
+  onToggleGroupCollapsed: (id: string) => void;
+  onUpdateLinePts: (id: string, pts: LonLat[]) => void;
+  onUpdateZonePts: (id: string, pts: LonLat[]) => void;
+  onUpdateCoupledFrontArc: (id: string, arcPts: LonLat[]) => void;
+  onPushHistory: () => void;
+  onOpenLocalPlan: (planId: string) => void;
+}
+
+interface CompiledGeo {
+  land: Path2D[];
+  landCombined: Path2D;
+  landFine: Path2D[];
+  lakes: Path2D[];
+  rivers: Path2D[];
+  ranges: { path: Path2D; name: string }[];
+  world: Path2D[];
+  worldB: Path2D[];
+  worldN: [string, number, number][];
+  reliefRect: [number, number, number, number];
+}
+
+interface Camera {
+  x: number;
+  y: number;
+  k: number; // screen pixels per map unit (0.42 up to 90!)
+}
+
+interface HoverInfo {
+  title: string;
+  subtitle: string;
+  reviewNote?: string;
+  reviewStatus?: ReviewStatus;
+  x: number;
+  y: number;
+}
+
+let cachedCompiledGeo: CompiledGeo | null = null;
+function getCompiledGeo(): CompiledGeo {
+  if (cachedCompiledGeo) return cachedCompiledGeo;
+  const land = (geography.land as string[]).map((d) => new Path2D(d));
+  const landCombined = new Path2D();
+  for (const p of land) landCombined.addPath(p);
+
+  cachedCompiledGeo = {
+    land,
+    landCombined,
+    landFine: (geography.landFine as string[]).map((d) => new Path2D(d)),
+    lakes: (geography.lakes as string[]).map((d) => new Path2D(d)),
+    rivers: (geography.rivers as string[]).map((d) => new Path2D(d)),
+    ranges: (geography.ranges as [string, string][]).map(([d, name]) => ({
+      path: new Path2D(d),
+      name,
+    })),
+    world: (geography.world as string[]).map((d) => new Path2D(d)),
+    worldB: (geography.worldB as string[]).map((d) => new Path2D(d)),
+    worldN: geography.worldN as [string, number, number][],
+    reliefRect: geography.reliefRect as [number, number, number, number],
+  };
+  return cachedCompiledGeo;
+}
+
+function drawStarPolygon(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  outerR: number,
+  points = 8
+) {
+  const innerR = outerR * 0.48;
+  ctx.beginPath();
+  for (let i = 0; i < points * 2; i++) {
+    const angle = (Math.PI * i) / points - Math.PI / 2;
+    const r = i % 2 === 0 ? outerR : innerR;
+    const x = cx + Math.cos(angle) * r;
+    const y = cy + Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
+
+function drawReviewBadge(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  status: ReviewStatus | undefined
+) {
+  if (!status || status === 'canon') return;
+  const meta = REVIEW_STATUS_META[status];
+  const glyph = status === 'unsure' ? '?' : status === 'out_of_place' ? '!' : '~';
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(sx, sy, 7, 0, Math.PI * 2);
+  ctx.fillStyle = meta.color;
+  ctx.fill();
+  ctx.strokeStyle = '#141210';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  ctx.fillStyle = '#141210';
+  ctx.font = '800 9.5px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(glyph, sx, sy + 0.5);
+  ctx.restore();
+}
+
+function drawNatoCounter(
+  ctx: CanvasRenderingContext2D,
+  u: MilitaryUnit,
+  sx: number,
+  sy: number,
+  selected: boolean,
+  dimmed: boolean,
+  showReview: boolean
+) {
+  const w = 26;
+  const h = 18;
+  const color = FACTION_COLORS[u.side] || '#6d4f9c';
+
+  ctx.save();
+  ctx.translate(sx, sy);
+
+  if (dimmed) ctx.globalAlpha = 0.28;
+  else if (u.isDraft) ctx.globalAlpha = 0.72;
+
+  if (selected) {
+    ctx.strokeStyle = '#e5be74';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(-w / 2 - 4, -h / 2 - 4, w + 8, h + 8);
+  }
+
+  ctx.fillStyle = 'rgba(20, 18, 16, 0.35)';
+  ctx.fillRect(-w / 2 + 1.5, -h / 2 + 2, w, h);
+
+  ctx.fillStyle = u.isDraft ? '#f3ead5' : '#f7f1e3';
+  ctx.fillRect(-w / 2, -h / 2, w, h);
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = selected ? 2.2 : 1.8;
+  if (u.isDraft) ctx.setLineDash([3, 2]);
+  ctx.strokeRect(-w / 2, -h / 2, w, h);
+  ctx.setLineDash([]);
+
+  if (u.echelon) {
+    ctx.fillStyle = '#1b1815';
+    ctx.font = '700 8.5px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(u.echelon, 0, -h / 2 - 2);
+  }
+
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 1.4;
+  switch (u.type) {
+    case 'inf':
+      ctx.beginPath();
+      ctx.moveTo(-w / 2, -h / 2);
+      ctx.lineTo(w / 2, h / 2);
+      ctx.moveTo(w / 2, -h / 2);
+      ctx.lineTo(-w / 2, h / 2);
+      ctx.stroke();
+      break;
+    case 'mech':
+      ctx.beginPath();
+      ctx.moveTo(-w / 2, -h / 2);
+      ctx.lineTo(w / 2, h / 2);
+      ctx.moveTo(w / 2, -h / 2);
+      ctx.lineTo(-w / 2, h / 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(0, 0, w * 0.3, h * 0.28, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    case 'arty':
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    case 'rocket':
+      ctx.beginPath();
+      ctx.moveTo(-4.5, 4.5);
+      ctx.lineTo(0, -4.5);
+      ctx.lineTo(4.5, 4.5);
+      ctx.moveTo(0, -4.5);
+      ctx.lineTo(0, 5.5);
+      ctx.stroke();
+      break;
+    case 'hq':
+      ctx.beginPath();
+      ctx.moveTo(-w / 2, h / 2);
+      ctx.lineTo(-w / 2, h / 2 + 11);
+      ctx.stroke();
+      ctx.font = '700 8px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('HQ', 0, 0.5);
+      break;
+    case 'garrison':
+      ctx.font = '700 9px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('GAR', 0, 0.5);
+      break;
+    case 'marine':
+      ctx.beginPath();
+      ctx.moveTo(-w / 2, -h / 2);
+      ctx.lineTo(w / 2, h / 2);
+      ctx.moveTo(w / 2, -h / 2);
+      ctx.lineTo(-w / 2, h / 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 4, 3.5, 0, Math.PI);
+      ctx.stroke();
+      break;
+    case 'air':
+      ctx.beginPath();
+      ctx.moveTo(-7, -3);
+      ctx.lineTo(7, 3);
+      ctx.moveTo(-7, 3);
+      ctx.lineTo(7, -3);
+      ctx.stroke();
+      break;
+    case 'naval':
+      ctx.beginPath();
+      ctx.moveTo(0, -5);
+      ctx.lineTo(0, 5);
+      ctx.moveTo(-4, -2);
+      ctx.lineTo(4, -2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 1.5, 4.5, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+      break;
+  }
+
+  if (u.label) {
+    ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(242, 234, 218, 0.92)';
+    ctx.strokeText(u.label, 0, h / 2 + 3);
+    ctx.fillStyle = '#1f1a15';
+    ctx.fillText(u.label, 0, h / 2 + 3);
+  }
+
+  ctx.restore();
+
+  if (showReview && u.reviewStatus && u.reviewStatus !== 'canon') {
+    drawReviewBadge(ctx, sx + w / 2 + 2, sy - h / 2 - 2, u.reviewStatus);
+  }
+}
+
+export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCanvasProps>(
+  function SituationMapCanvas(
+    {
+      age,
+      baseMap,
+      proposals,
+      layers,
+      tool,
+      placeKind,
+      activeStampItem,
+      drawLineCategory,
+      drawZoneCategory,
+      drawCoupledFrontMode,
+      linkRelation,
+      drawFaction,
+      selection,
+      multiSelection,
+      highlightFlaggedOnly,
+      onSelect,
+      onMultiSelect,
+      onPlaceAt,
+      onStampAt,
+      onDropPayloadAt,
+      onCommitLine,
+      onCommitZone,
+      onCommitLink,
+      onMoveUnit,
+      onMoveNode,
+      onMoveGroupBy,
+      onToggleGroupCollapsed,
+      onUpdateLinePts,
+      onUpdateZonePts,
+      onUpdateCoupledFrontArc,
+      onPushHistory,
+      onOpenLocalPlan,
+    },
+    ref
+  ) {
+    const containerRef = useRef<HTMLDivElement>(null);
+    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const reliefImgRef = useRef<HTMLImageElement | null>(null);
+    const customImgRef = useRef<HTMLImageElement | null>(null);
+
+    const [initialX, initialY] = lonLatToXY(16.0, 39.2);
+    const camRef = useRef<Camera>({ x: initialX, y: initialY, k: 1.05 });
+    const animRef = useRef<{
+      from: Camera;
+      to: Camera;
+      start: number;
+      dur: number;
+    } | null>(null);
+
+    const ageRef = useRef(age);
+    ageRef.current = age;
+    const baseMapRef = useRef(baseMap);
+    baseMapRef.current = baseMap;
+    const proposalsRef = useRef(proposals);
+    proposalsRef.current = proposals;
+    const layersRef = useRef(layers);
+    layersRef.current = layers;
+    const selectionRef = useRef(selection);
+    selectionRef.current = selection;
+    const multiSelectionRef = useRef(multiSelection);
+    multiSelectionRef.current = multiSelection;
+    const toolRef = useRef(tool);
+    toolRef.current = tool;
+    const highlightFlaggedRef = useRef(highlightFlaggedOnly);
+    highlightFlaggedRef.current = highlightFlaggedOnly;
+
+    const draftPtsRef = useRef<LonLat[]>([]);
+    const measurePtsRef = useRef<LonLat[]>([]);
+    const pointerLonLatRef = useRef<LonLat | null>(null);
+    const marqueeRef = useRef<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
+    const linkStartRef = useRef<{ kind: GraphEntityKind; id: string; label: string } | null>(null);
+
+    const [cursorReadout, setCursorReadout] = useState<string>('');
+    const [zoomLabel, setZoomLabel] = useState<string>('1.1×');
+    const [scaleInfo, setScaleInfo] = useState<{ px: number; label: string }>({
+      px: 90,
+      label: '200 km',
+    });
+    const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
+    const [measurePts, setMeasurePts] = useState<LonLat[]>([]);
+    const [draftCount, setDraftCount] = useState(0);
+    const [linkSourceLabel, setLinkSourceLabel] = useState<string | null>(null);
+    const [reliefLoaded, setReliefLoaded] = useState(false);
+    const [customImgLoaded, setCustomImgLoaded] = useState(0);
+    const [isDragOver, setIsDragOver] = useState(false);
+
+    const dragRef = useRef<
+      | { mode: 'pan'; startX: number; startY: number; startCamX: number; startCamY: number; moved: boolean }
+      | { mode: 'marquee'; startX: number; startY: number; moved: boolean }
+      | { mode: 'unit'; id: string; moved: boolean }
+      | { mode: 'node'; id: string; moved: boolean }
+      | { mode: 'group'; id: string; lastLon: number; lastLat: number; moved: boolean }
+      | { mode: 'lineVertex'; id: string; idx: number; moved: boolean }
+      | { mode: 'zoneVertex'; id: string; idx: number; moved: boolean }
+      | { mode: 'coupledVertex'; id: string; idx: number; moved: boolean }
+      | null
+    >(null);
+
+    const needsDrawRef = useRef(true);
+    const requestDraw = () => {
+      needsDrawRef.current = true;
+    };
+
+    useEffect(() => {
+      const img = new Image();
+      img.src = geography.reliefUrl;
+      img.onload = () => {
+        reliefImgRef.current = img;
+        setReliefLoaded(true);
+        requestDraw();
+      };
+    }, []);
+
+    useEffect(() => {
+      if (!baseMap.customImageUrl) {
+        customImgRef.current = null;
+        requestDraw();
+        return;
+      }
+      const img = new Image();
+      img.src = baseMap.customImageUrl;
+      img.onload = () => {
+        customImgRef.current = img;
+        setCustomImgLoaded((c) => c + 1);
+        requestDraw();
+      };
+    }, [baseMap.customImageUrl]);
+
+    useEffect(() => {
+      requestDraw();
+    }, [
+      age,
+      baseMap,
+      proposals,
+      layers,
+      selection,
+      multiSelection,
+      tool,
+      placeKind,
+      activeStampItem,
+      drawLineCategory,
+      drawZoneCategory,
+      drawCoupledFrontMode,
+      linkRelation,
+      drawFaction,
+      highlightFlaggedOnly,
+      reliefLoaded,
+      customImgLoaded,
+    ]);
+
+    useEffect(() => {
+      if (tool !== 'drawLine' && tool !== 'drawZone') {
+        draftPtsRef.current = [];
+        setDraftCount(0);
+      }
+      if (tool !== 'measure') {
+        measurePtsRef.current = [];
+        setMeasurePts([]);
+      }
+      if (tool !== 'link') {
+        linkStartRef.current = null;
+        setLinkSourceLabel(null);
+      }
+      requestDraw();
+    }, [tool]);
+
+    const screenToWorld = (sx: number, sy: number) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return [0, 0] as [number, number];
+      const rect = canvas.getBoundingClientRect();
+      const cam = camRef.current;
+      const wx = cam.x + (sx - rect.width / 2) / cam.k;
+      const wy = cam.y + (sy - rect.height / 2) / cam.k;
+      return [wx, wy] as [number, number];
+    };
+
+    const worldToScreen = (wx: number, wy: number, width: number, height: number, cam: Camera) => {
+      return [
+        (wx - cam.x) * cam.k + width / 2,
+        (wy - cam.y) * cam.k + height / 2,
+      ] as [number, number];
+    };
+
+    useImperativeHandle(ref, () => ({
+      flyTo: (lon: number, lat: number, zoom: number) => {
+        const [tx, ty] = lonLatToXY(lon, lat);
+        const targetK = Math.max(0.45, Math.min(85, zoom * 0.58));
+        animRef.current = {
+          from: { ...camRef.current },
+          to: { x: tx, y: ty, k: targetK },
+          start: performance.now(),
+          dur: 260,
+        };
+        requestDraw();
+      },
+      zoomBy: (factor: number) => {
+        const cam = camRef.current;
+        const nextK = Math.max(0.42, Math.min(90, cam.k * factor));
+        animRef.current = {
+          from: { ...cam },
+          to: { x: cam.x, y: cam.y, k: nextK },
+          start: performance.now(),
+          dur: 160,
+        };
+        requestDraw();
+      },
+      resetView: () => {
+        const [tx, ty] = lonLatToXY(16.0, 39.2);
+        animRef.current = {
+          from: { ...camRef.current },
+          to: { x: tx, y: ty, k: 1.05 },
+          start: performance.now(),
+          dur: 260,
+        };
+        requestDraw();
+      },
+      exportPng: () => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const out = document.createElement('canvas');
+        out.width = canvas.width;
+        out.height = canvas.height;
+        const ctx = out.getContext('2d')!;
+        ctx.drawImage(canvas, 0, 0);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.fillStyle = 'rgba(20, 18, 16, 0.88)';
+        ctx.fillRect(18, 18, 340, 54);
+        ctx.strokeStyle = 'rgba(201, 159, 87, 0.6)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(18, 18, 340, 54);
+        ctx.fillStyle = '#ebe3d5';
+        ctx.font = '600 15px "Fraunces", Georgia, serif';
+        ctx.fillText(ageRef.current.name, 30, 40);
+        ctx.fillStyle = '#c99f57';
+        ctx.font = '500 11px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(ageRef.current.meta.turnLabel, 30, 58);
+        ctx.restore();
+
+        const url = out.toDataURL('image/png');
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `thrace-${ageRef.current.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
+        a.click();
+      },
+      finishActiveDrawing: () => {
+        const pts = draftPtsRef.current;
+        if (toolRef.current === 'drawLine' && pts.length >= 2) onCommitLine([...pts]);
+        else if (toolRef.current === 'drawZone' && pts.length >= 3) onCommitZone([...pts]);
+        draftPtsRef.current = [];
+        setDraftCount(0);
+        requestDraw();
+      },
+      cancelActiveDrawing: () => {
+        draftPtsRef.current = [];
+        setDraftCount(0);
+        requestDraw();
+      },
+      clearMeasurement: () => {
+        measurePtsRef.current = [];
+        setMeasurePts([]);
+        requestDraw();
+      },
+    }));
+
+    // Main render loop — TRUE NATIVE-DPI VECTOR RENDERING (zero blur/grain even at 90x zoom!)
+    useEffect(() => {
+      let rafId = 0;
+
+      const drawFrame = (now: number) => {
+        rafId = requestAnimationFrame(drawFrame);
+
+        if (animRef.current) {
+          const { from, to, start, dur } = animRef.current;
+          const t = Math.min(1, (now - start) / dur);
+          const ease = 1 - Math.pow(1 - t, 3);
+          camRef.current = {
+            x: from.x + (to.x - from.x) * ease,
+            y: from.y + (to.y - from.y) * ease,
+            k: from.k + (to.k - from.k) * ease,
+          };
+          needsDrawRef.current = true;
+          if (t >= 1) animRef.current = null;
+        }
+
+        if (!needsDrawRef.current) return;
+        needsDrawRef.current = false;
+
+        const canvas = canvasRef.current;
+        const container = containerRef.current;
+        if (!canvas || !container) return;
+
+        const width = container.clientWidth;
+        const height = container.clientHeight;
+        if (!width || !height) return;
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (
+          canvas.width !== Math.round(width * dpr) ||
+          canvas.height !== Math.round(height * dpr)
+        ) {
+          canvas.width = Math.round(width * dpr);
+          canvas.height = Math.round(height * dpr);
+        }
+
+        const ctx = canvas.getContext('2d')!;
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const cam = camRef.current;
+        const L = layersRef.current;
+        const A = ageRef.current;
+        const sel = selectionRef.current;
+        const flagFocus = highlightFlaggedRef.current;
+        const geo = getCompiledGeo();
+
+        // Scale bar + zoom indicator (supports deep tactical zoom down to 1 km!)
+        const pxPerKmScreen = PX_PER_KM * cam.k;
+        const niceKms = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000];
+        let chosenKm = 200;
+        for (const km of niceKms) {
+          if (km * pxPerKmScreen >= 68) {
+            chosenKm = km;
+            break;
+          }
+        }
+        const barPx = Math.round(chosenKm * pxPerKmScreen);
+        setScaleInfo((prev) =>
+          prev.px === barPx && prev.label === `${chosenKm} km`
+            ? prev
+            : { px: barPx, label: `${chosenKm} km` }
+        );
+        const zStr = `${cam.k >= 10 ? Math.round(cam.k) : cam.k.toFixed(1)}×`;
+        setZoomLabel((prev) => (prev === zStr ? prev : zStr));
+
+        // 1 & 2. Base Map Layer: Thrace/Med Native Vector Engine OR Blank/Custom World Canvas
+        const bm = baseMapRef.current;
+        if (bm.preset === 'blank_canvas') {
+          ctx.fillStyle = '#e5dcc8';
+          ctx.fillRect(0, 0, width, height);
+          if (customImgRef.current) {
+            ctx.save();
+            ctx.translate(width / 2 - cam.x * cam.k, height / 2 - cam.y * cam.k);
+            ctx.scale(cam.k, cam.k);
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(customImgRef.current, 0, 0, PROJ.vw, PROJ.vh);
+            ctx.restore();
+          }
+        } else {
+          // Archival Sea Base
+          ctx.fillStyle = '#92a8b6';
+          ctx.fillRect(0, 0, width, height);
+
+          // NATIVE-DPI VECTOR GEOGRAPHY PASS (Razor-sharp at 1x, 10x, 40x, 90x!)
+          ctx.save();
+          ctx.translate(width / 2 - cam.x * cam.k, height / 2 - cam.y * cam.k);
+          ctx.scale(cam.k, cam.k);
+          const invK = 1 / cam.k;
+
+          ctx.fillStyle = '#ddd3be';
+          ctx.strokeStyle = '#958b76';
+          ctx.lineWidth = Math.max(0.55 * invK, 0.35);
+          for (const p of geo.world) {
+            ctx.fill(p);
+            ctx.stroke(p);
+          }
+
+          ctx.fillStyle = '#e7ddc8';
+          ctx.fill(geo.landCombined);
+
+          if (L.relief && reliefImgRef.current) {
+            ctx.save();
+            ctx.clip(geo.landCombined);
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            const [rx, ry, rw, rh] = geo.reliefRect;
+            const reliefFade =
+              cam.k <= 5 ? 0.66 : Math.max(0.24, 0.66 - ((cam.k - 5) / 28) * 0.42);
+            ctx.globalAlpha = reliefFade;
+            ctx.globalCompositeOperation = 'multiply';
+            ctx.drawImage(reliefImgRef.current, rx, ry, rw, rh);
+            ctx.restore();
+          }
+
+          if (!L.relief || cam.k > 4.5) {
+            ctx.save();
+            ctx.fillStyle = !L.relief
+              ? 'rgba(138, 121, 93, 0.24)'
+              : `rgba(138, 121, 93, ${Math.min(0.16, (cam.k - 4.5) * 0.015)})`;
+            ctx.strokeStyle = 'rgba(112, 96, 72, 0.22)';
+            ctx.lineWidth = 0.75 * invK;
+            for (const r of geo.ranges) {
+              ctx.fill(r.path);
+              if (cam.k > 6) ctx.stroke(r.path);
+            }
+            ctx.restore();
+          }
+
+          if (L.control) {
+            ctx.save();
+            ctx.clip(geo.landCombined);
+            const drawClosure = (key: string, color: string) => {
+              const poly = CLOSURE_POLYS[key];
+              if (!poly?.length) return;
+              ctx.beginPath();
+              poly.forEach((pt, idx) => {
+                const [x, y] = lonLatToXY(pt[0], pt[1]);
+                if (idx === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+              });
+              ctx.closePath();
+              ctx.fillStyle = color;
+              ctx.globalAlpha = 0.15;
+              ctx.fill();
+            };
+            drawClosure('turkey', FACTION_COLORS.turkey);
+            drawClosure('compact', FACTION_COLORS.compact);
+            drawClosure('greece', FACTION_COLORS.greece);
+            ctx.restore();
+          }
+
+          if (L.hydro) {
+            ctx.fillStyle = '#8fa9b8';
+            ctx.strokeStyle = '#607c8f';
+            ctx.lineWidth = Math.min(1.1 * invK, 0.6);
+            for (const l of geo.lakes) {
+              ctx.fill(l);
+              ctx.stroke(l);
+            }
+            ctx.strokeStyle = '#5f7e91';
+            ctx.lineWidth = Math.max(1.05 * invK, 0.35);
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            for (const rv of geo.rivers) {
+              ctx.stroke(rv);
+            }
+          }
+
+          if (L.worldBorders) {
+            ctx.strokeStyle = 'rgba(72, 60, 44, 0.34)';
+            ctx.lineWidth = 0.9 * invK;
+            ctx.setLineDash([5 * invK, 4 * invK]);
+            for (const b of geo.worldB) {
+              ctx.stroke(b);
+            }
+            ctx.setLineDash([]);
+          }
+
+          ctx.strokeStyle = '#655946';
+          ctx.lineWidth = 1.05 * invK;
+          for (const p of geo.land) {
+            ctx.stroke(p);
+          }
+
+          if (cam.k >= 2.2) {
+            ctx.fillStyle = 'rgba(231, 221, 200, 0.25)';
+            ctx.strokeStyle = '#4e4333';
+            ctx.lineWidth = 1.15 * invK;
+            for (const p of geo.landFine) {
+              ctx.stroke(p);
+            }
+          }
+
+          ctx.restore();
+        }
+
+        const toScr = (lon: number, lat: number) => {
+          const [wx, wy] = lonLatToXY(lon, lat);
+          return worldToScreen(wx, wy, width, height, cam);
+        };
+
+        // 3. Adaptive Graticule (refines from 5° -> 1° -> 0.25° as you zoom deep!)
+        if (L.graticule) {
+          const step = cam.k > 24 ? 0.25 : cam.k > 8 ? 1 : cam.k > 2.5 ? 2 : 5;
+          ctx.save();
+          ctx.strokeStyle = 'rgba(48, 39, 28, 0.14)';
+          ctx.lineWidth = 0.75;
+          const [minLon, maxLat] = xyToLonLat(
+            cam.x - width / (2 * cam.k),
+            cam.y - height / (2 * cam.k)
+          );
+          const [maxLon, minLat] = xyToLonLat(
+            cam.x + width / (2 * cam.k),
+            cam.y + height / (2 * cam.k)
+          );
+          const startLon = Math.floor(minLon / step) * step;
+          const startLat = Math.floor(minLat / step) * step;
+          ctx.beginPath();
+          for (let lon = startLon; lon <= maxLon + step; lon += step) {
+            const [sx] = toScr(lon, 40);
+            ctx.moveTo(sx, 0);
+            ctx.lineTo(sx, height);
+          }
+          for (let lat = startLat; lat <= maxLat + step; lat += step) {
+            const [, sy] = toScr(15, lat);
+            ctx.moveTo(0, sy);
+            ctx.lineTo(width, sy);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 4. Zones
+        for (const z of A.zones) {
+          if (z.category === 'tier' && !L.tiers) continue;
+          if (z.category === 'legion' && !L.legions) continue;
+          if (z.category === 'zone' && !L.zones) continue;
+          if (z.category === 'fourthZone' && !L.fourth) continue;
+          if (z.category === 'agri' && !L.agri) continue;
+
+          const isSel = sel?.kind === 'zone' && sel.id === z.id;
+          const isFlagged = Boolean(z.reviewStatus && z.reviewStatus !== 'canon');
+          const dimmed = flagFocus && !isFlagged && !isSel;
+
+          if (z.category === 'agri' && z.center) {
+            const [sx, sy] = toScr(z.center[0], z.center[1]);
+            if (sx < -150 || sx > width + 150 || sy < -100 || sy > height + 100) continue;
+            ctx.save();
+            if (dimmed) ctx.globalAlpha = 0.2;
+            ctx.fillStyle = isSel ? 'rgba(201, 159, 87, 0.3)' : 'rgba(98, 128, 64, 0.16)';
+            ctx.strokeStyle = isSel ? '#c99f57' : 'rgba(72, 102, 46, 0.48)';
+            ctx.lineWidth = isSel ? 2 : 1;
+            ctx.beginPath();
+            ctx.ellipse(
+              sx,
+              sy,
+              Math.max(22, Math.min(180, 18 * cam.k)),
+              Math.max(12, Math.min(100, 10 * cam.k)),
+              -0.15,
+              0,
+              Math.PI * 2
+            );
+            ctx.fill();
+            ctx.stroke();
+            if (cam.k >= 0.9) {
+              ctx.fillStyle = '#364d24';
+              ctx.font = '600 9.5px "Plus Jakarta Sans", sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(z.label, sx, sy);
+            }
+            ctx.restore();
+            if (L.reviewFlags && isFlagged) drawReviewBadge(ctx, sx + 18, sy - 10, z.reviewStatus);
+            continue;
+          }
+
+          if (!z.pts || z.pts.length < 3) continue;
+          const spts = z.pts.map((p) => toScr(p[0], p[1]));
+          ctx.save();
+          ctx.beginPath();
+          spts.forEach(([sx, sy], i) => {
+            if (i === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          });
+          ctx.closePath();
+
+          if (z.category === 'tier') {
+            const st = TIER_STYLES[z.subtype || 'outer'] || { o: 0.16, c: '#7a63a8' };
+            ctx.fillStyle = st.c;
+            ctx.globalAlpha = dimmed ? 0.05 : isSel ? Math.min(0.45, st.o + 0.14) : st.o;
+            ctx.fill();
+            ctx.globalAlpha = dimmed ? 0.12 : isSel ? 0.95 : 0.45;
+            ctx.strokeStyle = isSel ? '#c99f57' : st.c;
+            ctx.lineWidth = isSel ? 2 : 1;
+            ctx.stroke();
+          } else if (z.category === 'legion') {
+            const col = z.color || '#5a4a86';
+            ctx.fillStyle = col;
+            ctx.globalAlpha = dimmed ? 0.03 : isSel ? 0.2 : 0.08;
+            ctx.fill();
+            ctx.globalAlpha = dimmed ? 0.15 : 0.78;
+            ctx.strokeStyle = isSel ? '#c99f57' : col;
+            ctx.lineWidth = isSel ? 2.4 : 1.5;
+            ctx.setLineDash([7, 4]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          } else if (z.category === 'fourthZone') {
+            const st = FOURTH_STYLES[z.subtype || 'chronic'] || {
+              o: 0.14,
+              c: '#6a1a2a',
+              s: '#8a2a3a',
+            };
+            ctx.fillStyle = st.c;
+            ctx.globalAlpha = dimmed ? 0.04 : isSel ? 0.34 : st.o + 0.06;
+            ctx.fill();
+            ctx.globalAlpha = dimmed ? 0.2 : 0.85;
+            ctx.strokeStyle = isSel ? '#c99f57' : st.s;
+            ctx.lineWidth = isSel ? 2.2 : 1.3;
+            ctx.setLineDash([4, 3]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          } else {
+            ctx.fillStyle = '#38576b';
+            ctx.globalAlpha = dimmed ? 0.04 : isSel ? 0.26 : 0.11;
+            ctx.fill();
+            ctx.globalAlpha = dimmed ? 0.18 : 0.72;
+            ctx.strokeStyle = isSel ? '#c99f57' : '#314f63';
+            ctx.lineWidth = isSel ? 2 : 1.2;
+            ctx.setLineDash([5, 4]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+
+          const cLonLat = polygonCentroid(z.pts);
+          const [cx, cy] = toScr(cLonLat[0], cLonLat[1]);
+          if (cam.k >= 0.75 && cx >= -80 && cx <= width + 80 && cy >= -40 && cy <= height + 40) {
+            ctx.globalAlpha = dimmed ? 0.25 : 0.92;
+            ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.lineWidth = 2.8;
+            ctx.strokeStyle = 'rgba(235, 226, 208, 0.84)';
+            ctx.strokeText(z.label, cx, cy);
+            ctx.fillStyle = z.category === 'fourthZone' ? '#5c1828' : '#2a241c';
+            ctx.fillText(z.label, cx, cy);
+          }
+          ctx.restore();
+
+          if (L.reviewFlags && isFlagged) {
+            drawReviewBadge(ctx, cx, cy - 15, z.reviewStatus);
+          }
+        }
+
+        // 4b. Shared-Arc Coupled Frontlines (One drag expands one side & pulls the opposing side!)
+        if (L.coupledFronts && (A.coupledFronts || []).length > 0) {
+          for (const cf of A.coupledFronts) {
+            const { leftPoly, rightPoly } = buildCoupledFrontPolygons(cf);
+            const isSel = sel?.kind === 'coupledFront' && sel.id === cf.id;
+            const isFlagged = Boolean(cf.reviewStatus && cf.reviewStatus !== 'canon');
+            const dimmed = flagFocus && !isFlagged && !isSel;
+
+            const drawSector = (poly: LonLat[], side: string, label: string) => {
+              if (poly.length < 3) return;
+              const spts = poly.map((p) => toScr(p[0], p[1]));
+              const col = FACTION_COLORS[side] || '#6d4f9c';
+              ctx.save();
+              ctx.beginPath();
+              spts.forEach(([sx, sy], i) => {
+                if (i === 0) ctx.moveTo(sx, sy);
+                else ctx.lineTo(sx, sy);
+              });
+              ctx.closePath();
+              ctx.fillStyle = col;
+              ctx.globalAlpha = dimmed ? 0.04 : isSel ? 0.22 : 0.13;
+              ctx.fill();
+              ctx.strokeStyle = col;
+              ctx.globalAlpha = dimmed ? 0.12 : 0.4;
+              ctx.lineWidth = 1;
+              ctx.setLineDash([4, 4]);
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              if (cam.k >= 1.35) {
+                const c = polygonCentroid(poly);
+                const [cx, cy] = toScr(c[0], c[1]);
+                ctx.globalAlpha = dimmed ? 0.25 : 0.85;
+                ctx.font = '700 9.5px "Plus Jakarta Sans", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.lineWidth = 2.8;
+                ctx.strokeStyle = 'rgba(240, 232, 215, 0.88)';
+                ctx.strokeText(label, cx, cy);
+                ctx.fillStyle = col;
+                ctx.fillText(label, cx, cy);
+              }
+              ctx.restore();
+            };
+
+            drawSector(leftPoly, cf.leftSide, cf.leftLabel);
+            drawSector(rightPoly, cf.rightSide, cf.rightLabel);
+
+            // Bold shared front seam
+            if (cf.arcPts.length >= 2) {
+              const arcScr = cf.arcPts.map((p) => toScr(p[0], p[1]));
+              ctx.save();
+              if (dimmed) ctx.globalAlpha = 0.25;
+              ctx.lineCap = 'round';
+              ctx.lineJoin = 'round';
+
+              if (isSel) {
+                ctx.strokeStyle = 'rgba(229, 190, 116, 0.85)';
+                ctx.lineWidth = 8.5;
+                ctx.beginPath();
+                arcScr.forEach(([sx, sy], i) => (i === 0 ? ctx.moveTo(sx, sy) : ctx.lineTo(sx, sy)));
+                ctx.stroke();
+              }
+
+              ctx.strokeStyle = '#1b1815';
+              ctx.lineWidth = 4.4;
+              ctx.beginPath();
+              arcScr.forEach(([sx, sy], i) => (i === 0 ? ctx.moveTo(sx, sy) : ctx.lineTo(sx, sy)));
+              ctx.stroke();
+
+              ctx.strokeStyle = '#e5be74';
+              ctx.lineWidth = 2;
+              ctx.setLineDash([7, 4]);
+              ctx.beginPath();
+              arcScr.forEach(([sx, sy], i) => (i === 0 ? ctx.moveTo(sx, sy) : ctx.lineTo(sx, sy)));
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              // Always show subtle draggable knot handles along the shared seam when zoomed in or selected
+              if (isSel || cam.k >= 1.8) {
+                arcScr.forEach(([sx, sy], idx) => {
+                  ctx.fillStyle = isSel ? '#e5be74' : '#f4ebd9';
+                  ctx.strokeStyle = '#141210';
+                  ctx.lineWidth = 1.6;
+                  ctx.beginPath();
+                  ctx.arc(sx, sy, isSel ? 5.5 : 3.8, 0, Math.PI * 2);
+                  ctx.fill();
+                  ctx.stroke();
+
+                  if (isSel && idx < arcScr.length - 1) {
+                    const [nx, ny] = arcScr[idx + 1];
+                    if (Math.hypot(nx - sx, ny - sy) > 26) {
+                      ctx.fillStyle = 'rgba(20, 18, 16, 0.8)';
+                      ctx.strokeStyle = '#e5be74';
+                      ctx.lineWidth = 1.1;
+                      ctx.beginPath();
+                      ctx.arc((sx + nx) / 2, (sy + ny) / 2, 3.6, 0, Math.PI * 2);
+                      ctx.fill();
+                      ctx.stroke();
+                    }
+                  }
+                });
+              }
+
+              const mid = arcScr[Math.floor(arcScr.length / 2)];
+              if (L.reviewFlags && isFlagged) {
+                drawReviewBadge(ctx, mid[0], mid[1] - 12, cf.reviewStatus);
+              }
+              ctx.restore();
+            }
+          }
+        }
+
+        // 5. Aegean Picket
+        if (L.picket) {
+          ctx.save();
+          if (flagFocus) ctx.globalAlpha = 0.25;
+          ctx.fillStyle = 'rgba(130, 114, 86, 0.4)';
+          ctx.strokeStyle = '#5c4d39';
+          ctx.lineWidth = 0.9;
+          for (const [key, rxDeg, ryDeg] of ISLANDS) {
+            const coord = PLACES_LOOKUP[key];
+            if (!coord) continue;
+            const [sx, sy] = toScr(coord[0], coord[1]);
+            const rx = Math.max(3, rxDeg * PROJ.kx * PROJ.sc * cam.k * 0.45);
+            const ry = Math.max(2, ryDeg * PROJ.sc * cam.k * 0.45);
+            ctx.beginPath();
+            ctx.ellipse(sx, sy, rx, ry, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          const picketPts = PICKET_KEYS.map((k) => PLACES_LOOKUP[k]).filter(Boolean);
+          if (picketPts.length >= 2) {
+            ctx.beginPath();
+            picketPts.forEach((p, idx) => {
+              const [sx, sy] = toScr(p[0], p[1]);
+              if (idx === 0) ctx.moveTo(sx, sy);
+              else ctx.lineTo(sx, sy);
+            });
+            ctx.strokeStyle = '#2d5b76';
+            ctx.lineWidth = 1.6;
+            ctx.setLineDash([6, 4]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+          ctx.restore();
+        }
+
+        // 6. Range Rings
+        if (L.airRings) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(46, 97, 134, 0.34)';
+          ctx.fillStyle = 'rgba(46, 97, 134, 0.04)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
+          for (const n of A.nodes) {
+            if (n.category !== 'airfield') continue;
+            const [sx, sy] = toScr(n.lon, n.lat);
+            const r = (n.radiusKm || 100) * pxPerKmScreen;
+            if (sx + r < 0 || sx - r > width || sy + r < 0 || sy - r > height) continue;
+            ctx.beginPath();
+            ctx.arc(sx, sy, r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        if (L.depotRings) {
+          ctx.save();
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 3]);
+          for (const n of A.nodes) {
+            if (n.category !== 'depot') continue;
+            const [sx, sy] = toScr(n.lon, n.lat);
+            const r = (n.radiusKm || 90) * pxPerKmScreen;
+            if (sx + r < 0 || sx - r > width || sy + r < 0 || sy - r > height) continue;
+            ctx.strokeStyle = SERV_COLORS[n.subtype || 'depot'] || '#6a5a3a';
+            ctx.globalAlpha = 0.42;
+            ctx.beginPath();
+            ctx.arc(sx, sy, r, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        if (L.units) {
+          ctx.save();
+          for (const u of A.units) {
+            if (u.isDraft && !L.drafts) continue;
+            if (!u.showRing || !u.rangeKm) continue;
+            const [sx, sy] = toScr(u.lon, u.lat);
+            const r = u.rangeKm * pxPerKmScreen;
+            const col = FACTION_COLORS[u.side] || '#6d4f9c';
+            ctx.strokeStyle = col;
+            ctx.fillStyle = col;
+            ctx.globalAlpha = 0.07;
+            ctx.beginPath();
+            ctx.arc(sx, sy, r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 0.65;
+            ctx.lineWidth = 1.25;
+            ctx.setLineDash([5, 3]);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 7. Lines
+        for (const l of A.lines) {
+          if (l.pts.length < 2) continue;
+          if (l.category === 'front' && !L.fronts) continue;
+          if (l.category === 'axis' && !L.axis) continue;
+          if (l.category === 'supply' && !L.supply) continue;
+          if (l.category === 'border' && !L.borders) continue;
+          if (l.category === 'rail' && !L.rail) continue;
+          if (l.category === 'route' && !L.routes) continue;
+          if (l.category === 'cargo' && !L.cargo) continue;
+          if (l.category === 'oilFlow' && !L.oil) continue;
+          if (l.category === 'fourthPack' && !L.fourth) continue;
+          if (l.category === 'houseLine' && !L.houses) continue;
+          if (l.category === 'draftLine' && !L.drafts) continue;
+
+          const spts = l.pts.map((p) => toScr(p[0], p[1]));
+          const isSel = sel?.kind === 'line' && sel.id === l.id;
+          const isFlagged = Boolean(l.reviewStatus && l.reviewStatus !== 'canon');
+          const dimmed = flagFocus && !isFlagged && !isSel;
+
+          ctx.save();
+          if (dimmed) ctx.globalAlpha = 0.2;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+
+          const strokePath = () => {
+            ctx.beginPath();
+            spts.forEach(([sx, sy], i) => {
+              if (i === 0) ctx.moveTo(sx, sy);
+              else ctx.lineTo(sx, sy);
+            });
+            ctx.stroke();
+          };
+
+          if (isSel) {
+            ctx.strokeStyle = 'rgba(229, 190, 116, 0.78)';
+            ctx.lineWidth = 7;
+            strokePath();
+          }
+
+          if (l.category === 'front') {
+            ctx.strokeStyle = FACTION_COLORS[l.side || 'turkey'] || '#b8502b';
+            ctx.lineWidth = 2.8;
+            strokePath();
+          } else if (l.category === 'axis') {
+            const col = FACTION_COLORS[l.side || 'compact'] || '#6d4f9c';
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 2.4;
+            ctx.setLineDash([9, 4]);
+            strokePath();
+            ctx.setLineDash([]);
+            const [x1, y1] = spts[spts.length - 2];
+            const [x2, y2] = spts[spts.length - 1];
+            const ang = Math.atan2(y2 - y1, x2 - x1);
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.moveTo(x2, y2);
+            ctx.lineTo(x2 - 11 * Math.cos(ang - 0.42), y2 - 11 * Math.sin(ang - 0.42));
+            ctx.lineTo(x2 - 11 * Math.cos(ang + 0.42), y2 - 11 * Math.sin(ang + 0.42));
+            ctx.closePath();
+            ctx.fill();
+          } else if (l.category === 'supply') {
+            ctx.strokeStyle = '#c44b84';
+            ctx.lineWidth = 2.4;
+            ctx.setLineDash([6, 4]);
+            strokePath();
+            ctx.setLineDash([]);
+          } else if (l.category === 'border') {
+            ctx.strokeStyle = '#473623';
+            ctx.lineWidth = 1.9;
+            ctx.setLineDash([8, 4, 2, 4]);
+            strokePath();
+            ctx.setLineDash([]);
+          } else if (l.category === 'rail') {
+            ctx.strokeStyle = '#3b3329';
+            ctx.lineWidth = 1.5;
+            strokePath();
+            ctx.lineWidth = 4.2;
+            ctx.setLineDash([1.2, 6]);
+            strokePath();
+            ctx.setLineDash([]);
+          } else if (l.category === 'route') {
+            const isSea = l.subtype === 'sea';
+            ctx.strokeStyle = isSea ? '#285a7a' : '#855a2c';
+            ctx.lineWidth = isSea ? 1.5 : 1.7;
+            ctx.setLineDash(isSea ? [6, 5] : l.subtype === 'build' ? [2, 4] : []);
+            strokePath();
+            ctx.setLineDash([]);
+          } else if (l.category === 'cargo') {
+            ctx.strokeStyle = CARGO_COLORS[l.subtype || 'crude'] || '#5b5224';
+            ctx.lineWidth = 2.2;
+            ctx.setLineDash([10, 4]);
+            strokePath();
+            ctx.setLineDash([]);
+          } else if (l.category === 'oilFlow') {
+            ctx.strokeStyle = OIL_COLORS.flow || '#916d22';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([7, 4]);
+            strokePath();
+            ctx.setLineDash([]);
+          } else if (l.category === 'fourthPack') {
+            ctx.strokeStyle = '#7b2236';
+            ctx.lineWidth = 1.8;
+            ctx.setLineDash([3, 4]);
+            strokePath();
+            ctx.setLineDash([]);
+          } else if (l.category === 'houseLine') {
+            ctx.strokeStyle =
+              l.subtype === 'column' ? '#8c3128' : l.subtype === 'quiet' ? '#49526e' : '#9c6c36';
+            ctx.lineWidth = l.subtype === 'guarantee' ? 2.2 : 1.7;
+            ctx.setLineDash(l.subtype === 'quiet' ? [2, 5] : [7, 3]);
+            strokePath();
+            ctx.setLineDash([]);
+          } else {
+            ctx.strokeStyle = '#c99f57';
+            ctx.lineWidth = 2.4;
+            ctx.setLineDash([6, 4]);
+            strokePath();
+            ctx.setLineDash([]);
+          }
+
+          const mid = spts[Math.floor(spts.length / 2)];
+          if ((cam.k >= 1.8 || isSel || isFlagged) && l.label) {
+            ctx.font = '600 9.5px "Plus Jakarta Sans", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = 'rgba(240, 232, 215, 0.88)';
+            ctx.strokeText(l.label, mid[0], mid[1] - 5);
+            ctx.fillStyle = '#241e18';
+            ctx.fillText(l.label, mid[0], mid[1] - 5);
+          }
+          ctx.restore();
+
+          if (L.reviewFlags && isFlagged) {
+            drawReviewBadge(ctx, mid[0], mid[1] + 8, l.reviewStatus);
+          }
+        }
+
+        // 8. Sea & World Country labels
+        if (L.worldBorders && cam.k < 3.2) {
+          ctx.save();
+          ctx.font = '500 10px "Fraunces", Georgia, serif';
+          ctx.fillStyle = 'rgba(72, 60, 44, 0.48)';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          for (const [name, lon, lat] of geo.worldN) {
+            const [sx, sy] = toScr(lon, lat);
+            if (sx < -40 || sx > width + 40 || sy < -20 || sy > height + 20) continue;
+            ctx.fillText(name.toUpperCase(), sx, sy);
+          }
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.font = 'italic 500 11px "Fraunces", Georgia, serif';
+        ctx.fillStyle = 'rgba(38, 62, 78, 0.56)';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (const [name, coord] of SEAS) {
+          const [sx, sy] = toScr(coord[0], coord[1]);
+          if (sx < -90 || sx > width + 90 || sy < -30 || sy > height + 30) continue;
+          ctx.fillText(name, sx, sy);
+        }
+        ctx.restore();
+
+        // 9. Regions & Powers callouts
+        if (L.regions) {
+          ctx.save();
+          for (const r of A.regions) {
+            const [sx, sy] = toScr(r.p[0], r.p[1]);
+            if (sx < -100 || sx > width + 100 || sy < -40 || sy > height + 40) continue;
+            const col = FACTION_COLORS[r.side] || '#6b5c42';
+            ctx.font = '700 11px "Fraunces", Georgia, serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.lineWidth = 3.2;
+            ctx.strokeStyle = 'rgba(238, 229, 211, 0.88)';
+            ctx.strokeText(r.name.toUpperCase(), sx, sy);
+            ctx.fillStyle = col;
+            ctx.fillText(r.name.toUpperCase(), sx, sy);
+            const stats = [
+              r.pop ? `${r.pop}M` : null,
+              r.forces ? `${r.forces}k` : null,
+              r.econ ? `Econ ${r.econ}` : null,
+            ]
+              .filter(Boolean)
+              .join(' · ');
+            if (stats) {
+              ctx.font = '600 9px "JetBrains Mono", monospace';
+              ctx.strokeText(stats, sx, sy + 13);
+              ctx.fillStyle = '#332b20';
+              ctx.fillText(stats, sx, sy + 13);
+            }
+          }
+          ctx.restore();
+        }
+
+        if (L.powers) {
+          ctx.save();
+          for (const pw of A.powers) {
+            const [sx, sy] = toScr(pw.p[0], pw.p[1]);
+            if (sx < -100 || sx > width + 100 || sy < -40 || sy > height + 40) continue;
+            const col = FACTION_COLORS[pw.side] || '#5a4e3c';
+            ctx.fillStyle = 'rgba(24, 21, 18, 0.86)';
+            const label = `${pw.n}`;
+            const sub = `${pw.pop}M · Out ${pw.out} · ${pw.steel}Mt`;
+            ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
+            const w1 = ctx.measureText(label).width;
+            ctx.font = '500 9px "JetBrains Mono", monospace';
+            const w2 = ctx.measureText(sub).width;
+            const bw = Math.max(w1, w2) + 14;
+            ctx.fillRect(sx - bw / 2, sy - 16, bw, 31);
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 1.4;
+            ctx.strokeRect(sx - bw / 2, sy - 16, bw, 31);
+
+            ctx.fillStyle = '#ebe3d5';
+            ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+            ctx.fillText(label, sx, sy - 13);
+
+            ctx.fillStyle = '#c99f57';
+            ctx.font = '500 9px "JetBrains Mono", monospace';
+            ctx.fillText(sub, sx, sy + 1);
+          }
+          ctx.restore();
+        }
+
+        // 10. Map Nodes + Fast Screen-Space Label Decluttering
+        const placedBoxes: [number, number, number, number][] = [];
+        const tryPlaceLabel = (
+          text: string,
+          x: number,
+          y: number,
+          font: string,
+          color: string,
+          align: CanvasTextAlign = 'left',
+          force = false
+        ) => {
+          ctx.font = font;
+          const tw = ctx.measureText(text).width + 4;
+          const th = 12;
+          const bx = align === 'center' ? x - tw / 2 : align === 'right' ? x - tw : x;
+          const by = y - th / 2;
+          if (!force) {
+            for (const [ox, oy, ow, oh] of placedBoxes) {
+              if (bx < ox + ow && bx + tw > ox && by < oy + oh && by + th > oy) {
+                return false;
+              }
+            }
+          }
+          placedBoxes.push([bx, by, tw, th]);
+          ctx.textAlign = align;
+          ctx.textBaseline = 'middle';
+          ctx.lineWidth = 2.8;
+          ctx.strokeStyle = 'rgba(238, 229, 211, 0.9)';
+          ctx.strokeText(text, x, y);
+          ctx.fillStyle = color;
+          ctx.fillText(text, x, y);
+          return true;
+        };
+
+        const isNodeVisible = (n: MapNode): boolean => {
+          switch (n.category) {
+            case 'place': return L.places;
+            case 'base': return L.bases;
+            case 'fort': return L.forts;
+            case 'airfield': return L.air;
+            case 'industry': return L.ind;
+            case 'oil': return L.oil;
+            case 'depot': return L.serv;
+            case 'site': return L.sites;
+            case 'crossing': return L.cross;
+            case 'mine': return L.mines;
+            case 'story': return L.story;
+            case 'fourthSeal': return L.fourth;
+            case 'housePost': return L.houses;
+            case 'pin': return L.pins;
+          }
+        };
+
+        const visiblePlaces: { node: MapNode; sx: number; sy: number }[] = [];
+
+        for (const n of A.nodes) {
+          const isFlagged = Boolean(n.reviewStatus && n.reviewStatus !== 'canon');
+          if (!isNodeVisible(n) && !(flagFocus && isFlagged)) continue;
+          const [sx, sy] = toScr(n.lon, n.lat);
+          if (sx < -30 || sx > width + 30 || sy < -30 || sy > height + 30) continue;
+
+          if (n.category === 'place') {
+            visiblePlaces.push({ node: n, sx, sy });
+            continue;
+          }
+
+          const isSel = sel?.kind === 'node' && sel.id === n.id;
+          const dimmed = flagFocus && !isFlagged && !isSel;
+
+          ctx.save();
+          if (dimmed) ctx.globalAlpha = 0.22;
+          if (isSel) {
+            ctx.strokeStyle = '#e5be74';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.arc(sx, sy, 12, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          switch (n.category) {
+            case 'fort': {
+              const r = n.isBig ? 10 : 7.5;
+              drawStarPolygon(ctx, sx, sy, r, 8);
+              ctx.fillStyle = n.localPlanId ? '#c99f57' : '#80694b';
+              ctx.fill();
+              ctx.strokeStyle = '#1f1a15';
+              ctx.lineWidth = 1.2;
+              ctx.stroke();
+              if (n.localPlanId) {
+                ctx.beginPath();
+                ctx.arc(sx, sy, r + 4, 0, Math.PI * 2);
+                ctx.strokeStyle = '#9c6e24';
+                ctx.lineWidth = 1.3;
+                ctx.setLineDash([2.5, 2]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+              }
+              tryPlaceLabel(
+                n.localPlanId ? `${n.name} [Plan]` : n.name,
+                sx + r + 5,
+                sy,
+                '700 10.5px "Plus Jakarta Sans", sans-serif',
+                '#292014',
+                'left',
+                Boolean(n.isBig || isSel || isFlagged)
+              );
+              break;
+            }
+            case 'base': {
+              ctx.fillStyle = '#332d4a';
+              ctx.strokeStyle = '#f5eedf';
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.moveTo(sx, sy - 6);
+              ctx.lineTo(sx + 6, sy + 5);
+              ctx.lineTo(sx - 6, sy + 5);
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+              if (cam.k >= 1.3 || isSel || isFlagged) {
+                tryPlaceLabel(
+                  n.name,
+                  sx + 8,
+                  sy,
+                  '600 9.5px "Plus Jakarta Sans", sans-serif',
+                  '#2a2240',
+                  'left',
+                  isSel || isFlagged
+                );
+              }
+              break;
+            }
+            case 'airfield': {
+              const col = FACTION_COLORS[n.faction || 'compact'] || '#2f6d9e';
+              ctx.fillStyle = col;
+              ctx.beginPath();
+              ctx.arc(sx, sy, 4.2, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = '#f7f1e3';
+              ctx.lineWidth = 1;
+              ctx.stroke();
+              if (cam.k >= 2.1 || isSel || isFlagged) {
+                tryPlaceLabel(n.name, sx + 7, sy, '500 9px "Plus Jakarta Sans", sans-serif', '#1f3b52');
+              }
+              break;
+            }
+            case 'industry': {
+              if ((n.tier ?? 2) > 2 && cam.k < 1.9 && !isSel && !isFlagged) break;
+              ctx.fillStyle = IND_COLORS[n.subtype || 'iron'] || '#5a5a62';
+              ctx.fillRect(sx - 4, sy - 4, 8, 8);
+              ctx.strokeStyle = '#f4ecdb';
+              ctx.lineWidth = 0.9;
+              ctx.strokeRect(sx - 4, sy - 4, 8, 8);
+              if (cam.k >= 2.2 || isSel || isFlagged) {
+                tryPlaceLabel(n.name, sx + 7, sy, '500 9px "Plus Jakarta Sans", sans-serif', '#332b20');
+              }
+              break;
+            }
+            case 'oil': {
+              const isCombine = n.subtype === 'combine';
+              ctx.fillStyle = OIL_COLORS[n.subtype || 'main'] || '#3a3410';
+              ctx.beginPath();
+              ctx.arc(sx, sy, isCombine ? 6 : 4.6, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = isCombine ? '#e5be74' : '#f4ecdb';
+              ctx.lineWidth = isCombine ? 1.8 : 1;
+              ctx.stroke();
+              if (cam.k >= 1.2 || isCombine || isSel || isFlagged) {
+                tryPlaceLabel(
+                  n.name,
+                  sx + 8,
+                  sy,
+                  '600 9.5px "Plus Jakarta Sans", sans-serif',
+                  '#3a2d12',
+                  'left',
+                  isCombine || isSel || isFlagged
+                );
+              }
+              break;
+            }
+            case 'depot': {
+              ctx.fillStyle = SERV_COLORS[n.subtype || 'depot'] || '#6a5a3a';
+              ctx.fillRect(sx - 4.5, sy - 3.5, 9, 7);
+              ctx.strokeStyle = '#f4ecdb';
+              ctx.lineWidth = 1;
+              ctx.strokeRect(sx - 4.5, sy - 3.5, 9, 7);
+              if (cam.k >= 2.2 || isSel || isFlagged) {
+                tryPlaceLabel(n.name, sx + 7, sy, '500 9px "Plus Jakarta Sans", sans-serif', '#3d301e');
+              }
+              break;
+            }
+            case 'site': {
+              ctx.fillStyle = '#75412b';
+              ctx.beginPath();
+              ctx.moveTo(sx, sy - 5.5);
+              ctx.lineTo(sx + 5.5, sy);
+              ctx.lineTo(sx, sy + 5.5);
+              ctx.lineTo(sx - 5.5, sy);
+              ctx.closePath();
+              ctx.fill();
+              ctx.strokeStyle = '#f7f1e3';
+              ctx.lineWidth = 1;
+              ctx.stroke();
+              if (cam.k >= 2.0 || isSel || isFlagged) {
+                tryPlaceLabel(n.name, sx + 8, sy, '500 9px "Plus Jakarta Sans", sans-serif', '#4d2b1d');
+              }
+              break;
+            }
+            case 'crossing': {
+              ctx.strokeStyle = '#473623';
+              ctx.lineWidth = 1.8;
+              ctx.beginPath();
+              ctx.moveTo(sx - 5, sy - 3);
+              ctx.lineTo(sx + 5, sy - 3);
+              ctx.moveTo(sx - 5, sy + 3);
+              ctx.lineTo(sx + 5, sy + 3);
+              ctx.stroke();
+              if (cam.k >= 2.4 || isSel || isFlagged) {
+                tryPlaceLabel(n.name, sx + 8, sy, '500 9px "Plus Jakarta Sans", sans-serif', '#3d2e1e');
+              }
+              break;
+            }
+            case 'mine': {
+              ctx.strokeStyle = '#9c2d25';
+              ctx.lineWidth = 1.6;
+              ctx.beginPath();
+              ctx.arc(sx, sy, 4.5, 0, Math.PI * 2);
+              ctx.moveTo(sx - 6, sy);
+              ctx.lineTo(sx + 6, sy);
+              ctx.moveTo(sx, sy - 6);
+              ctx.lineTo(sx, sy + 6);
+              ctx.stroke();
+              if (cam.k >= 1.7 || isSel || isFlagged) {
+                tryPlaceLabel(n.name, sx + 8, sy, '600 9px "Plus Jakarta Sans", sans-serif', '#7d221c');
+              }
+              break;
+            }
+            case 'story': {
+              ctx.fillStyle = '#a66b28';
+              ctx.strokeStyle = '#fff8ea';
+              ctx.lineWidth = 1.3;
+              ctx.beginPath();
+              ctx.arc(sx, sy, 5.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              if (cam.k >= 1.1 || isSel || isFlagged) {
+                tryPlaceLabel(
+                  n.storyTitle ? `${n.storyTitle}` : n.name,
+                  sx + 8,
+                  sy,
+                  'italic 600 9.5px "Fraunces", Georgia, serif',
+                  '#593610',
+                  'left',
+                  isSel || isFlagged
+                );
+              }
+              break;
+            }
+            case 'fourthSeal': {
+              ctx.fillStyle = SEAL_COLORS[n.subtype || 'confirmed'] || '#8a3a3a';
+              ctx.beginPath();
+              ctx.moveTo(sx, sy - 6.5);
+              ctx.lineTo(sx + 5.5, sy);
+              ctx.lineTo(sx, sy + 6.5);
+              ctx.lineTo(sx - 5.5, sy);
+              ctx.closePath();
+              ctx.fill();
+              ctx.strokeStyle = '#f2e6dc';
+              ctx.lineWidth = 1.1;
+              ctx.stroke();
+              if (cam.k >= 1.2 || isSel || isFlagged) {
+                tryPlaceLabel(n.name, sx + 8, sy, '600 9.5px "Plus Jakarta Sans", sans-serif', '#5c1828');
+              }
+              break;
+            }
+            case 'housePost': {
+              ctx.fillStyle = HOUSE_COLORS[n.subtype || 'post'] || '#a0703a';
+              ctx.fillRect(sx - 4.5, sy - 4.5, 9, 9);
+              ctx.strokeStyle = '#f8f2e4';
+              ctx.lineWidth = 1.1;
+              ctx.strokeRect(sx - 4.5, sy - 4.5, 9, 9);
+              if (cam.k >= 1.2 || isSel || isFlagged) {
+                tryPlaceLabel(n.name, sx + 8, sy, '600 9.5px "Plus Jakarta Sans", sans-serif', '#4f3518');
+              }
+              break;
+            }
+            case 'pin': {
+              ctx.fillStyle = '#c99f57';
+              ctx.strokeStyle = '#1b1815';
+              ctx.lineWidth = 1.4;
+              ctx.beginPath();
+              ctx.arc(sx, sy - 4, 5.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.moveTo(sx, sy + 1.5);
+              ctx.lineTo(sx, sy + 9);
+              ctx.stroke();
+              tryPlaceLabel(
+                n.name,
+                sx + 8,
+                sy - 4,
+                '600 10px "Plus Jakarta Sans", sans-serif',
+                '#292014',
+                'left',
+                true
+              );
+              break;
+            }
+          }
+          ctx.restore();
+
+          if (L.reviewFlags && isFlagged) {
+            drawReviewBadge(ctx, sx - 8, sy - 8, n.reviewStatus);
+          }
+        }
+
+        // Places
+        if (visiblePlaces.length) {
+          visiblePlaces.sort((a, b) => {
+            if (a.node.pinned !== b.node.pinned) return a.node.pinned ? -1 : 1;
+            const ta = a.node.tier ?? 2;
+            const tb = b.node.tier ?? 2;
+            if (ta !== tb) return ta - tb;
+            return (b.node.popWeight ?? 0) - (a.node.popWeight ?? 0);
+          });
+
+          for (const { node, sx, sy } of visiblePlaces) {
+            const tier = node.tier ?? 2;
+            const isSel = sel?.kind === 'node' && sel.id === node.id;
+            const isFlagged = Boolean(node.reviewStatus && node.reviewStatus !== 'canon');
+            const dimmed = flagFocus && !isFlagged && !isSel;
+            if (!node.pinned && !isSel && !isFlagged) {
+              if (tier >= 3 && cam.k < 2.2) continue;
+              if (tier === 2 && cam.k < 1.1) continue;
+            }
+
+            ctx.save();
+            if (dimmed) ctx.globalAlpha = 0.25;
+            const dotR = tier === 0 ? 3.5 : tier === 1 ? 2.6 : 1.9;
+            ctx.beginPath();
+            ctx.arc(sx, sy, isSel ? dotR + 2 : dotR, 0, Math.PI * 2);
+            ctx.fillStyle = isSel ? '#c99f57' : tier === 0 ? '#2b2218' : '#4a3e2e';
+            ctx.fill();
+            if (tier === 0 || isSel) {
+              ctx.strokeStyle = '#f5eedf';
+              ctx.lineWidth = 1;
+              ctx.stroke();
+            }
+
+            const font =
+              tier === 0
+                ? '700 10.5px "Plus Jakarta Sans", sans-serif'
+                : tier === 1
+                  ? '600 9.5px "Plus Jakarta Sans", sans-serif'
+                  : '500 9px "Plus Jakarta Sans", sans-serif';
+            tryPlaceLabel(
+              node.name,
+              sx + dotR + 4,
+              sy,
+              font,
+              tier === 0 ? '#1b1610' : '#3a3024',
+              'left',
+              Boolean(node.pinned || isSel || isFlagged)
+            );
+            ctx.restore();
+
+            if (L.reviewFlags && isFlagged) {
+              drawReviewBadge(ctx, sx - 7, sy - 7, node.reviewStatus);
+            }
+          }
+        }
+
+        // 10b. Relational Graph Links (Supplies / Commands / Defends / Produces)
+        const activeConnected =
+          sel && (sel.kind === 'unit' || sel.kind === 'node' || sel.kind === 'group' || sel.kind === 'zone')
+            ? getConnectedEntityIds(A, sel.kind, sel.id)
+            : null;
+
+        if (L.links && (A.edges || []).length > 0) {
+          for (const edge of A.edges) {
+            const p1 = resolveEntityAnchor(A, edge.fromKind, edge.fromId);
+            const p2 = resolveEntityAnchor(A, edge.toKind, edge.toId);
+            if (!p1 || !p2) continue;
+            const [x1, y1] = toScr(p1[0], p1[1]);
+            const [x2, y2] = toScr(p2[0], p2[1]);
+            const meta = RELATION_META[edge.relation] || RELATION_META.supplies;
+            const isSel = sel?.kind === 'edge' && sel.id === edge.id;
+            const isRelated =
+              activeConnected &&
+              (activeConnected.has(`${edge.fromKind}:${edge.fromId}`) &&
+                activeConnected.has(`${edge.toKind}:${edge.toId}`));
+
+            // Curved quadratic arc so overlapping edges stay readable
+            const mx = (x1 + x2) / 2;
+            const my = (y1 + y2) / 2;
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const dist = Math.hypot(dx, dy) || 1;
+            const bend = Math.min(36, dist * 0.16);
+            const cx = mx - (dy / dist) * bend;
+            const cy = my + (dx / dist) * bend;
+
+            ctx.save();
+            ctx.globalAlpha = flagFocus ? 0.2 : isSel || isRelated ? 0.96 : 0.68;
+            ctx.strokeStyle = isSel ? '#f0d399' : meta.color;
+            ctx.lineWidth = isSel ? 3 : isRelated ? 2.4 : 1.7;
+            if (meta.dashed) ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.quadraticCurveTo(cx, cy, x2, y2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Directional arrowhead near target
+            const ang = Math.atan2(y2 - cy, x2 - cx);
+            const tipX = x2 - Math.cos(ang) * 14;
+            const tipY = y2 - Math.sin(ang) * 14;
+            ctx.fillStyle = isSel ? '#f0d399' : meta.color;
+            ctx.beginPath();
+            ctx.moveTo(tipX, tipY);
+            ctx.lineTo(tipX - 8 * Math.cos(ang - 0.42), tipY - 8 * Math.sin(ang - 0.42));
+            ctx.lineTo(tipX - 8 * Math.cos(ang + 0.42), tipY - 8 * Math.sin(ang + 0.42));
+            ctx.closePath();
+            ctx.fill();
+
+            // Mid-curve relation badge when zoomed in or selected
+            if (cam.k >= 1.4 || isSel || isRelated) {
+              const bx = 0.25 * x1 + 0.5 * cx + 0.25 * x2;
+              const by = 0.25 * y1 + 0.5 * cy + 0.25 * y2;
+              ctx.fillStyle = 'rgba(20, 18, 16, 0.88)';
+              ctx.strokeStyle = meta.color;
+              ctx.lineWidth = 1;
+              ctx.fillRect(bx - 16, by - 7, 32, 14);
+              ctx.strokeRect(bx - 16, by - 7, 32, 14);
+              ctx.fillStyle = meta.color;
+              ctx.font = '700 8px "JetBrains Mono", monospace';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(meta.short, bx, by + 0.5);
+            }
+            ctx.restore();
+          }
+        }
+
+        // Determine collapsed group members so we hide cluttered individual counters when aggregated
+        const collapsedUnitIds = new Set<string>();
+        const collapsedNodeIds = new Set<string>();
+        if (L.groups && (A.groups || []).length > 0) {
+          for (const g of A.groups) {
+            const autoCollapse = g.collapsed || (g.kind === 'formation' && cam.k < 1.35);
+            if (!autoCollapse) continue;
+            for (const m of g.members) {
+              if (m.kind === 'unit') collapsedUnitIds.add(m.id);
+              else collapsedNodeIds.add(m.id);
+            }
+          }
+        }
+
+        const multiSet = new Set(multiSelectionRef.current.map((m) => `${m.kind}:${m.id}`));
+
+        // 11. Military NATO Counters
+        if (L.units || flagFocus) {
+          for (const u of A.units) {
+            const isFlagged = Boolean(u.reviewStatus && u.reviewStatus !== 'canon');
+            if (!L.units && !isFlagged) continue;
+            if (u.isDraft && !L.drafts && !isFlagged) continue;
+            if (collapsedUnitIds.has(u.id) && !(sel?.kind === 'unit' && sel.id === u.id)) continue;
+            const [sx, sy] = toScr(u.lon, u.lat);
+            if (sx < -40 || sx > width + 40 || sy < -40 || sy > height + 40) continue;
+            const isSel = (sel?.kind === 'unit' && sel.id === u.id) || multiSet.has(`unit:${u.id}`);
+            const dimmed = flagFocus && !isFlagged && !isSel;
+            drawNatoCounter(ctx, u, sx, sy, isSel, dimmed, L.reviewFlags);
+          }
+        }
+
+        // Multi-selection halo on selected nodes too
+        if (multiSelectionRef.current.length > 0) {
+          ctx.save();
+          ctx.strokeStyle = '#e5be74';
+          ctx.lineWidth = 2;
+          for (const refItem of multiSelectionRef.current) {
+            if (refItem.kind !== 'node') continue;
+            const nd = A.nodes.find((n) => n.id === refItem.id);
+            if (!nd) continue;
+            const [sx, sy] = toScr(nd.lon, nd.lat);
+            ctx.beginPath();
+            ctx.arc(sx, sy, 11, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 11b. Hierarchical Groups / Formations (Aggregate High-Level Nodes or Expanded Frames)
+        if (L.groups && (A.groups || []).length > 0) {
+          for (const g of A.groups) {
+            const summary = computeGroupSummary(g, A);
+            if (!summary.centroid) continue;
+            const [gx, gy] = toScr(summary.centroid[0], summary.centroid[1]);
+            const isSel = sel?.kind === 'group' && sel.id === g.id;
+            const isFlagged = Boolean(g.reviewStatus && g.reviewStatus !== 'canon');
+            const isCollapsed = g.collapsed || (g.kind === 'formation' && cam.k < 1.35);
+            const col = FACTION_COLORS[g.side || 'compact'] || '#c99f57';
+
+            ctx.save();
+            if (!isCollapsed && summary.memberCoords.length >= 2) {
+              // Expanded dashed group hull frame
+              const scrPts = summary.memberCoords.map(([lo, la]) => toScr(lo, la));
+              let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+              for (const [px, py] of scrPts) {
+                if (px < minX) minX = px;
+                if (px > maxX) maxX = px;
+                if (py < minY) minY = py;
+                if (py > maxY) maxY = py;
+              }
+              const pad = 26;
+              ctx.strokeStyle = isSel ? '#f0d399' : col;
+              ctx.fillStyle = col;
+              ctx.globalAlpha = isSel ? 0.1 : 0.05;
+              ctx.fillRect(minX - pad, minY - pad, maxX - minX + pad * 2, maxY - minY + pad * 2);
+              ctx.globalAlpha = isSel ? 0.95 : 0.65;
+              ctx.lineWidth = isSel ? 2 : 1.3;
+              ctx.setLineDash([6, 4]);
+              ctx.strokeRect(minX - pad, minY - pad, maxX - minX + pad * 2, maxY - minY + pad * 2);
+              ctx.setLineDash([]);
+
+              // Top group header bar (draggable!)
+              const headerX = (minX + maxX) / 2;
+              const headerY = minY - pad - 12;
+              ctx.font = '700 9.5px "Plus Jakarta Sans", sans-serif';
+              const tagText = `${g.name} (${g.members.length})`;
+              const tw = Math.max(96, ctx.measureText(tagText).width + 18);
+              ctx.fillStyle = isSel ? '#c99f57' : '#181512';
+              ctx.strokeStyle = isSel ? '#f5e1b5' : col;
+              ctx.lineWidth = 1.4;
+              ctx.fillRect(headerX - tw / 2, headerY - 9, tw, 18);
+              ctx.strokeRect(headerX - tw / 2, headerY - 9, tw, 18);
+              ctx.fillStyle = isSel ? '#141210' : '#f3ead9';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(tagText, headerX, headerY + 0.5);
+            } else {
+              // Collapsed Higher-Level Aggregate Counter!
+              const w = 128;
+              const h = 34;
+              if (isSel) {
+                ctx.strokeStyle = '#f0d399';
+                ctx.lineWidth = 2.5;
+                ctx.strokeRect(gx - w / 2 - 4, gy - h / 2 - 4, w + 8, h + 8);
+              }
+              ctx.fillStyle = 'rgba(20, 18, 16, 0.94)';
+              ctx.strokeStyle = col;
+              ctx.lineWidth = 2;
+              ctx.fillRect(gx - w / 2, gy - h / 2, w, h);
+              ctx.strokeRect(gx - w / 2, gy - h / 2, w, h);
+
+              // Top faction stripe
+              ctx.fillStyle = col;
+              ctx.fillRect(gx - w / 2, gy - h / 2, w, 4);
+
+              ctx.fillStyle = '#f5eedf';
+              ctx.font = '700 10px "Plus Jakarta Sans", sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(
+                g.name.length > 18 ? `${g.name.slice(0, 17)}…` : g.name,
+                gx,
+                gy - 3
+              );
+
+              const statLine = [
+                summary.unitCount > 0 ? `${summary.unitCount} units · ~${summary.totalStrengthK}k` : null,
+                summary.nodeCount > 0 ? `${summary.nodeCount} nodes` : null,
+                summary.totalPopK > 0 ? formatPopulationK(summary.totalPopK) : null,
+              ]
+                .filter(Boolean)
+                .join(' · ');
+              ctx.fillStyle = '#c99f57';
+              ctx.font = '600 8.5px "JetBrains Mono", monospace';
+              ctx.fillText(statLine || `${g.members.length} members`, gx, gy + 10);
+            }
+            ctx.restore();
+
+            if (L.reviewFlags && isFlagged) {
+              drawReviewBadge(ctx, gx + 58, gy - 14, g.reviewStatus);
+            }
+          }
+        }
+
+        // 11c. Staged API / AI Proposal Ghosts (Translucent Cyan/Gold preview before accepting!)
+        if (proposalsRef.current.length > 0) {
+          ctx.save();
+          for (const prop of proposalsRef.current) {
+            const cmd = prop.command;
+            if (cmd.type === 'PLACE_UNIT' || cmd.type === 'PLACE_NODE') {
+              const [sx, sy] = toScr(cmd.payload.lon, cmd.payload.lat);
+              const label =
+                cmd.type === 'PLACE_UNIT' ? cmd.payload.label : cmd.payload.name;
+              ctx.strokeStyle = '#58d5d5';
+              ctx.fillStyle = 'rgba(88, 213, 213, 0.16)';
+              ctx.lineWidth = 2;
+              ctx.setLineDash([4, 3]);
+              ctx.beginPath();
+              ctx.arc(sx, sy, 14, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              ctx.fillStyle = '#141210';
+              ctx.fillRect(sx - 44, sy - 30, 88, 15);
+              ctx.strokeStyle = '#58d5d5';
+              ctx.lineWidth = 1;
+              ctx.strokeRect(sx - 44, sy - 30, 88, 15);
+              ctx.fillStyle = '#7deaea';
+              ctx.font = '700 8.5px "JetBrains Mono", monospace';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(
+                `PROPOSED: ${label.slice(0, 10)}`,
+                sx,
+                sy - 22.5
+              );
+            }
+          }
+          ctx.restore();
+        }
+
+        // 12. Selected Line / Zone Vertex Handles
+        if (sel && (sel.kind === 'line' || sel.kind === 'zone')) {
+          const pts =
+            sel.kind === 'line'
+              ? A.lines.find((l) => l.id === sel.id)?.pts
+              : A.zones.find((z) => z.id === sel.id)?.pts;
+          if (pts && pts.length) {
+            ctx.save();
+            pts.forEach((p, idx) => {
+              const [sx, sy] = toScr(p[0], p[1]);
+              ctx.fillStyle = '#c99f57';
+              ctx.strokeStyle = '#141210';
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.arc(sx, sy, 5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+
+              const next = pts[(idx + 1) % pts.length];
+              if (sel.kind === 'zone' || idx < pts.length - 1) {
+                const [nx, ny] = toScr(next[0], next[1]);
+                const mx = (sx + nx) / 2;
+                const my = (sy + ny) / 2;
+                if (Math.hypot(nx - sx, ny - sy) > 26) {
+                  ctx.fillStyle = 'rgba(20, 18, 16, 0.72)';
+                  ctx.strokeStyle = '#c99f57';
+                  ctx.lineWidth = 1;
+                  ctx.beginPath();
+                  ctx.arc(mx, my, 3.5, 0, Math.PI * 2);
+                  ctx.fill();
+                  ctx.stroke();
+                }
+              }
+            });
+            ctx.restore();
+          }
+        }
+
+        // 13. Active Drawing Preview
+        if (
+          (toolRef.current === 'drawLine' || toolRef.current === 'drawZone') &&
+          draftPtsRef.current.length > 0
+        ) {
+          const pts = draftPtsRef.current;
+          ctx.save();
+          ctx.strokeStyle = '#c99f57';
+          ctx.fillStyle = 'rgba(201, 159, 87, 0.16)';
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          pts.forEach((p, i) => {
+            const [sx, sy] = toScr(p[0], p[1]);
+            if (i === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          });
+          if (pointerLonLatRef.current) {
+            const [px, py] = toScr(pointerLonLatRef.current[0], pointerLonLatRef.current[1]);
+            ctx.lineTo(px, py);
+          }
+          if (toolRef.current === 'drawZone' && pts.length >= 2) {
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+          for (const p of pts) {
+            const [sx, sy] = toScr(p[0], p[1]);
+            ctx.fillStyle = '#c99f57';
+            ctx.strokeStyle = '#141210';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(sx, sy, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 14. Active Measure Path
+        if (toolRef.current === 'measure' && measurePtsRef.current.length > 0) {
+          const pts = measurePtsRef.current;
+          ctx.save();
+          ctx.strokeStyle = '#1b1815';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          pts.forEach((p, i) => {
+            const [sx, sy] = toScr(p[0], p[1]);
+            if (i === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          });
+          ctx.stroke();
+
+          ctx.strokeStyle = '#ddb874';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 4]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          pts.forEach((p, i) => {
+            const [sx, sy] = toScr(p[0], p[1]);
+            ctx.fillStyle = '#ddb874';
+            ctx.strokeStyle = '#141210';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(sx, sy, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            if (i > 0) {
+              const segKm = polylineKm([pts[i - 1], p]);
+              const [px, py] = toScr(pts[i - 1][0], pts[i - 1][1]);
+              const mx = (px + sx) / 2;
+              const my = (py + sy) / 2;
+              ctx.font = '600 10px "JetBrains Mono", monospace';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'bottom';
+              ctx.lineWidth = 3;
+              ctx.strokeStyle = 'rgba(20, 18, 16, 0.9)';
+              ctx.strokeText(`${Math.round(segKm)} km`, mx, my - 5);
+              ctx.fillStyle = '#f5e7c8';
+              ctx.fillText(`${Math.round(segKm)} km`, mx, my - 5);
+            }
+          });
+          ctx.restore();
+        }
+
+        // 15. Active Link Rubber-Band Preview
+        if (toolRef.current === 'link' && linkStartRef.current && pointerLonLatRef.current) {
+          const fromPt = resolveEntityAnchor(A, linkStartRef.current.kind, linkStartRef.current.id);
+          if (fromPt) {
+            const [x1, y1] = toScr(fromPt[0], fromPt[1]);
+            const [x2, y2] = toScr(pointerLonLatRef.current[0], pointerLonLatRef.current[1]);
+            ctx.save();
+            ctx.strokeStyle = '#58b88a';
+            ctx.lineWidth = 2.2;
+            ctx.setLineDash([6, 4]);
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
+        }
+
+        // 16. Marquee Box-Select Rectangle
+        if (marqueeRef.current) {
+          const { x1, y1, x2, y2 } = marqueeRef.current;
+          const rx = Math.min(x1, x2);
+          const ry = Math.min(y1, y2);
+          const rw = Math.abs(x2 - x1);
+          const rh = Math.abs(y2 - y1);
+          ctx.save();
+          ctx.fillStyle = 'rgba(201, 159, 87, 0.16)';
+          ctx.strokeStyle = '#e5be74';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([5, 3]);
+          ctx.fillRect(rx, ry, rw, rh);
+          ctx.strokeRect(rx, ry, rw, rh);
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+
+        ctx.restore();
+      };
+
+      rafId = requestAnimationFrame(drawFrame);
+      return () => cancelAnimationFrame(rafId);
+    }, []);
+
+    useEffect(() => {
+      const container = containerRef.current;
+      if (!container) return;
+      const ro = new ResizeObserver(() => requestDraw());
+      ro.observe(container);
+      return () => ro.disconnect();
+    }, []);
+
+    const hitTest = (sx: number, sy: number) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return null;
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      const cam = camRef.current;
+      const A = ageRef.current;
+      const L = layersRef.current;
+      const sel = selectionRef.current;
+
+      const toScr = (lon: number, lat: number) => {
+        const [wx, wy] = lonLatToXY(lon, lat);
+        return worldToScreen(wx, wy, width, height, cam);
+      };
+
+      // 0. Coupled Front shared-arc vertices (draggable directly even if zoomed in!)
+      if (L.coupledFronts && (A.coupledFronts || []).length > 0) {
+        for (const cf of A.coupledFronts) {
+          const isSel = sel?.kind === 'coupledFront' && sel.id === cf.id;
+          if (!isSel && cam.k < 1.8) continue;
+          const pts = cf.arcPts || [];
+          for (let i = 0; i < pts.length; i++) {
+            const [vx, vy] = toScr(pts[i][0], pts[i][1]);
+            if (Math.hypot(sx - vx, sy - vy) <= 9) {
+              return { type: 'coupledVertex' as const, id: cf.id, idx: i };
+            }
+          }
+          if (isSel) {
+            for (let i = 0; i < pts.length - 1; i++) {
+              const [x1, y1] = toScr(pts[i][0], pts[i][1]);
+              const [x2, y2] = toScr(pts[i + 1][0], pts[i + 1][1]);
+              if (Math.hypot(sx - (x1 + x2) / 2, sy - (y1 + y2) / 2) <= 8) {
+                return { type: 'coupledMidpoint' as const, id: cf.id, afterIdx: i };
+              }
+            }
+          }
+        }
+      }
+
+      if (sel && (sel.kind === 'line' || sel.kind === 'zone')) {
+        const pts =
+          sel.kind === 'line'
+            ? A.lines.find((l) => l.id === sel.id)?.pts
+            : A.zones.find((z) => z.id === sel.id)?.pts;
+        if (pts) {
+          for (let i = 0; i < pts.length; i++) {
+            const [vx, vy] = toScr(pts[i][0], pts[i][1]);
+            if (Math.hypot(sx - vx, sy - vy) <= 9) {
+              return { type: 'vertex' as const, kind: sel.kind, id: sel.id, idx: i };
+            }
+          }
+          for (let i = 0; i < pts.length; i++) {
+            if (sel.kind === 'line' && i === pts.length - 1) continue;
+            const next = pts[(i + 1) % pts.length];
+            const [x1, y1] = toScr(pts[i][0], pts[i][1]);
+            const [x2, y2] = toScr(next[0], next[1]);
+            const mx = (x1 + x2) / 2;
+            const my = (y1 + y2) / 2;
+            if (Math.hypot(sx - mx, sy - my) <= 8) {
+              return { type: 'midpoint' as const, kind: sel.kind, id: sel.id, afterIdx: i };
+            }
+          }
+        }
+      }
+
+      // Groups hit-test (collapsed aggregate badge OR expanded top header bar)
+      if (L.groups && (A.groups || []).length > 0) {
+        for (let i = A.groups.length - 1; i >= 0; i--) {
+          const g = A.groups[i];
+          const summary = computeGroupSummary(g, A);
+          if (!summary.centroid) continue;
+          const isCollapsed = g.collapsed || (g.kind === 'formation' && cam.k < 1.35);
+          if (isCollapsed) {
+            const [gx, gy] = toScr(summary.centroid[0], summary.centroid[1]);
+            if (Math.abs(sx - gx) <= 66 && Math.abs(sy - gy) <= 18) {
+              return { type: 'group' as const, group: g };
+            }
+          } else if (summary.memberCoords.length >= 2) {
+            const scrPts = summary.memberCoords.map(([lo, la]) => toScr(lo, la));
+            let minX = Infinity, maxX = -Infinity, minY = Infinity;
+            for (const [px, py] of scrPts) {
+              if (px < minX) minX = px;
+              if (px > maxX) maxX = px;
+              if (py < minY) minY = py;
+            }
+            const headerX = (minX + maxX) / 2;
+            const headerY = minY - 38;
+            if (Math.abs(sx - headerX) <= 75 && Math.abs(sy - headerY) <= 12) {
+              return { type: 'group' as const, group: g };
+            }
+          }
+        }
+      }
+
+      if (L.units) {
+        for (let i = A.units.length - 1; i >= 0; i--) {
+          const u = A.units[i];
+          if (u.isDraft && !L.drafts) continue;
+          const [ux, uy] = toScr(u.lon, u.lat);
+          if (Math.abs(sx - ux) <= 16 && Math.abs(sy - uy) <= 12) {
+            return { type: 'unit' as const, unit: u };
+          }
+        }
+      }
+
+      const checkNodeVisible = (n: MapNode) => {
+        switch (n.category) {
+          case 'place': return L.places;
+          case 'base': return L.bases;
+          case 'fort': return L.forts;
+          case 'airfield': return L.air;
+          case 'industry': return L.ind;
+          case 'oil': return L.oil;
+          case 'depot': return L.serv;
+          case 'site': return L.sites;
+          case 'crossing': return L.cross;
+          case 'mine': return L.mines;
+          case 'story': return L.story;
+          case 'fourthSeal': return L.fourth;
+          case 'housePost': return L.houses;
+          case 'pin': return L.pins;
+        }
+      };
+
+      for (const pass of ['special', 'place'] as const) {
+        for (let i = A.nodes.length - 1; i >= 0; i--) {
+          const n = A.nodes[i];
+          if (pass === 'special' && n.category === 'place') continue;
+          if (pass === 'place' && n.category !== 'place') continue;
+          if (!checkNodeVisible(n)) continue;
+          const [nx, ny] = toScr(n.lon, n.lat);
+          const hitR = n.category === 'fort' ? 13 : n.category === 'place' ? 8 : 10;
+          if (Math.hypot(sx - nx, sy - ny) <= hitR) {
+            return { type: 'node' as const, node: n };
+          }
+        }
+      }
+
+      // Graph Edges hit-test (midpoint badge)
+      if (L.links && (A.edges || []).length > 0) {
+        for (let i = A.edges.length - 1; i >= 0; i--) {
+          const edge = A.edges[i];
+          const p1 = resolveEntityAnchor(A, edge.fromKind, edge.fromId);
+          const p2 = resolveEntityAnchor(A, edge.toKind, edge.toId);
+          if (!p1 || !p2) continue;
+          const [x1, y1] = toScr(p1[0], p1[1]);
+          const [x2, y2] = toScr(p2[0], p2[1]);
+          const dx = x2 - x1;
+          const dy = y2 - y1;
+          const dist = Math.hypot(dx, dy) || 1;
+          const bend = Math.min(36, dist * 0.16);
+          const cx = (x1 + x2) / 2 - (dy / dist) * bend;
+          const cy = (y1 + y2) / 2 + (dx / dist) * bend;
+          const bx = 0.25 * x1 + 0.5 * cx + 0.25 * x2;
+          const by = 0.25 * y1 + 0.5 * cy + 0.25 * y2;
+          if (Math.abs(sx - bx) <= 18 && Math.abs(sy - by) <= 10) {
+            return { type: 'edge' as const, edge };
+          }
+        }
+      }
+
+      // Coupled Front seam hit-test
+      if (L.coupledFronts && (A.coupledFronts || []).length > 0) {
+        for (let i = A.coupledFronts.length - 1; i >= 0; i--) {
+          const cf = A.coupledFronts[i];
+          for (let j = 1; j < cf.arcPts.length; j++) {
+            const [x1, y1] = toScr(cf.arcPts[j - 1][0], cf.arcPts[j - 1][1]);
+            const [x2, y2] = toScr(cf.arcPts[j][0], cf.arcPts[j][1]);
+            if (distToSegmentSq(sx, sy, x1, y1, x2, y2) <= 64) {
+              return { type: 'coupledFront' as const, front: cf };
+            }
+          }
+        }
+      }
+
+      for (let i = A.lines.length - 1; i >= 0; i--) {
+        const l = A.lines[i];
+        if (l.pts.length < 2) continue;
+        if (l.category === 'front' && !L.fronts) continue;
+        if (l.category === 'axis' && !L.axis) continue;
+        if (l.category === 'supply' && !L.supply) continue;
+        if (l.category === 'border' && !L.borders) continue;
+        if (l.category === 'rail' && !L.rail) continue;
+        if (l.category === 'route' && !L.routes) continue;
+        if (l.category === 'cargo' && !L.cargo) continue;
+        if (l.category === 'oilFlow' && !L.oil) continue;
+        if (l.category === 'fourthPack' && !L.fourth) continue;
+        if (l.category === 'houseLine' && !L.houses) continue;
+        if (l.category === 'draftLine' && !L.drafts) continue;
+
+        for (let j = 1; j < l.pts.length; j++) {
+          const [x1, y1] = toScr(l.pts[j - 1][0], l.pts[j - 1][1]);
+          const [x2, y2] = toScr(l.pts[j][0], l.pts[j][1]);
+          if (distToSegmentSq(sx, sy, x1, y1, x2, y2) <= 49) {
+            return { type: 'line' as const, line: l };
+          }
+        }
+      }
+
+      for (let i = A.zones.length - 1; i >= 0; i--) {
+        const z = A.zones[i];
+        if (z.category === 'tier' && !L.tiers) continue;
+        if (z.category === 'legion' && !L.legions) continue;
+        if (z.category === 'zone' && !L.zones) continue;
+        if (z.category === 'fourthZone' && !L.fourth) continue;
+        if (z.category === 'agri' && !L.agri) continue;
+
+        if (z.category === 'agri' && z.center) {
+          const [cx, cy] = toScr(z.center[0], z.center[1]);
+          if (Math.hypot(sx - cx, sy - cy) <= 24) return { type: 'zone' as const, zone: z };
+          continue;
+        }
+        if (z.pts && z.pts.length >= 3) {
+          const poly = z.pts.map((p) => toScr(p[0], p[1]));
+          if (pointInPolygon(sx, sy, poly)) {
+            return { type: 'zone' as const, zone: z };
+          }
+        }
+      }
+
+      return null;
+    };
+
+    const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+      if (e.button !== 0) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const [wx, wy] = screenToWorld(sx, sy);
+      const [lon, lat] = xyToLonLat(wx, wy);
+
+      if (tool === 'place') {
+        onPlaceAt(lon, lat);
+        return;
+      }
+
+      if (tool === 'stamp') {
+        onStampAt(lon, lat);
+        return;
+      }
+
+      if (tool === 'drawLine' || tool === 'drawZone') {
+        draftPtsRef.current = [...draftPtsRef.current, [lon, lat]];
+        setDraftCount(draftPtsRef.current.length);
+        requestDraw();
+        return;
+      }
+
+      if (tool === 'measure') {
+        measurePtsRef.current = [...measurePtsRef.current, [lon, lat]];
+        setMeasurePts([...measurePtsRef.current]);
+        requestDraw();
+        return;
+      }
+
+      if (tool === 'link') {
+        const hit = hitTest(sx, sy);
+        let picked: { kind: GraphEntityKind; id: string; label: string } | null = null;
+        if (hit?.type === 'unit') picked = { kind: 'unit', id: hit.unit.id, label: hit.unit.label };
+        else if (hit?.type === 'node') picked = { kind: 'node', id: hit.node.id, label: hit.node.name };
+        else if (hit?.type === 'group') picked = { kind: 'group', id: hit.group.id, label: hit.group.name };
+        else if (hit?.type === 'zone') picked = { kind: 'zone', id: hit.zone.id, label: hit.zone.label };
+
+        if (!picked) {
+          linkStartRef.current = null;
+          setLinkSourceLabel(null);
+          requestDraw();
+          return;
+        }
+        if (!linkStartRef.current) {
+          linkStartRef.current = picked;
+          setLinkSourceLabel(picked.label);
+          requestDraw();
+        } else {
+          if (!(linkStartRef.current.kind === picked.kind && linkStartRef.current.id === picked.id)) {
+            onCommitLink(linkStartRef.current.kind, linkStartRef.current.id, picked.kind, picked.id);
+          }
+          linkStartRef.current = null;
+          setLinkSourceLabel(null);
+          requestDraw();
+        }
+        return;
+      }
+
+      if (tool === 'boxSelect' || (tool === 'select' && e.shiftKey)) {
+        marqueeRef.current = { x1: sx, y1: sy, x2: sx, y2: sy };
+        dragRef.current = { mode: 'marquee', startX: sx, startY: sy, moved: false };
+        e.currentTarget.setPointerCapture(e.pointerId);
+        requestDraw();
+        return;
+      }
+
+      const hit = hitTest(sx, sy);
+
+      if (hit?.type === 'coupledVertex') {
+        onSelect({ kind: 'coupledFront', id: hit.id });
+        if (e.altKey) {
+          const cf = (age.coupledFronts || []).find((f) => f.id === hit.id);
+          if (cf && cf.arcPts.length > 2) {
+            onPushHistory();
+            onUpdateCoupledFrontArc(hit.id, cf.arcPts.filter((_, idx) => idx !== hit.idx));
+          }
+          return;
+        }
+        onPushHistory();
+        dragRef.current = { mode: 'coupledVertex', id: hit.id, idx: hit.idx, moved: false };
+        e.currentTarget.setPointerCapture(e.pointerId);
+        return;
+      }
+
+      if (hit?.type === 'coupledMidpoint') {
+        const cf = (age.coupledFronts || []).find((f) => f.id === hit.id);
+        if (cf) {
+          onPushHistory();
+          const next = [...cf.arcPts];
+          next.splice(hit.afterIdx + 1, 0, [lon, lat]);
+          onUpdateCoupledFrontArc(hit.id, next);
+          dragRef.current = { mode: 'coupledVertex', id: hit.id, idx: hit.afterIdx + 1, moved: true };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }
+        return;
+      }
+
+      if (hit?.type === 'vertex') {
+        if (e.altKey) {
+          onPushHistory();
+          if (hit.kind === 'line') {
+            const target = age.lines.find((l) => l.id === hit.id);
+            if (target && target.pts.length > 2) {
+              onUpdateLinePts(hit.id, target.pts.filter((_, idx) => idx !== hit.idx));
+            }
+          } else {
+            const target = age.zones.find((z) => z.id === hit.id);
+            if (target?.pts && target.pts.length > 3) {
+              onUpdateZonePts(hit.id, target.pts.filter((_, idx) => idx !== hit.idx));
+            }
+          }
+          return;
+        }
+        onPushHistory();
+        dragRef.current = {
+          mode: hit.kind === 'line' ? 'lineVertex' : 'zoneVertex',
+          id: hit.id,
+          idx: hit.idx,
+          moved: false,
+        };
+        e.currentTarget.setPointerCapture(e.pointerId);
+        return;
+      }
+
+      if (hit?.type === 'midpoint') {
+        onPushHistory();
+        if (hit.kind === 'line') {
+          const target = age.lines.find((l) => l.id === hit.id);
+          if (target) {
+            const next = [...target.pts];
+            next.splice(hit.afterIdx + 1, 0, [lon, lat]);
+            onUpdateLinePts(hit.id, next);
+            dragRef.current = {
+              mode: 'lineVertex',
+              id: hit.id,
+              idx: hit.afterIdx + 1,
+              moved: true,
+            };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }
+        } else {
+          const target = age.zones.find((z) => z.id === hit.id);
+          if (target?.pts) {
+            const next = [...target.pts];
+            next.splice(hit.afterIdx + 1, 0, [lon, lat]);
+            onUpdateZonePts(hit.id, next);
+            dragRef.current = {
+              mode: 'zoneVertex',
+              id: hit.id,
+              idx: hit.afterIdx + 1,
+              moved: true,
+            };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }
+        }
+        return;
+      }
+
+      if (hit?.type === 'group') {
+        onMultiSelect([]);
+        onSelect({ kind: 'group', id: hit.group.id });
+        onPushHistory();
+        dragRef.current = { mode: 'group', id: hit.group.id, lastLon: lon, lastLat: lat, moved: false };
+        e.currentTarget.setPointerCapture(e.pointerId);
+        return;
+      }
+
+      if (hit?.type === 'unit') {
+        onMultiSelect([]);
+        onSelect({ kind: 'unit', id: hit.unit.id });
+        onPushHistory();
+        dragRef.current = { mode: 'unit', id: hit.unit.id, moved: false };
+        e.currentTarget.setPointerCapture(e.pointerId);
+        return;
+      }
+
+      if (hit?.type === 'node') {
+        onMultiSelect([]);
+        onSelect({ kind: 'node', id: hit.node.id });
+        if (hit.node.category !== 'place') {
+          onPushHistory();
+          dragRef.current = { mode: 'node', id: hit.node.id, moved: false };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }
+        return;
+      }
+
+      if (hit?.type === 'edge') {
+        onMultiSelect([]);
+        onSelect({ kind: 'edge', id: hit.edge.id });
+        return;
+      }
+
+      if (hit?.type === 'coupledFront') {
+        onMultiSelect([]);
+        onSelect({ kind: 'coupledFront', id: hit.front.id });
+        return;
+      }
+
+      if (hit?.type === 'line') {
+        onMultiSelect([]);
+        onSelect({ kind: 'line', id: hit.line.id });
+        return;
+      }
+
+      if (hit?.type === 'zone') {
+        onMultiSelect([]);
+        onSelect({ kind: 'zone', id: hit.zone.id });
+        return;
+      }
+
+      dragRef.current = {
+        mode: 'pan',
+        startX: sx,
+        startY: sy,
+        startCamX: camRef.current.x,
+        startCamY: camRef.current.y,
+        moved: false,
+      };
+      e.currentTarget.setPointerCapture(e.pointerId);
+    };
+
+    const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const [wx, wy] = screenToWorld(sx, sy);
+      const [lon, lat] = xyToLonLat(wx, wy);
+      pointerLonLatRef.current = [lon, lat];
+      setCursorReadout(formatCoord(lon, lat));
+
+      if (tool === 'drawLine' || tool === 'drawZone' || (tool === 'link' && linkStartRef.current)) {
+        requestDraw();
+      }
+
+      const d = dragRef.current;
+      if (d) {
+        if (d.mode === 'marquee') {
+          d.moved = true;
+          marqueeRef.current = { x1: d.startX, y1: d.startY, x2: sx, y2: sy };
+          requestDraw();
+        } else if (d.mode === 'pan') {
+          const dx = sx - d.startX;
+          const dy = sy - d.startY;
+          if (Math.hypot(dx, dy) > 3) d.moved = true;
+          const cam = camRef.current;
+          cam.x = Math.max(-100, Math.min(PROJ.vw + 100, d.startCamX - dx / cam.k));
+          cam.y = Math.max(-100, Math.min(PROJ.vh + 100, d.startCamY - dy / cam.k));
+          animRef.current = null;
+          requestDraw();
+        } else if (d.mode === 'unit') {
+          d.moved = true;
+          onMoveUnit(d.id, lon, lat);
+        } else if (d.mode === 'node') {
+          d.moved = true;
+          onMoveNode(d.id, lon, lat);
+        } else if (d.mode === 'group') {
+          const dLon = lon - d.lastLon;
+          const dLat = lat - d.lastLat;
+          if (Math.abs(dLon) > 0.0005 || Math.abs(dLat) > 0.0005) {
+            d.moved = true;
+            d.lastLon = lon;
+            d.lastLat = lat;
+            onMoveGroupBy(d.id, dLon, dLat);
+          }
+        } else if (d.mode === 'coupledVertex') {
+          d.moved = true;
+          const cf = (ageRef.current.coupledFronts || []).find((f) => f.id === d.id);
+          if (cf) {
+            const next = [...cf.arcPts];
+            next[d.idx] = [lon, lat];
+            onUpdateCoupledFrontArc(d.id, next);
+          }
+        } else if (d.mode === 'lineVertex') {
+          d.moved = true;
+          const line = ageRef.current.lines.find((l) => l.id === d.id);
+          if (line) {
+            const next = [...line.pts];
+            next[d.idx] = [lon, lat];
+            onUpdateLinePts(d.id, next);
+          }
+        } else if (d.mode === 'zoneVertex') {
+          d.moved = true;
+          const zone = ageRef.current.zones.find((z) => z.id === d.id);
+          if (zone?.pts) {
+            const next = [...zone.pts];
+            next[d.idx] = [lon, lat];
+            onUpdateZonePts(d.id, next);
+          }
+        }
+        setHoverInfo(null);
+        return;
+      }
+
+      if (tool === 'select' || tool === 'link') {
+        const hit = hitTest(sx, sy);
+        if (hit?.type === 'group') {
+          const sum = computeGroupSummary(hit.group, ageRef.current);
+          setHoverInfo({
+            title: hit.group.name,
+            subtitle: `Group (${hit.group.kind}) · ${sum.unitCount} units, ${sum.nodeCount} nodes · Double-click to ${hit.group.collapsed ? 'expand' : 'collapse'}`,
+            reviewStatus: hit.group.reviewStatus,
+            reviewNote: hit.group.reviewNote,
+            x: sx,
+            y: sy,
+          });
+        } else if (hit?.type === 'unit') {
+          setHoverInfo({
+            title: hit.unit.label,
+            subtitle: `${hit.unit.side} · ${hit.unit.echelon || hit.unit.type}${hit.unit.strength ? ` · ${hit.unit.strength}` : ''}`,
+            reviewStatus: hit.unit.reviewStatus,
+            reviewNote: hit.unit.reviewNote,
+            x: sx,
+            y: sy,
+          });
+        } else if (hit?.type === 'node') {
+          const m = computeNodeMetrics(
+            hit.node,
+            ageRef.current.meta.year,
+            ageRef.current.growth || DEFAULT_GROWTH_CONFIG
+          );
+          const popTag = m.effectivePop ? ` · Pop ${formatPopulationK(m.effectivePop)}` : '';
+          setHoverInfo({
+            title: hit.node.name,
+            subtitle: hit.node.localPlanId
+              ? `${hit.node.category}${popTag} · Double-click for Local Plan`
+              : `${hit.node.storyTitle || hit.node.subtype || hit.node.category}${popTag}`,
+            reviewStatus: hit.node.reviewStatus,
+            reviewNote: hit.node.reviewNote,
+            x: sx,
+            y: sy,
+          });
+        } else if (hit?.type === 'coupledFront' || hit?.type === 'coupledVertex') {
+          const cf =
+            hit.type === 'coupledFront'
+              ? hit.front
+              : (ageRef.current.coupledFronts || []).find((f) => f.id === hit.id);
+          if (cf) {
+            setHoverInfo({
+              title: cf.name,
+              subtitle: `Coupled Front (${cf.leftLabel} ↔ ${cf.rightLabel}) · Drag knots to push/pull both sectors`,
+              reviewStatus: cf.reviewStatus,
+              reviewNote: cf.reviewNote,
+              x: sx,
+              y: sy,
+            });
+          }
+        } else if (hit?.type === 'edge') {
+          setHoverInfo({
+            title: hit.edge.label || RELATION_META[hit.edge.relation]?.label || hit.edge.relation,
+            subtitle: `Relational Link · ${hit.edge.relation}`,
+            x: sx,
+            y: sy,
+          });
+        } else if (hit?.type === 'line') {
+          setHoverInfo({
+            title: hit.line.label,
+            subtitle: `${hit.line.category} · ${Math.round(polylineKm(hit.line.pts))} km`,
+            reviewStatus: hit.line.reviewStatus,
+            reviewNote: hit.line.reviewNote,
+            x: sx,
+            y: sy,
+          });
+        } else if (hit?.type === 'zone') {
+          setHoverInfo({
+            title: hit.zone.label,
+            subtitle: hit.zone.notes || hit.zone.category,
+            reviewStatus: hit.zone.reviewStatus,
+            reviewNote: hit.zone.reviewNote,
+            x: sx,
+            y: sy,
+          });
+        } else {
+          setHoverInfo(null);
+        }
+      } else {
+        setHoverInfo(null);
+      }
+    };
+
+    const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+      const d = dragRef.current;
+      if (d?.mode === 'marquee' && marqueeRef.current && canvasRef.current) {
+        const { x1, y1, x2, y2 } = marqueeRef.current;
+        const minX = Math.min(x1, x2);
+        const maxX = Math.max(x1, x2);
+        const minY = Math.min(y1, y2);
+        const maxY = Math.max(y1, y2);
+        const width = canvasRef.current.clientWidth;
+        const height = canvasRef.current.clientHeight;
+        const cam = camRef.current;
+        const A = ageRef.current;
+        const L = layersRef.current;
+
+        const picked: EntityRef[] = [];
+        if (Math.hypot(x2 - x1, y2 - y1) > 6) {
+          if (L.units) {
+            for (const u of A.units) {
+              if (u.isDraft && !L.drafts) continue;
+              const [wx, wy] = lonLatToXY(u.lon, u.lat);
+              const [sx, sy] = worldToScreen(wx, wy, width, height, cam);
+              if (sx >= minX && sx <= maxX && sy >= minY && sy <= maxY) {
+                picked.push({ kind: 'unit', id: u.id });
+              }
+            }
+          }
+          for (const n of A.nodes) {
+            if (n.category === 'place' && !L.places) continue;
+            if (n.category === 'fort' && !L.forts) continue;
+            if (n.category === 'base' && !L.bases) continue;
+            if (n.category === 'depot' && !L.serv) continue;
+            if (n.category === 'industry' && !L.ind) continue;
+            if (n.category === 'oil' && !L.oil) continue;
+            const [wx, wy] = lonLatToXY(n.lon, n.lat);
+            const [sx, sy] = worldToScreen(wx, wy, width, height, cam);
+            if (sx >= minX && sx <= maxX && sy >= minY && sy <= maxY) {
+              picked.push({ kind: 'node', id: n.id });
+            }
+          }
+        }
+        marqueeRef.current = null;
+        if (picked.length === 1) {
+          onMultiSelect([]);
+          onSelect(picked[0]);
+        } else {
+          onSelect(null);
+          onMultiSelect(picked);
+        }
+        requestDraw();
+      } else if (d?.mode === 'pan' && !d.moved) {
+        onSelect(null);
+        onMultiSelect([]);
+      }
+      dragRef.current = null;
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    };
+
+    const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+      if (tool === 'drawLine' && draftPtsRef.current.length >= 2) {
+        onCommitLine([...draftPtsRef.current]);
+        draftPtsRef.current = [];
+        setDraftCount(0);
+        requestDraw();
+        return;
+      }
+      if (tool === 'drawZone' && draftPtsRef.current.length >= 3) {
+        onCommitZone([...draftPtsRef.current]);
+        draftPtsRef.current = [];
+        setDraftCount(0);
+        requestDraw();
+        return;
+      }
+      if (tool === 'select') {
+        const rect = e.currentTarget.getBoundingClientRect();
+        const hit = hitTest(e.clientX - rect.left, e.clientY - rect.top);
+        if (hit?.type === 'group') {
+          onToggleGroupCollapsed(hit.group.id);
+        } else if (hit?.type === 'node' && hit.node.localPlanId) {
+          onOpenLocalPlan(hit.node.localPlanId);
+        }
+      }
+    };
+
+    const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+      e.preventDefault();
+      const rect = e.currentTarget.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const cam = camRef.current;
+      const [wxBefore, wyBefore] = screenToWorld(sx, sy);
+
+      const factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
+      const nextK = Math.max(0.42, Math.min(90, cam.k * factor));
+      cam.k = nextK;
+      cam.x = wxBefore - (sx - rect.width / 2) / nextK;
+      cam.y = wyBefore - (sy - rect.height / 2) / nextK;
+      animRef.current = null;
+      requestDraw();
+    };
+
+    // Drag & Drop from Entity Catalog or Other Ages directly onto the map!
+    const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+      if (e.dataTransfer.types.includes('application/x-thrace-entity')) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        setIsDragOver(true);
+      }
+    };
+
+    const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+      setIsDragOver(false);
+      const raw = e.dataTransfer.getData('application/x-thrace-entity');
+      if (!raw || !canvasRef.current) return;
+      e.preventDefault();
+      try {
+        const payload = JSON.parse(raw) as CanvasDropPayload;
+        const rect = canvasRef.current.getBoundingClientRect();
+        const [wx, wy] = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+        const [lon, lat] = xyToLonLat(wx, wy);
+        onDropPayloadAt(payload, lon, lat);
+      } catch {
+        // ignore invalid payload
+      }
+    };
+
+    const totalMeasKm = polylineKm(measurePts);
+    const travel = computeTravelEstimates(totalMeasKm);
+
+    return (
+      <div
+        ref={containerRef}
+        onDragOver={handleDragOver}
+        onDragLeave={() => setIsDragOver(false)}
+        onDrop={handleDrop}
+        className={`relative h-full w-full overflow-hidden select-none bg-[#879eab] ${
+          isDragOver ? 'ring-2 ring-inset ring-[#c99f57]' : ''
+        }`}
+      >
+        <canvas
+          ref={canvasRef}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onDoubleClick={handleDoubleClick}
+          onWheel={handleWheel}
+          className={`h-full w-full block ${
+            tool === 'select' ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'
+          }`}
+        />
+
+        {/* Drop target cue */}
+        {isDragOver && (
+          <div className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-30 border border-[#c99f57] bg-[#181512]/95 px-4 py-2 text-xs font-medium text-[#f0d399] shadow-xl">
+            Drop to place into {age.name}
+          </div>
+        )}
+
+        {/* Active Link Mode Banner */}
+        {tool === 'link' && (
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 border border-[#58b88a]/50 bg-[#181512]/95 px-4 py-2 text-xs text-[#ebe3d5] shadow-lg">
+            <span>
+              {linkSourceLabel ? (
+                <>
+                  Linking <strong className="text-[#58b88a]">{linkSourceLabel}</strong> ({linkRelation})
+                  → click target entity on the map
+                </>
+              ) : (
+                <>
+                  Relational Link ({linkRelation}): click a source unit, depot, city, or group
+                </>
+              )}
+            </span>
+          </div>
+        )}
+
+        {/* Active Box Select Banner */}
+        {tool === 'boxSelect' && (
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 border border-[#c99f57]/45 bg-[#181512]/95 px-4 py-2 text-xs text-[#ebe3d5] shadow-lg">
+            Drag a box over units or cities to multi-select and group them (or hold Shift+Drag anytime)
+          </div>
+        )}
+
+        {/* Stamp mode active banner */}
+        {tool === 'stamp' && activeStampItem && (
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 border border-[#c99f57]/50 bg-[#181512]/95 px-4 py-2 text-xs text-[#ebe3d5] shadow-lg">
+            <span>
+              Multi-Place Stamp:{' '}
+              <strong className="text-[#ddb874]">{activeStampItem.name}</strong> · Click map to
+              drop copies · Esc to finish
+            </span>
+          </div>
+        )}
+
+        {/* Hover tooltip */}
+        {hoverInfo && (
+          <div
+            className="pointer-events-none absolute z-20 max-w-[280px] border border-[#c99f57]/40 bg-[#181512]/95 px-2.5 py-1.5 shadow-lg"
+            style={{
+              left: Math.min(hoverInfo.x + 14, (containerRef.current?.clientWidth || 1000) - 290),
+              top: Math.max(10, hoverInfo.y - 52),
+            }}
+          >
+            <div className="text-xs font-semibold text-[#f3ead9] leading-snug">{hoverInfo.title}</div>
+            <div className="text-[11px] text-[#b4a690] capitalize">{hoverInfo.subtitle}</div>
+            {hoverInfo.reviewStatus && hoverInfo.reviewStatus !== 'canon' && (
+              <div
+                className="mt-1 border-t border-[#c99f57]/15 pt-1 text-[11px]"
+                style={{ color: REVIEW_STATUS_META[hoverInfo.reviewStatus].color }}
+              >
+                {REVIEW_STATUS_META[hoverInfo.reviewStatus].label}
+                {hoverInfo.reviewNote ? ` · ${hoverInfo.reviewNote}` : ''}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Active drawing banner */}
+        {(tool === 'drawLine' || tool === 'drawZone') && (
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 border border-[#c99f57]/45 bg-[#181512]/95 px-3.5 py-2 text-xs text-[#ebe3d5] shadow-lg">
+            <span>
+              {tool === 'drawLine' ? 'Drawing line' : 'Drawing zone'} ·{' '}
+              <span className="font-mono-num text-[#c99f57]">{draftCount} pts</span> · Click map to
+              add vertices, double-click to finish
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const pts = draftPtsRef.current;
+                if (tool === 'drawLine' && pts.length >= 2) onCommitLine([...pts]);
+                if (tool === 'drawZone' && pts.length >= 3) onCommitZone([...pts]);
+                draftPtsRef.current = [];
+                setDraftCount(0);
+                requestDraw();
+              }}
+              disabled={tool === 'drawLine' ? draftCount < 2 : draftCount < 3}
+              className="bg-[#c99f57] px-2.5 py-1 text-[11px] font-semibold text-[#141210] disabled:opacity-40 whitespace-nowrap shrink-0"
+            >
+              Finish
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                draftPtsRef.current = [];
+                setDraftCount(0);
+                requestDraw();
+              }}
+              className="border border-[#c99f57]/30 px-2 py-1 text-[11px] text-[#c7baa4] hover:text-white whitespace-nowrap shrink-0"
+            >
+              Cancel
+            </button>
+          </div>
+        )}
+
+        {/* Measure Banner */}
+        {tool === 'measure' && (
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center gap-4 border border-[#c99f57]/45 bg-[#181512]/95 px-4 py-2 text-xs text-[#ebe3d5] shadow-lg">
+            {measurePts.length < 2 ? (
+              <span className="text-[#c7baa4]">
+                Click points along a route to measure distance & travel time.
+              </span>
+            ) : (
+              <>
+                <span className="font-mono-num font-semibold text-[#ddb874]">
+                  {Math.round(totalMeasKm).toLocaleString()} km
+                </span>
+                <span className="text-[#a69a87]">
+                  March <strong className="font-mono-num text-[#ebe3d5]">{travel.marchDays.toFixed(1)}d</strong>
+                </span>
+                <span className="text-[#a69a87]">
+                  Motor <strong className="font-mono-num text-[#ebe3d5]">{travel.motorHours.toFixed(1)}h</strong>
+                </span>
+                <span className="text-[#a69a87]">
+                  Rail <strong className="font-mono-num text-[#ebe3d5]">{travel.railHours.toFixed(1)}h</strong>
+                </span>
+                <span className="text-[#a69a87]">
+                  Convoy <strong className="font-mono-num text-[#ebe3d5]">{travel.convoyHours.toFixed(1)}h</strong>
+                </span>
+                <span className="text-[#a69a87]">
+                  Air <strong className="font-mono-num text-[#ebe3d5]">{Math.round(travel.airMinutes)}m</strong>
+                </span>
+              </>
+            )}
+            {measurePts.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  measurePtsRef.current = [];
+                  setMeasurePts([]);
+                  requestDraw();
+                }}
+                className="border border-[#c99f57]/30 px-2 py-0.5 text-[11px] text-[#c7baa4] hover:text-white whitespace-nowrap shrink-0"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Scale Bar, Zoom & Coordinate Readout */}
+        <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex items-center gap-3 border border-[#c99f57]/25 bg-[#181512]/90 px-3 py-1.5 text-[11px] text-[#d9cebc]">
+          <div className="flex items-center gap-2">
+            <div
+              className="h-1.5 border-x border-b border-[#c99f57]"
+              style={{ width: `${Math.min(180, Math.max(40, scaleInfo.px))}px` }}
+            />
+            <span className="font-mono-num">{scaleInfo.label}</span>
+          </div>
+          <span className="text-[#c99f57]/40">·</span>
+          <span className="font-mono-num text-[#ddb874]">{zoomLabel}</span>
+          {cursorReadout && (
+            <>
+              <span className="text-[#c99f57]/40">·</span>
+              <span className="font-mono-num text-[#b8ab96]">{cursorReadout}</span>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+);

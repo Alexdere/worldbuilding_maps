@@ -1,0 +1,4374 @@
+{
+  "PL": {
+    "novagorica": [
+      13.65,
+      45.96
+    ],
+    "tolmin": [
+      13.73,
+      46.18
+    ],
+    "pula": [
+      13.85,
+      44.87
+    ],
+    "monfalcone": [
+      13.53,
+      45.8
+    ],
+    "trieste": [
+      13.77,
+      45.65
+    ],
+    "venice": [
+      12.33,
+      45.44
+    ],
+    "taranto": [
+      17.24,
+      40.47
+    ],
+    "rome": [
+      12.5,
+      41.9
+    ],
+    "naples": [
+      14.25,
+      40.85
+    ],
+    "messina": [
+      15.55,
+      38.19
+    ],
+    "valletta": [
+      14.51,
+      35.9
+    ],
+    "barcelona": [
+      2.17,
+      41.39
+    ],
+    "valencia": [
+      -0.38,
+      39.47
+    ],
+    "gibraltar": [
+      -5.35,
+      36.14
+    ],
+    "tangier": [
+      -5.8,
+      35.77
+    ],
+    "algiers": [
+      3.06,
+      36.75
+    ],
+    "tunis": [
+      10.17,
+      36.8
+    ],
+    "tripoli": [
+      13.19,
+      32.89
+    ],
+    "benghazi": [
+      20.07,
+      32.12
+    ],
+    "tobruk": [
+      23.96,
+      32.08
+    ],
+    "alexandria": [
+      29.92,
+      31.2
+    ],
+    "portsaid": [
+      32.3,
+      31.26
+    ],
+    "cairo": [
+      31.24,
+      30.04
+    ],
+    "nekhel": [
+      33.74,
+      29.9
+    ],
+    "bardawil": [
+      33,
+      31.1
+    ],
+    "alwajh": [
+      36.47,
+      26.24
+    ],
+    "beirut": [
+      35.5,
+      33.89
+    ],
+    "latakia": [
+      35.79,
+      35.52
+    ],
+    "nicosia": [
+      33.36,
+      35.17
+    ],
+    "limassol": [
+      33.04,
+      34.68
+    ],
+    "paphos": [
+      32.43,
+      34.78
+    ],
+    "famagusta": [
+      33.94,
+      35.12
+    ],
+    "kyrenia": [
+      33.32,
+      35.34
+    ],
+    "larnaca": [
+      33.63,
+      34.92
+    ],
+    "athens": [
+      23.73,
+      37.98
+    ],
+    "chania": [
+      24.02,
+      35.51
+    ],
+    "heraklion": [
+      25.14,
+      35.34
+    ],
+    "rhodesCity": [
+      28.22,
+      36.45
+    ],
+    "odessa": [
+      30.73,
+      46.48
+    ],
+    "bucharest": [
+      26.1,
+      44.43
+    ],
+    "galati": [
+      28.04,
+      45.45
+    ],
+    "bacau": [
+      26.91,
+      46.57
+    ],
+    "novipazar": [
+      20.52,
+      43.14
+    ],
+    "belgrade": [
+      20.46,
+      44.79
+    ],
+    "marseille": [
+      5.37,
+      43.3
+    ],
+    "milan": [
+      9.19,
+      45.46
+    ],
+    "varna": [
+      27.92,
+      43.21
+    ],
+    "devnya": [
+      27.57,
+      43.22
+    ],
+    "shumen": [
+      26.93,
+      43.27
+    ],
+    "popovo": [
+      26.23,
+      43.35
+    ],
+    "veliko": [
+      25.63,
+      43.08
+    ],
+    "ruse": [
+      25.97,
+      43.85
+    ],
+    "nesebar": [
+      27.73,
+      42.66
+    ],
+    "burgas": [
+      27.47,
+      42.5
+    ],
+    "sliven": [
+      26.32,
+      42.68
+    ],
+    "yambol": [
+      26.51,
+      42.48
+    ],
+    "staraZagora": [
+      25.63,
+      42.42
+    ],
+    "haskovo": [
+      25.56,
+      41.93
+    ],
+    "plovdiv": [
+      24.75,
+      42.14
+    ],
+    "sofia": [
+      23.32,
+      42.7
+    ],
+    "polski": [
+      26.1,
+      42.3
+    ],
+    "edirne": [
+      26.56,
+      41.68
+    ],
+    "karaagac": [
+      26.53,
+      41.66
+    ],
+    "matochina": [
+      26.57,
+      41.85
+    ],
+    "kirklareli": [
+      27.22,
+      41.74
+    ],
+    "havsa": [
+      26.82,
+      41.55
+    ],
+    "luleburgaz": [
+      27.36,
+      41.4
+    ],
+    "corlu": [
+      27.8,
+      41.16
+    ],
+    "tekirdag": [
+      27.51,
+      40.98
+    ],
+    "kesan": [
+      26.63,
+      40.85
+    ],
+    "ipsala": [
+      26.38,
+      40.92
+    ],
+    "istanbul": [
+      28.98,
+      41.01
+    ],
+    "canakkale": [
+      26.41,
+      40.15
+    ],
+    "gelibolu": [
+      26.67,
+      40.41
+    ],
+    "alexandroupoli": [
+      25.87,
+      40.85
+    ],
+    "komotini": [
+      25.4,
+      41.12
+    ],
+    "limnos": [
+      25.25,
+      39.9
+    ],
+    "lesvos": [
+      26.35,
+      39.2
+    ],
+    "chios": [
+      26.05,
+      38.37
+    ],
+    "samos": [
+      26.85,
+      37.75
+    ],
+    "patmos": [
+      26.55,
+      37.31
+    ],
+    "leros": [
+      26.85,
+      37.15
+    ],
+    "kalymnos": [
+      26.98,
+      36.99
+    ],
+    "kos": [
+      27.2,
+      36.85
+    ],
+    "rhodes": [
+      28.1,
+      36.3
+    ],
+    "izmir": [
+      27.14,
+      38.42
+    ],
+    "buldan": [
+      28.83,
+      38.05
+    ],
+    "manisa": [
+      27.43,
+      38.62
+    ],
+    "aydin": [
+      27.84,
+      37.85
+    ],
+    "volos": [
+      22.94,
+      39.36
+    ],
+    "thessaloniki": [
+      22.94,
+      40.64
+    ],
+    "bursa": [
+      29.06,
+      40.19
+    ],
+    "svilengrad": [
+      26.2,
+      41.77
+    ],
+    "valchepole": [
+      26.03,
+      41.72
+    ],
+    "shtit": [
+      26.3,
+      41.7
+    ],
+    "loutros": [
+      26.02,
+      40.96
+    ],
+    "kotronia": [
+      26.18,
+      41.02
+    ],
+    "byala": [
+      27.89,
+      42.87
+    ],
+    "harmanli": [
+      25.9,
+      41.93
+    ],
+    "lyubimets": [
+      26.08,
+      41.84
+    ],
+    "ivaylovgrad": [
+      26.12,
+      41.53
+    ],
+    "elhovo": [
+      26.57,
+      42.17
+    ],
+    "babaeski": [
+      27.1,
+      41.43
+    ],
+    "catalca": [
+      28.46,
+      41.14
+    ],
+    "tryavna": [
+      25.5,
+      42.87
+    ],
+    "kazanlak": [
+      25.39,
+      42.62
+    ],
+    "feres": [
+      26.17,
+      40.89
+    ],
+    "korinth": [
+      22.93,
+      37.94
+    ],
+    "ljubljana": [
+      14.51,
+      46.06
+    ],
+    "rijeka": [
+      14.44,
+      45.33
+    ],
+    "zagreb": [
+      15.98,
+      45.81
+    ],
+    "idrija": [
+      14.03,
+      46
+    ],
+    "bohinj": [
+      13.88,
+      46.28
+    ],
+    "klagenfurt": [
+      14.31,
+      46.62
+    ],
+    "judenburg": [
+      14.66,
+      47.17
+    ],
+    "brenner": [
+      11.51,
+      47
+    ],
+    "split": [
+      16.44,
+      43.51
+    ],
+    "zadar": [
+      15.23,
+      44.12
+    ],
+    "dubrovnik": [
+      18.09,
+      42.65
+    ],
+    "pag": [
+      15.05,
+      44.44
+    ],
+    "novisad": [
+      19.84,
+      45.26
+    ],
+    "osijek": [
+      18.69,
+      45.55
+    ],
+    "slavonski": [
+      18.02,
+      45.16
+    ],
+    "sarajevo": [
+      18.41,
+      43.86
+    ],
+    "nis": [
+      21.9,
+      43.32
+    ],
+    "pancevo": [
+      20.64,
+      44.87
+    ],
+    "velikograd": [
+      21.51,
+      44.75
+    ],
+    "irongates": [
+      22.29,
+      44.62
+    ],
+    "budapest": [
+      19.04,
+      47.5
+    ],
+    "szeged": [
+      20.15,
+      46.25
+    ],
+    "timisoara": [
+      21.23,
+      45.75
+    ],
+    "craiova": [
+      23.8,
+      44.33
+    ],
+    "ploiesti": [
+      26.02,
+      44.94
+    ],
+    "campina": [
+      25.73,
+      45.12
+    ],
+    "constanta": [
+      28.65,
+      44.17
+    ],
+    "sevastopol": [
+      33.52,
+      44.6
+    ],
+    "bari": [
+      16.87,
+      41.13
+    ],
+    "manfredonia": [
+      15.92,
+      41.63
+    ],
+    "brindisi": [
+      17.94,
+      40.63
+    ],
+    "syracuse": [
+      15.29,
+      37.07
+    ],
+    "catania": [
+      15.09,
+      37.5
+    ],
+    "ragusaSic": [
+      14.72,
+      36.93
+    ],
+    "comiso": [
+      14.6,
+      36.95
+    ],
+    "palermo": [
+      13.36,
+      38.12
+    ],
+    "cagliari": [
+      9.11,
+      39.22
+    ],
+    "genoa": [
+      8.93,
+      44.41
+    ],
+    "ajaccio": [
+      8.74,
+      41.93
+    ],
+    "sousse": [
+      10.64,
+      35.83
+    ],
+    "sfax": [
+      10.76,
+      34.74
+    ],
+    "bizerte": [
+      9.87,
+      37.27
+    ],
+    "oran": [
+      -0.64,
+      35.7
+    ],
+    "misrata": [
+      15.09,
+      32.38
+    ],
+    "sirte": [
+      16.59,
+      31.2
+    ],
+    "ajdabiya": [
+      20.22,
+      30.76
+    ],
+    "zillah": [
+      17.58,
+      28.55
+    ],
+    "marada": [
+      19.21,
+      29.23
+    ],
+    "awjila": [
+      21.29,
+      29.11
+    ],
+    "sabha": [
+      14.43,
+      27.04
+    ],
+    "murzuq": [
+      13.92,
+      25.9
+    ],
+    "ghat": [
+      10.18,
+      24.96
+    ],
+    "fezzansite": [
+      10.62,
+      24.95
+    ],
+    "ghadames": [
+      9.5,
+      30.13
+    ],
+    "damietta": [
+      31.81,
+      31.42
+    ],
+    "gamasa": [
+      31.44,
+      31.44
+    ],
+    "ismailia": [
+      32.27,
+      30.6
+    ],
+    "suez": [
+      32.53,
+      29.97
+    ],
+    "minya": [
+      30.75,
+      28.1
+    ],
+    "asyut": [
+      31.18,
+      27.18
+    ],
+    "qena": [
+      32.72,
+      26.16
+    ],
+    "luxor": [
+      32.64,
+      25.7
+    ],
+    "aswan": [
+      32.9,
+      24.2
+    ],
+    "gaza": [
+      34.47,
+      31.5
+    ],
+    "damascus": [
+      36.29,
+      33.51
+    ],
+    "corfu": [
+      19.92,
+      39.62
+    ],
+    "patras": [
+      21.73,
+      38.25
+    ],
+    "larissa": [
+      22.42,
+      39.64
+    ],
+    "kavala": [
+      24.41,
+      40.94
+    ],
+    "karpathos": [
+      27.14,
+      35.51
+    ],
+    "kasos": [
+      26.93,
+      35.4
+    ],
+    "santorini": [
+      25.43,
+      36.42
+    ],
+    "ankara": [
+      32.85,
+      39.93
+    ],
+    "konya": [
+      32.49,
+      37.87
+    ],
+    "antalya": [
+      30.71,
+      36.89
+    ],
+    "eskisehir": [
+      30.52,
+      39.78
+    ],
+    "balikesir": [
+      27.89,
+      39.65
+    ],
+    "samsun": [
+      36.33,
+      41.28
+    ],
+    "adana": [
+      35.32,
+      37
+    ],
+    "mersin": [
+      34.64,
+      36.81
+    ],
+    "kayseri": [
+      35.49,
+      38.73
+    ],
+    "knin": [
+      16.2,
+      44.04
+    ],
+    "obrovac": [
+      15.68,
+      44.2
+    ],
+    "rovianjska": [
+      15.52,
+      44.28
+    ],
+    "novigradz": [
+      15.55,
+      44.19
+    ],
+    "sibenik": [
+      15.9,
+      43.73
+    ],
+    "sinj": [
+      16.64,
+      43.7
+    ],
+    "bihac": [
+      15.87,
+      44.81
+    ],
+    "banjaluka": [
+      17.19,
+      44.77
+    ],
+    "prijedor": [
+      16.71,
+      44.98
+    ],
+    "varazdin": [
+      16.34,
+      46.31
+    ],
+    "celje": [
+      15.27,
+      46.23
+    ],
+    "graz": [
+      15.44,
+      47.07
+    ],
+    "koszeg": [
+      16.54,
+      47.39
+    ],
+    "vienna": [
+      16.37,
+      48.21
+    ],
+    "trbovlje": [
+      15.05,
+      46.15
+    ],
+    "rasa": [
+      14.07,
+      45.02
+    ],
+    "novacu": [
+      14.85,
+      46.52
+    ],
+    "trepca": [
+      20.87,
+      42.92
+    ],
+    "taormina": [
+      15.29,
+      37.85
+    ],
+    "augusta": [
+      15.22,
+      37.23
+    ],
+    "lentini": [
+      14.99,
+      37.28
+    ],
+    "sortino": [
+      15.03,
+      37.16
+    ],
+    "castiglione": [
+      15.12,
+      37.88
+    ],
+    "lipari": [
+      14.95,
+      38.47
+    ],
+    "vibo": [
+      16.1,
+      38.67
+    ],
+    "lamezia": [
+      16.31,
+      38.96
+    ],
+    "reggio": [
+      15.65,
+      38.11
+    ],
+    "costaviola": [
+      15.83,
+      38.3
+    ],
+    "durres": [
+      19.45,
+      41.32
+    ],
+    "vlore": [
+      19.49,
+      40.47
+    ],
+    "saranda": [
+      20,
+      39.87
+    ],
+    "sulfurfields": [
+      14.4,
+      37.1
+    ],
+    "messinastrait": [
+      15.58,
+      38.25
+    ],
+    "maltachannel": [
+      13.6,
+      36.2
+    ],
+    "madrid": [
+      -3.7,
+      40.42
+    ],
+    "zaragoza": [
+      -0.88,
+      41.65
+    ],
+    "murcia": [
+      -1.13,
+      37.99
+    ],
+    "malaga": [
+      -4.42,
+      36.72
+    ],
+    "palma": [
+      2.65,
+      39.57
+    ],
+    "lyon": [
+      4.84,
+      45.76
+    ],
+    "toulon": [
+      5.93,
+      43.12
+    ],
+    "montpellier": [
+      3.88,
+      43.61
+    ],
+    "nice": [
+      7.27,
+      43.7
+    ],
+    "florence": [
+      11.25,
+      43.77
+    ],
+    "ancona": [
+      13.51,
+      43.62
+    ],
+    "pescara": [
+      14.21,
+      42.46
+    ],
+    "cosenza": [
+      16.25,
+      39.3
+    ],
+    "rabat": [
+      -6.84,
+      34.02
+    ],
+    "casablanca": [
+      -7.6,
+      33.57
+    ],
+    "fes": [
+      -5,
+      34.03
+    ],
+    "constantine": [
+      6.61,
+      36.36
+    ],
+    "annaba": [
+      7.77,
+      36.9
+    ],
+    "derna": [
+      22.64,
+      32.76
+    ],
+    "siwa": [
+      25.5,
+      29.2
+    ],
+    "skopje": [
+      21.43,
+      41.99
+    ],
+    "pristina": [
+      21.16,
+      42.66
+    ],
+    "podgorica": [
+      19.26,
+      42.44
+    ],
+    "tirana": [
+      19.82,
+      41.33
+    ],
+    "bitola": [
+      21.33,
+      41.03
+    ],
+    "kragujevac": [
+      20.92,
+      44.01
+    ],
+    "pleven": [
+      24.62,
+      43.42
+    ],
+    "vidin": [
+      22.87,
+      43.99
+    ],
+    "ioannina": [
+      20.85,
+      39.66
+    ],
+    "kalamata": [
+      22.11,
+      37.04
+    ],
+    "patmos2": [
+      26.55,
+      37.31
+    ],
+    "kherson": [
+      32.61,
+      46.63
+    ],
+    "mykolaiv": [
+      31.99,
+      46.97
+    ],
+    "simferopol": [
+      34.1,
+      44.95
+    ],
+    "sinop": [
+      35.15,
+      42.03
+    ],
+    "iasi": [
+      27.59,
+      47.16
+    ],
+    "jerusalem": [
+      35.21,
+      31.77
+    ],
+    "amman": [
+      35.93,
+      31.95
+    ],
+    "homs": [
+      36.72,
+      34.73
+    ],
+    "shipka": [
+      25.33,
+      42.75
+    ],
+    "ormenio": [
+      26.53,
+      41.5
+    ],
+    "uzunkopru": [
+      26.69,
+      41.27
+    ],
+    "bosphorus": [
+      29.05,
+      41.12
+    ],
+    "dardanelles": [
+      26.4,
+      40.22
+    ],
+    "velebit": [
+      15.4,
+      44.5
+    ],
+    "predil": [
+      13.58,
+      46.44
+    ],
+    "nileqena": [
+      32.72,
+      26.16
+    ],
+    "danubecross": [
+      25.97,
+      43.85
+    ],
+    "gabes": [
+      10.1,
+      33.88
+    ],
+    "gafsa": [
+      8.78,
+      34.42
+    ],
+    "tozeur": [
+      8.13,
+      33.92
+    ],
+    "kairouan": [
+      10.1,
+      35.68
+    ],
+    "kelibia": [
+      11.1,
+      36.85
+    ],
+    "medenine": [
+      10.5,
+      33.35
+    ],
+    "sandflats": [
+      8.5,
+      33.9
+    ],
+    "trapani2": [
+      12.53,
+      38.02
+    ],
+    "bejaia": [
+      5.08,
+      36.75
+    ],
+    "setif": [
+      5.41,
+      36.19
+    ],
+    "tlemcen": [
+      -1.32,
+      34.88
+    ],
+    "ghardaia": [
+      3.67,
+      32.49
+    ],
+    "ouargla": [
+      5.33,
+      31.95
+    ],
+    "oujda": [
+      -1.91,
+      34.68
+    ],
+    "marrakesh": [
+      -8,
+      31.63
+    ],
+    "agadir": [
+      -9.6,
+      30.42
+    ],
+    "olbia": [
+      9.5,
+      40.92
+    ],
+    "sassari": [
+      8.56,
+      40.73
+    ],
+    "portotorres": [
+      8.4,
+      40.84
+    ],
+    "oristano": [
+      8.59,
+      39.9
+    ],
+    "carbonia": [
+      8.52,
+      39.17
+    ],
+    "iglesias": [
+      8.54,
+      39.31
+    ],
+    "bastia": [
+      9.45,
+      42.7
+    ],
+    "bonifacio": [
+      9.16,
+      41.39
+    ],
+    "laspezia": [
+      9.83,
+      44.11
+    ],
+    "livorno": [
+      10.31,
+      43.55
+    ],
+    "civitavecchia": [
+      11.8,
+      42.09
+    ],
+    "salerno": [
+      14.76,
+      40.68
+    ],
+    "elba": [
+      10.24,
+      42.77
+    ],
+    "perpignan": [
+      2.9,
+      42.7
+    ],
+    "capcreus": [
+      3.34,
+      42.43
+    ],
+    "fos": [
+      4.95,
+      43.44
+    ],
+    "sete": [
+      3.7,
+      43.4
+    ],
+    "cartagena": [
+      -0.99,
+      37.6
+    ],
+    "alicante": [
+      -0.48,
+      38.35
+    ],
+    "almeria": [
+      -2.46,
+      36.84
+    ],
+    "roses": [
+      3.18,
+      42.26
+    ],
+    "mahon": [
+      4.27,
+      39.89
+    ],
+    "ibiza": [
+      1.43,
+      38.91
+    ],
+    "sabac": [
+      19.69,
+      44.75
+    ],
+    "mladenovac": [
+      20.69,
+      44.43
+    ],
+    "smederevo": [
+      20.93,
+      44.66
+    ],
+    "bern": [
+      7.45,
+      46.95
+    ],
+    "geneva": [
+      6.14,
+      46.2
+    ],
+    "zurich": [
+      8.54,
+      47.37
+    ],
+    "basel": [
+      7.59,
+      47.56
+    ],
+    "monaco": [
+      7.42,
+      43.73
+    ],
+    "germanyedge": [
+      9.6,
+      47.86
+    ],
+    "ukedge": [
+      -1.5,
+      47.9
+    ],
+    "cluj": [
+      23.6,
+      46.77
+    ],
+    "brasov": [
+      25.6,
+      45.65
+    ],
+    "sibiu": [
+      24.15,
+      45.79
+    ],
+    "arad": [
+      21.31,
+      46.18
+    ],
+    "oradea": [
+      21.92,
+      47.05
+    ],
+    "pitesti": [
+      24.87,
+      44.86
+    ],
+    "buzau": [
+      26.82,
+      45.15
+    ],
+    "marpiccolo": [
+      17.28,
+      40.5
+    ],
+    "tarreserve": [
+      17.33,
+      40.51
+    ],
+    "tarrefit": [
+      17.2,
+      40.46
+    ],
+    "tarmarine": [
+      17.13,
+      40.41
+    ],
+    "taracad": [
+      17.26,
+      40.44
+    ],
+    "tarmag": [
+      17.03,
+      40.36
+    ],
+    "tarfuel": [
+      17.12,
+      40.5
+    ],
+    "tarair": [
+      17.4,
+      40.52
+    ],
+    "tarmed": [
+      17.22,
+      40.405
+    ],
+    "tarvict": [
+      17.18,
+      40.485
+    ],
+    "tarsalv": [
+      17.31,
+      40.455
+    ],
+    "tarrec": [
+      17.08,
+      40.45
+    ],
+    "carloforte": [
+      8.31,
+      39.15
+    ],
+    "skikda": [
+      6.91,
+      36.88
+    ],
+    "dellys": [
+      3.91,
+      36.92
+    ],
+    "villamarina": [
+      8.36,
+      39.2
+    ],
+    "galite": [
+      8.93,
+      37.53
+    ],
+    "capoteulada": [
+      8.64,
+      38.87
+    ],
+    "portopino": [
+      8.52,
+      39
+    ],
+    "teulada": [
+      8.77,
+      38.97
+    ],
+    "cadiz": [
+      -6.29,
+      36.53
+    ],
+    "rota": [
+      -6.36,
+      36.62
+    ],
+    "ferrol": [
+      -8.24,
+      43.48
+    ],
+    "bilbao": [
+      -2.93,
+      43.26
+    ],
+    "gijon": [
+      -5.66,
+      43.54
+    ],
+    "lisbon": [
+      -9.14,
+      38.72
+    ],
+    "porto": [
+      -8.61,
+      41.15
+    ],
+    "vigo": [
+      -8.72,
+      42.24
+    ],
+    "setubal": [
+      -8.89,
+      38.52
+    ],
+    "sevilla": [
+      -5.99,
+      37.39
+    ],
+    "algeciras": [
+      -5.45,
+      36.13
+    ],
+    "ceuta": [
+      -5.32,
+      35.89
+    ],
+    "melilla": [
+      -2.94,
+      35.29
+    ],
+    "tindouf": [
+      -8.14,
+      27.67
+    ],
+    "bechar": [
+      -2.22,
+      31.62
+    ],
+    "bordeaux": [
+      -0.58,
+      44.84
+    ],
+    "bayonne": [
+      -1.47,
+      43.49
+    ],
+    "badajoz": [
+      -6.97,
+      38.88
+    ],
+    "salamanca": [
+      -5.66,
+      40.97
+    ],
+    "tabuk": [
+      36.57,
+      28.38
+    ],
+    "duba": [
+      35.69,
+      27.35
+    ],
+    "aqaba": [
+      35,
+      29.53
+    ],
+    "tyre": [
+      35.2,
+      33.27
+    ],
+    "sidon": [
+      35.38,
+      33.56
+    ],
+    "tripolis": [
+      35.85,
+      34.44
+    ],
+    "haifa": [
+      35,
+      32.82
+    ],
+    "zahle": [
+      35.9,
+      33.85
+    ],
+    "hail": [
+      41.69,
+      27.52
+    ],
+    "yanbu": [
+      38.06,
+      24.09
+    ],
+    "quseir": [
+      34.28,
+      26.1
+    ],
+    "greennode": [
+      8.8,
+      24.2
+    ],
+    "vault": [
+      7.4,
+      23.8
+    ],
+    "bluex": [
+      9.6,
+      24.5
+    ],
+    "illizi": [
+      8.48,
+      26.5
+    ],
+    "wadi_irawan": [
+      13.2,
+      26.4
+    ],
+    "zella_fob": [
+      18.1,
+      28.4
+    ],
+    "tamanrasset": [
+      5.52,
+      22.79
+    ],
+    "hoggar": [
+      5.8,
+      23.3
+    ],
+    "acacus": [
+      10.2,
+      24.82
+    ],
+    "garamacity": [
+      13.1,
+      27.5
+    ],
+    "djado": [
+      12.3,
+      21
+    ],
+    "tibesti": [
+      17,
+      20.8
+    ],
+    "ennedi": [
+      22,
+      17.5
+    ],
+    "darfur": [
+      25,
+      13.5
+    ],
+    "carpdeep": [
+      24.5,
+      47.8
+    ],
+    "bospdeep": [
+      29,
+      41.1
+    ],
+    "cretedeep": [
+      24.8,
+      35.2
+    ],
+    "bahariya": [
+      28.9,
+      28.3
+    ],
+    "dakhla": [
+      29,
+      25.5
+    ],
+    "kharga": [
+      30.5,
+      25.45
+    ],
+    "farafra": [
+      28,
+      27.1
+    ],
+    "rubalkh": [
+      50,
+      20
+    ],
+    "mesop": [
+      44.4,
+      33
+    ],
+    "milano": [
+      9.19,
+      45.46
+    ],
+    "torino": [
+      7.69,
+      45.07
+    ],
+    "brescia": [
+      10.22,
+      45.54
+    ],
+    "bergamo": [
+      9.67,
+      45.7
+    ],
+    "verona": [
+      10.99,
+      45.44
+    ],
+    "bologna": [
+      11.34,
+      44.49
+    ],
+    "parma": [
+      10.33,
+      44.8
+    ],
+    "piacenza": [
+      9.69,
+      45.05
+    ],
+    "cremona": [
+      10.02,
+      45.13
+    ],
+    "novara": [
+      8.62,
+      45.45
+    ],
+    "alessandria": [
+      8.62,
+      44.91
+    ],
+    "como": [
+      9.09,
+      45.81
+    ],
+    "mantova": [
+      10.79,
+      45.16
+    ],
+    "ferrara": [
+      11.62,
+      44.84
+    ],
+    "udine": [
+      13.24,
+      46.06
+    ],
+    "bolzano": [
+      11.35,
+      46.5
+    ],
+    "sesto": [
+      9.23,
+      45.53
+    ],
+    "berlin": [
+      13.4,
+      52.52
+    ],
+    "hamburg": [
+      9.99,
+      53.55
+    ],
+    "ruhr": [
+      7,
+      51.45
+    ],
+    "kiel": [
+      10.14,
+      54.32
+    ],
+    "munich": [
+      11.58,
+      48.14
+    ],
+    "london": [
+      -0.13,
+      51.51
+    ],
+    "glasgow": [
+      -4.25,
+      55.86
+    ],
+    "cardiff": [
+      -3.18,
+      51.48
+    ],
+    "paris": [
+      2.35,
+      48.86
+    ],
+    "kyiv": [
+      30.52,
+      50.45
+    ],
+    "donbas": [
+      38,
+      48.4
+    ],
+    "kharkiv": [
+      36.23,
+      49.99
+    ],
+    "rostov": [
+      39.72,
+      47.23
+    ],
+    "baku": [
+      49.87,
+      40.41
+    ],
+    "tehran": [
+      51.42,
+      35.7
+    ],
+    "baghdad": [
+      44.36,
+      33.31
+    ],
+    "riyadh": [
+      46.72,
+      24.69
+    ],
+    "jeddah": [
+      39.17,
+      21.49
+    ],
+    "aden": [
+      45.04,
+      12.79
+    ],
+    "warsaw": [
+      21.01,
+      52.23
+    ],
+    "prague": [
+      14.42,
+      50.08
+    ],
+    "stockholm": [
+      18.07,
+      59.33
+    ],
+    "canaries": [
+      -15.6,
+      28.1
+    ]
+  },
+  "WPLACES": [
+    [
+      "NOVA GORICA",
+      "novagorica",
+      0
+    ],
+    [
+      "Tolmin",
+      "tolmin",
+      1
+    ],
+    [
+      "Pula",
+      "pula",
+      0
+    ],
+    [
+      "Monfalcone",
+      "monfalcone",
+      1
+    ],
+    [
+      "Trieste",
+      "trieste",
+      1
+    ],
+    [
+      "Venice",
+      "venice",
+      1
+    ],
+    [
+      "Taranto",
+      "taranto",
+      0
+    ],
+    [
+      "Rome",
+      "rome",
+      1
+    ],
+    [
+      "Naples",
+      "naples",
+      2
+    ],
+    [
+      "Messina",
+      "messina",
+      2
+    ],
+    [
+      "Valletta",
+      "valletta",
+      1
+    ],
+    [
+      "Barcelona",
+      "barcelona",
+      1
+    ],
+    [
+      "Valencia",
+      "valencia",
+      2
+    ],
+    [
+      "Gibraltar",
+      "gibraltar",
+      0
+    ],
+    [
+      "Tangier",
+      "tangier",
+      2
+    ],
+    [
+      "Algiers",
+      "algiers",
+      1
+    ],
+    [
+      "Tunis",
+      "tunis",
+      1
+    ],
+    [
+      "Tripoli",
+      "tripoli",
+      1
+    ],
+    [
+      "Benghazi",
+      "benghazi",
+      1
+    ],
+    [
+      "Tobruk",
+      "tobruk",
+      2
+    ],
+    [
+      "Alexandria",
+      "alexandria",
+      1
+    ],
+    [
+      "Port Said",
+      "portsaid",
+      0
+    ],
+    [
+      "Cairo",
+      "cairo",
+      1
+    ],
+    [
+      "Nekhel",
+      "nekhel",
+      1
+    ],
+    [
+      "Bardawil",
+      "bardawil",
+      2
+    ],
+    [
+      "Al Wajh",
+      "alwajh",
+      1
+    ],
+    [
+      "Beirut",
+      "beirut",
+      1
+    ],
+    [
+      "Latakia",
+      "latakia",
+      2
+    ],
+    [
+      "Nicosia",
+      "nicosia",
+      0
+    ],
+    [
+      "Limassol",
+      "limassol",
+      1
+    ],
+    [
+      "Paphos",
+      "paphos",
+      2
+    ],
+    [
+      "Famagusta",
+      "famagusta",
+      2
+    ],
+    [
+      "Kyrenia",
+      "kyrenia",
+      2
+    ],
+    [
+      "Larnaca",
+      "larnaca",
+      2
+    ],
+    [
+      "ATHENS",
+      "athens",
+      0
+    ],
+    [
+      "Chania",
+      "chania",
+      1
+    ],
+    [
+      "Heraklion",
+      "heraklion",
+      2
+    ],
+    [
+      "Odessa",
+      "odessa",
+      0
+    ],
+    [
+      "Bucharest",
+      "bucharest",
+      1
+    ],
+    [
+      "Galați",
+      "galati",
+      1
+    ],
+    [
+      "Bacău",
+      "bacau",
+      2
+    ],
+    [
+      "Novi Pazar",
+      "novipazar",
+      1
+    ],
+    [
+      "Belgrade",
+      "belgrade",
+      2
+    ],
+    [
+      "Marseille",
+      "marseille",
+      2
+    ],
+    [
+      "Milan",
+      "milan",
+      2
+    ],
+    [
+      "LJUBLJANA",
+      "ljubljana",
+      0
+    ],
+    [
+      "Rijeka",
+      "rijeka",
+      1
+    ],
+    [
+      "Zagreb",
+      "zagreb",
+      1
+    ],
+    [
+      "Idrija",
+      "idrija",
+      2
+    ],
+    [
+      "Bohinj",
+      "bohinj",
+      2
+    ],
+    [
+      "Klagenfurt",
+      "klagenfurt",
+      2
+    ],
+    [
+      "Judenburg",
+      "judenburg",
+      2
+    ],
+    [
+      "Brenner",
+      "brenner",
+      2
+    ],
+    [
+      "Split",
+      "split",
+      1
+    ],
+    [
+      "Zadar",
+      "zadar",
+      2
+    ],
+    [
+      "Dubrovnik",
+      "dubrovnik",
+      2
+    ],
+    [
+      "Pag",
+      "pag",
+      2
+    ],
+    [
+      "Novi Sad",
+      "novisad",
+      1
+    ],
+    [
+      "Osijek",
+      "osijek",
+      1
+    ],
+    [
+      "Slavonski Brod",
+      "slavonski",
+      2
+    ],
+    [
+      "Sarajevo",
+      "sarajevo",
+      1
+    ],
+    [
+      "Niš",
+      "nis",
+      1
+    ],
+    [
+      "Pančevo",
+      "pancevo",
+      2
+    ],
+    [
+      "Veliko Gradište",
+      "velikograd",
+      2
+    ],
+    [
+      "BUDAPEST",
+      "budapest",
+      0
+    ],
+    [
+      "Szeged",
+      "szeged",
+      2
+    ],
+    [
+      "Timişoara",
+      "timisoara",
+      2
+    ],
+    [
+      "Craiova",
+      "craiova",
+      2
+    ],
+    [
+      "Ploieşti",
+      "ploiesti",
+      1
+    ],
+    [
+      "Câmpina",
+      "campina",
+      2
+    ],
+    [
+      "Constanţa",
+      "constanta",
+      1
+    ],
+    [
+      "Sevastopol",
+      "sevastopol",
+      1
+    ],
+    [
+      "Bari",
+      "bari",
+      1
+    ],
+    [
+      "Manfredonia",
+      "manfredonia",
+      2
+    ],
+    [
+      "Brindisi",
+      "brindisi",
+      2
+    ],
+    [
+      "Syracuse",
+      "syracuse",
+      1
+    ],
+    [
+      "Catania",
+      "catania",
+      2
+    ],
+    [
+      "Ragusa",
+      "ragusaSic",
+      2
+    ],
+    [
+      "Comiso",
+      "comiso",
+      2
+    ],
+    [
+      "Palermo",
+      "palermo",
+      1
+    ],
+    [
+      "Cagliari",
+      "cagliari",
+      1
+    ],
+    [
+      "Genoa",
+      "genoa",
+      1
+    ],
+    [
+      "Ajaccio",
+      "ajaccio",
+      2
+    ],
+    [
+      "Sousse",
+      "sousse",
+      2
+    ],
+    [
+      "Sfax",
+      "sfax",
+      2
+    ],
+    [
+      "Bizerte",
+      "bizerte",
+      2
+    ],
+    [
+      "Oran",
+      "oran",
+      2
+    ],
+    [
+      "Misrata",
+      "misrata",
+      2
+    ],
+    [
+      "Sirte",
+      "sirte",
+      2
+    ],
+    [
+      "Ajdabiya",
+      "ajdabiya",
+      2
+    ],
+    [
+      "Zillah",
+      "zillah",
+      2
+    ],
+    [
+      "Marada",
+      "marada",
+      2
+    ],
+    [
+      "Awjila",
+      "awjila",
+      2
+    ],
+    [
+      "Sabha",
+      "sabha",
+      2
+    ],
+    [
+      "Murzuq",
+      "murzuq",
+      2
+    ],
+    [
+      "Ghat",
+      "ghat",
+      2
+    ],
+    [
+      "Ghadames",
+      "ghadames",
+      2
+    ],
+    [
+      "Damietta",
+      "damietta",
+      2
+    ],
+    [
+      "Gamasa",
+      "gamasa",
+      2
+    ],
+    [
+      "Ismailia",
+      "ismailia",
+      2
+    ],
+    [
+      "Suez",
+      "suez",
+      1
+    ],
+    [
+      "Minya",
+      "minya",
+      2
+    ],
+    [
+      "Asyut",
+      "asyut",
+      2
+    ],
+    [
+      "Qena",
+      "qena",
+      2
+    ],
+    [
+      "Luxor",
+      "luxor",
+      2
+    ],
+    [
+      "Aswan",
+      "aswan",
+      1
+    ],
+    [
+      "Gaza",
+      "gaza",
+      2
+    ],
+    [
+      "Damascus",
+      "damascus",
+      1
+    ],
+    [
+      "Corfu",
+      "corfu",
+      1
+    ],
+    [
+      "Patras",
+      "patras",
+      2
+    ],
+    [
+      "Larissa",
+      "larissa",
+      2
+    ],
+    [
+      "Kavala",
+      "kavala",
+      2
+    ],
+    [
+      "Karpathos",
+      "karpathos",
+      2
+    ],
+    [
+      "Kasos",
+      "kasos",
+      2
+    ],
+    [
+      "Santorini",
+      "santorini",
+      2
+    ],
+    [
+      "ANKARA",
+      "ankara",
+      0
+    ],
+    [
+      "Konya",
+      "konya",
+      1
+    ],
+    [
+      "Antalya",
+      "antalya",
+      1
+    ],
+    [
+      "Eskişehir",
+      "eskisehir",
+      2
+    ],
+    [
+      "Balıkesir",
+      "balikesir",
+      2
+    ],
+    [
+      "Samsun",
+      "samsun",
+      1
+    ],
+    [
+      "Adana",
+      "adana",
+      1
+    ],
+    [
+      "Mersin",
+      "mersin",
+      2
+    ],
+    [
+      "Kayseri",
+      "kayseri",
+      2
+    ],
+    [
+      "Knin",
+      "knin",
+      1
+    ],
+    [
+      "Obrovac",
+      "obrovac",
+      2
+    ],
+    [
+      "Rovianjska",
+      "rovianjska",
+      2
+    ],
+    [
+      "Novigrad (Zrmanja)",
+      "novigradz",
+      2
+    ],
+    [
+      "Šibenik",
+      "sibenik",
+      1
+    ],
+    [
+      "Sinj",
+      "sinj",
+      2
+    ],
+    [
+      "Bihać",
+      "bihac",
+      2
+    ],
+    [
+      "Banja Luka",
+      "banjaluka",
+      1
+    ],
+    [
+      "Prijedor",
+      "prijedor",
+      2
+    ],
+    [
+      "Varaždin",
+      "varazdin",
+      2
+    ],
+    [
+      "Celje",
+      "celje",
+      2
+    ],
+    [
+      "Graz",
+      "graz",
+      1
+    ],
+    [
+      "Kőszeg",
+      "koszeg",
+      2
+    ],
+    [
+      "VIENNA — LINZ ↑",
+      "vienna",
+      0
+    ],
+    [
+      "Trbovlje",
+      "trbovlje",
+      2
+    ],
+    [
+      "Raša",
+      "rasa",
+      2
+    ],
+    [
+      "Novacu",
+      "novacu",
+      1
+    ],
+    [
+      "Trepča",
+      "trepca",
+      2
+    ],
+    [
+      "Taormina",
+      "taormina",
+      2
+    ],
+    [
+      "Augusta",
+      "augusta",
+      2
+    ],
+    [
+      "Lentini",
+      "lentini",
+      2
+    ],
+    [
+      "Sortino",
+      "sortino",
+      2
+    ],
+    [
+      "Lipari",
+      "lipari",
+      2
+    ],
+    [
+      "Vibo",
+      "vibo",
+      2
+    ],
+    [
+      "Lamezia",
+      "lamezia",
+      2
+    ],
+    [
+      "Reggio",
+      "reggio",
+      2
+    ],
+    [
+      "Durrës",
+      "durres",
+      1
+    ],
+    [
+      "Vlorë",
+      "vlore",
+      2
+    ],
+    [
+      "Sarandë",
+      "saranda",
+      2
+    ],
+    [
+      "MADRID",
+      "madrid",
+      0
+    ],
+    [
+      "Murcia",
+      "murcia",
+      2
+    ],
+    [
+      "Málaga",
+      "malaga",
+      2
+    ],
+    [
+      "Palma",
+      "palma",
+      2
+    ],
+    [
+      "Lyon",
+      "lyon",
+      1
+    ],
+    [
+      "Toulon",
+      "toulon",
+      2
+    ],
+    [
+      "Montpellier",
+      "montpellier",
+      2
+    ],
+    [
+      "Nice",
+      "nice",
+      2
+    ],
+    [
+      "Florence",
+      "florence",
+      2
+    ],
+    [
+      "Ancona",
+      "ancona",
+      2
+    ],
+    [
+      "Pescara",
+      "pescara",
+      2
+    ],
+    [
+      "Cosenza",
+      "cosenza",
+      2
+    ],
+    [
+      "Rabat",
+      "rabat",
+      1
+    ],
+    [
+      "Casablanca",
+      "casablanca",
+      2
+    ],
+    [
+      "Fès",
+      "fes",
+      2
+    ],
+    [
+      "Constantine",
+      "constantine",
+      2
+    ],
+    [
+      "Annaba",
+      "annaba",
+      2
+    ],
+    [
+      "Derna",
+      "derna",
+      2
+    ],
+    [
+      "Siwa",
+      "siwa",
+      2
+    ],
+    [
+      "Skopje",
+      "skopje",
+      1
+    ],
+    [
+      "Pristina",
+      "pristina",
+      2
+    ],
+    [
+      "Podgorica",
+      "podgorica",
+      2
+    ],
+    [
+      "Tirana",
+      "tirana",
+      1
+    ],
+    [
+      "Bitola",
+      "bitola",
+      2
+    ],
+    [
+      "Kragujevac",
+      "kragujevac",
+      2
+    ],
+    [
+      "Pleven",
+      "pleven",
+      2
+    ],
+    [
+      "Vidin",
+      "vidin",
+      2
+    ],
+    [
+      "Ioannina",
+      "ioannina",
+      2
+    ],
+    [
+      "Kalamata",
+      "kalamata",
+      2
+    ],
+    [
+      "Kherson",
+      "kherson",
+      2
+    ],
+    [
+      "Mykolaiv",
+      "mykolaiv",
+      2
+    ],
+    [
+      "Simferopol",
+      "simferopol",
+      2
+    ],
+    [
+      "Sinop",
+      "sinop",
+      2
+    ],
+    [
+      "Iaşi",
+      "iasi",
+      2
+    ],
+    [
+      "Jerusalem",
+      "jerusalem",
+      2
+    ],
+    [
+      "Amman",
+      "amman",
+      2
+    ],
+    [
+      "Homs",
+      "homs",
+      2
+    ],
+    [
+      "Gabès",
+      "gabes",
+      2
+    ],
+    [
+      "Gafsa",
+      "gafsa",
+      2
+    ],
+    [
+      "Tozeur",
+      "tozeur",
+      3
+    ],
+    [
+      "Kairouan",
+      "kairouan",
+      2
+    ],
+    [
+      "Kelibia",
+      "kelibia",
+      3
+    ],
+    [
+      "Medenine",
+      "medenine",
+      3
+    ],
+    [
+      "Trapani",
+      "trapani2",
+      2
+    ],
+    [
+      "Béjaïa",
+      "bejaia",
+      2
+    ],
+    [
+      "Sétif",
+      "setif",
+      3
+    ],
+    [
+      "Tlemcen",
+      "tlemcen",
+      2
+    ],
+    [
+      "Ghardäia",
+      "ghardaia",
+      3
+    ],
+    [
+      "Ouargla",
+      "ouargla",
+      3
+    ],
+    [
+      "Oujda",
+      "oujda",
+      2
+    ],
+    [
+      "Marrakesh",
+      "marrakesh",
+      1
+    ],
+    [
+      "Agadir",
+      "agadir",
+      2
+    ],
+    [
+      "Olbia",
+      "olbia",
+      2
+    ],
+    [
+      "Sassari",
+      "sassari",
+      2
+    ],
+    [
+      "Porto Torres",
+      "portotorres",
+      3
+    ],
+    [
+      "Oristano",
+      "oristano",
+      3
+    ],
+    [
+      "Carbonia",
+      "carbonia",
+      3
+    ],
+    [
+      "Bastia",
+      "bastia",
+      2
+    ],
+    [
+      "Bonifacio",
+      "bonifacio",
+      3
+    ],
+    [
+      "La Spezia",
+      "laspezia",
+      2
+    ],
+    [
+      "Livorno",
+      "livorno",
+      2
+    ],
+    [
+      "Civitavecchia",
+      "civitavecchia",
+      3
+    ],
+    [
+      "Salerno",
+      "salerno",
+      3
+    ],
+    [
+      "Elba",
+      "elba",
+      2
+    ],
+    [
+      "Perpignan",
+      "perpignan",
+      2
+    ],
+    [
+      "Fos",
+      "fos",
+      2
+    ],
+    [
+      "Sète",
+      "sete",
+      3
+    ],
+    [
+      "Cartagena",
+      "cartagena",
+      1
+    ],
+    [
+      "Alicante",
+      "alicante",
+      2
+    ],
+    [
+      "Almería",
+      "almeria",
+      2
+    ],
+    [
+      "Mahón",
+      "mahon",
+      2
+    ],
+    [
+      "Ibiza",
+      "ibiza",
+      3
+    ],
+    [
+      "Šabac",
+      "sabac",
+      3
+    ],
+    [
+      "Smederevo",
+      "smederevo",
+      3
+    ],
+    [
+      "Bern",
+      "bern",
+      1
+    ],
+    [
+      "Geneva",
+      "geneva",
+      1
+    ],
+    [
+      "Zürich",
+      "zurich",
+      2
+    ],
+    [
+      "Basel",
+      "basel",
+      2
+    ],
+    [
+      "MONACO",
+      "monaco",
+      0
+    ],
+    [
+      "GERMANY ↑",
+      "germanyedge",
+      0
+    ],
+    [
+      "Cluj",
+      "cluj",
+      2
+    ],
+    [
+      "Braşov",
+      "brasov",
+      2
+    ],
+    [
+      "Sibiu",
+      "sibiu",
+      2
+    ],
+    [
+      "Arad",
+      "arad",
+      2
+    ],
+    [
+      "Oradea",
+      "oradea",
+      3
+    ],
+    [
+      "Piteşti",
+      "pitesti",
+      3
+    ],
+    [
+      "Buzău",
+      "buzau",
+      3
+    ],
+    [
+      "Carloforte",
+      "carloforte",
+      2
+    ],
+    [
+      "Skikda",
+      "skikda",
+      3
+    ],
+    [
+      "Dellys",
+      "dellys",
+      3
+    ],
+    [
+      "Villamarina",
+      "villamarina",
+      3
+    ],
+    [
+      "Galite-Insel",
+      "galite",
+      3
+    ],
+    [
+      "Porto Pino",
+      "portopino",
+      3
+    ],
+    [
+      "Teulada",
+      "teulada",
+      3
+    ],
+    [
+      "Cádiz",
+      "cadiz",
+      2
+    ],
+    [
+      "Rota",
+      "rota",
+      3
+    ],
+    [
+      "Ferrol",
+      "ferrol",
+      2
+    ],
+    [
+      "Bilbao",
+      "bilbao",
+      1
+    ],
+    [
+      "Gijón",
+      "gijon",
+      2
+    ],
+    [
+      "LISBON",
+      "lisbon",
+      1
+    ],
+    [
+      "Porto",
+      "porto",
+      1
+    ],
+    [
+      "Vigo",
+      "vigo",
+      2
+    ],
+    [
+      "Setúbal",
+      "setubal",
+      3
+    ],
+    [
+      "Sevilla",
+      "sevilla",
+      1
+    ],
+    [
+      "Algeciras",
+      "algeciras",
+      3
+    ],
+    [
+      "Ceuta",
+      "ceuta",
+      3
+    ],
+    [
+      "Melilla",
+      "melilla",
+      3
+    ],
+    [
+      "Tindouf",
+      "tindouf",
+      2
+    ],
+    [
+      "Béchar",
+      "bechar",
+      2
+    ],
+    [
+      "Bordeaux",
+      "bordeaux",
+      1
+    ],
+    [
+      "Bayonne",
+      "bayonne",
+      2
+    ],
+    [
+      "Badajoz",
+      "badajoz",
+      2
+    ],
+    [
+      "Salamanca",
+      "salamanca",
+      2
+    ],
+    [
+      "Zaragoza",
+      "zaragoza",
+      2
+    ],
+    [
+      "Tabuk — plateau door",
+      "tabuk",
+      2
+    ],
+    [
+      "Duba",
+      "duba",
+      3
+    ],
+    [
+      "Aqaba",
+      "aqaba",
+      3
+    ],
+    [
+      "Tyre",
+      "tyre",
+      3
+    ],
+    [
+      "Sidon",
+      "sidon",
+      3
+    ],
+    [
+      "Tripoli (Lebanon)",
+      "tripolis",
+      2
+    ],
+    [
+      "Haifa",
+      "haifa",
+      2
+    ],
+    [
+      "Ha'il",
+      "hail",
+      3
+    ],
+    [
+      "Quseir — Red Sea station",
+      "quseir",
+      3
+    ],
+    [
+      "Green Node",
+      "greennode",
+      3
+    ],
+    [
+      "The Vault",
+      "vault",
+      3
+    ],
+    [
+      "Blue-X",
+      "bluex",
+      3
+    ],
+    [
+      "Illizi",
+      "illizi",
+      3
+    ],
+    [
+      "Wadi Irawan",
+      "wadi_irawan",
+      3
+    ],
+    [
+      "Zella FOB",
+      "zella_fob",
+      3
+    ],
+    [
+      "Tamanrasset",
+      "tamanrasset",
+      3
+    ],
+    [
+      "Hoggar massif",
+      "hoggar",
+      3
+    ],
+    [
+      "Acacus",
+      "acacus",
+      3
+    ],
+    [
+      "Garama",
+      "garamacity",
+      3
+    ],
+    [
+      "Djado",
+      "djado",
+      3
+    ],
+    [
+      "Tibesti",
+      "tibesti",
+      3
+    ],
+    [
+      "Ennedi",
+      "ennedi",
+      3
+    ],
+    [
+      "Siwa",
+      "siwa",
+      3
+    ],
+    [
+      "Bahariya",
+      "bahariya",
+      3
+    ],
+    [
+      "Dakhla",
+      "dakhla",
+      3
+    ],
+    [
+      "Kharga",
+      "kharga",
+      3
+    ],
+    [
+      "Farafra",
+      "farafra",
+      3
+    ],
+    [
+      "Turin",
+      "torino",
+      1
+    ],
+    [
+      "Brescia",
+      "brescia",
+      2
+    ],
+    [
+      "Bergamo",
+      "bergamo",
+      3
+    ],
+    [
+      "Verona",
+      "verona",
+      2
+    ],
+    [
+      "Bologna",
+      "bologna",
+      2
+    ],
+    [
+      "Parma",
+      "parma",
+      3
+    ],
+    [
+      "Piacenza",
+      "piacenza",
+      3
+    ],
+    [
+      "Novara",
+      "novara",
+      3
+    ],
+    [
+      "Alessandria",
+      "alessandria",
+      3
+    ],
+    [
+      "Como",
+      "como",
+      3
+    ],
+    [
+      "Mantua",
+      "mantova",
+      3
+    ],
+    [
+      "Udine",
+      "udine",
+      2
+    ],
+    [
+      "Bolzano",
+      "bolzano",
+      3
+    ],
+    [
+      "BERLIN",
+      "berlin",
+      1
+    ],
+    [
+      "Hamburg",
+      "hamburg",
+      2
+    ],
+    [
+      "The Ruhr",
+      "ruhr",
+      1
+    ],
+    [
+      "Kiel",
+      "kiel",
+      3
+    ],
+    [
+      "Munich",
+      "munich",
+      2
+    ],
+    [
+      "LONDON",
+      "london",
+      1
+    ],
+    [
+      "Glasgow",
+      "glasgow",
+      3
+    ],
+    [
+      "PARIS",
+      "paris",
+      1
+    ],
+    [
+      "Kyiv",
+      "kyiv",
+      2
+    ],
+    [
+      "The Donbas",
+      "donbas",
+      2
+    ],
+    [
+      "Kharkiv",
+      "kharkiv",
+      3
+    ],
+    [
+      "Baku",
+      "baku",
+      2
+    ],
+    [
+      "Tehran",
+      "tehran",
+      2
+    ],
+    [
+      "Baghdad",
+      "baghdad",
+      2
+    ],
+    [
+      "Riyadh",
+      "riyadh",
+      2
+    ],
+    [
+      "Jeddah",
+      "jeddah",
+      3
+    ],
+    [
+      "Aden",
+      "aden",
+      2
+    ],
+    [
+      "Warsaw",
+      "warsaw",
+      3
+    ],
+    [
+      "Stockholm",
+      "stockholm",
+      3
+    ],
+    [
+      "The Canaries",
+      "canaries",
+      3
+    ]
+  ],
+  "LABELS": [
+    [
+      "VARNA",
+      "varna",
+      2
+    ],
+    [
+      "Burgas",
+      "burgas",
+      2
+    ],
+    [
+      "Nesebâr",
+      "nesebar",
+      0
+    ],
+    [
+      "Devnya",
+      "devnya",
+      0
+    ],
+    [
+      "Shumen",
+      "shumen",
+      1
+    ],
+    [
+      "Popovo",
+      "popovo",
+      0
+    ],
+    [
+      "V. Tarnovo",
+      "veliko",
+      1
+    ],
+    [
+      "Ruse",
+      "ruse",
+      0
+    ],
+    [
+      "Sliven",
+      "sliven",
+      1
+    ],
+    [
+      "Yambol",
+      "yambol",
+      1
+    ],
+    [
+      "Stara Zagora",
+      "staraZagora",
+      1
+    ],
+    [
+      "Haskovo",
+      "haskovo",
+      0
+    ],
+    [
+      "Plovdiv",
+      "plovdiv",
+      1
+    ],
+    [
+      "SOFIA",
+      "sofia",
+      2
+    ],
+    [
+      "Polski Gradets",
+      "polski",
+      0
+    ],
+    [
+      "EDIRNE",
+      "edirne",
+      2
+    ],
+    [
+      "Kırklareli",
+      "kirklareli",
+      1
+    ],
+    [
+      "Havsa",
+      "havsa",
+      0
+    ],
+    [
+      "Lüleburgaz",
+      "luleburgaz",
+      1
+    ],
+    [
+      "Çorlu",
+      "corlu",
+      0
+    ],
+    [
+      "Tekirdağ",
+      "tekirdag",
+      1
+    ],
+    [
+      "Keşan",
+      "kesan",
+      0
+    ],
+    [
+      "İpsala",
+      "ipsala",
+      0
+    ],
+    [
+      "İSTANBUL",
+      "istanbul",
+      2
+    ],
+    [
+      "Çanakkale",
+      "canakkale",
+      1
+    ],
+    [
+      "Gelibolu",
+      "gelibolu",
+      1
+    ],
+    [
+      "Alexandroupoli",
+      "alexandroupoli",
+      0
+    ],
+    [
+      "Komotini",
+      "komotini",
+      0
+    ],
+    [
+      "Bursa",
+      "bursa",
+      0
+    ],
+    [
+      "Limnos",
+      "limnos",
+      1
+    ],
+    [
+      "Lesvos",
+      "lesvos",
+      1
+    ],
+    [
+      "Chios",
+      "chios",
+      1
+    ],
+    [
+      "Samos",
+      "samos",
+      1
+    ],
+    [
+      "Kos",
+      "kos",
+      1
+    ],
+    [
+      "Rhodes",
+      "rhodes",
+      1
+    ],
+    [
+      "İZMİR",
+      "izmir",
+      2
+    ],
+    [
+      "Manisa",
+      "manisa",
+      0
+    ],
+    [
+      "Aydın",
+      "aydin",
+      0
+    ],
+    [
+      "Buldan",
+      "buldan",
+      0
+    ],
+    [
+      "Volos",
+      "volos",
+      1
+    ],
+    [
+      "Thessaloniki",
+      "thessaloniki",
+      1
+    ],
+    [
+      "Svilengrad",
+      "svilengrad",
+      1
+    ],
+    [
+      "Valche Pole",
+      "valchepole",
+      0
+    ],
+    [
+      "Shtit",
+      "shtit",
+      0
+    ],
+    [
+      "Loutros",
+      "loutros",
+      1
+    ],
+    [
+      "Kotronia",
+      "kotronia",
+      0
+    ],
+    [
+      "Byala",
+      "byala",
+      1
+    ],
+    [
+      "Harmanli",
+      "harmanli",
+      0
+    ],
+    [
+      "Lyubimets",
+      "lyubimets",
+      0
+    ],
+    [
+      "Ivaylovgrad",
+      "ivaylovgrad",
+      0
+    ],
+    [
+      "Elhovo",
+      "elhovo",
+      1
+    ],
+    [
+      "Babaeski",
+      "babaeski",
+      0
+    ],
+    [
+      "Çatalca",
+      "catalca",
+      1
+    ],
+    [
+      "Tryavna",
+      "tryavna",
+      0
+    ],
+    [
+      "Kazanlak",
+      "kazanlak",
+      1
+    ],
+    [
+      "Feres",
+      "feres",
+      0
+    ],
+    [
+      "Korinth",
+      "korinth",
+      1
+    ]
+  ],
+  "SEAS": [
+    [
+      "MEDITERRANEAN SEA",
+      [
+        16.5,
+        34.5
+      ]
+    ],
+    [
+      "AEGEAN",
+      [
+        25,
+        37.5
+      ]
+    ],
+    [
+      "ADRIATIC",
+      [
+        16,
+        42.5
+      ]
+    ],
+    [
+      "BLACK SEA",
+      [
+        33,
+        43.5
+      ]
+    ],
+    [
+      "TYRRHENIAN",
+      [
+        12,
+        39.5
+      ]
+    ],
+    [
+      "IONIAN",
+      [
+        18.5,
+        37.5
+      ]
+    ],
+    [
+      "LEVANTINE BASIN",
+      [
+        32,
+        33.5
+      ]
+    ],
+    [
+      "ALBORAN",
+      [
+        -3.5,
+        36
+      ]
+    ],
+    [
+      "GULF OF SIRTE",
+      [
+        18.5,
+        31.5
+      ]
+    ],
+    [
+      "SEA OF MARMARA",
+      [
+        28.3,
+        40.72
+      ]
+    ],
+    [
+      "SEA OF CRETE",
+      [
+        25.2,
+        35.8
+      ]
+    ],
+    [
+      "STRAIT OF SICILY",
+      [
+        12,
+        36.6
+      ]
+    ],
+    [
+      "GULF OF TARANTO",
+      [
+        17.3,
+        39.6
+      ]
+    ],
+    [
+      "THE FEZZAN",
+      [
+        13.5,
+        26.2
+      ]
+    ],
+    [
+      "NILE VALLEY",
+      [
+        31.6,
+        27
+      ]
+    ],
+    [
+      "SAHARA",
+      [
+        5,
+        28
+      ]
+    ],
+    [
+      "ANATOLIAN PLATEAU",
+      [
+        33.5,
+        38.8
+      ]
+    ],
+    [
+      "PANNONIAN PLAIN",
+      [
+        19.5,
+        46.4
+      ]
+    ],
+    [
+      "FRANCE — the sleeping giant",
+      [
+        4.2,
+        44.6
+      ]
+    ],
+    [
+      "SPAIN — cold war, growing steel",
+      [
+        -3.4,
+        40.9
+      ]
+    ],
+    [
+      "THE STEPPE — thin intelligence",
+      [
+        33,
+        46.6
+      ]
+    ],
+    [
+      "THE DEEP EAST",
+      [
+        36,
+        37.6
+      ]
+    ],
+    [
+      "SWITZERLAND — neutral, the table",
+      [
+        7.8,
+        46.6
+      ]
+    ],
+    [
+      "ROMANIA — split by agreement",
+      [
+        24.6,
+        44.8
+      ]
+    ],
+    [
+      "PORTUGAL — holding, fed from France",
+      [
+        -8.4,
+        38.3
+      ]
+    ],
+    [
+      "MOROCCO — Spain's proxy ground",
+      [
+        -6.2,
+        32.4
+      ]
+    ],
+    [
+      "LOMBARDY — the northern works",
+      [
+        9.6,
+        45.25
+      ]
+    ],
+    [
+      "THE NORTH — Germany's quarrel is elsewhere",
+      [
+        11.5,
+        53.6
+      ]
+    ],
+    [
+      "WHAT USED TO BE BRITAIN",
+      [
+        -2.2,
+        54.6
+      ]
+    ],
+    [
+      "THE STEPPE — large, unmeasured",
+      [
+        38,
+        50.5
+      ]
+    ],
+    [
+      "THE GULF — other people's oil",
+      [
+        50,
+        27
+      ]
+    ]
+  ],
+  "POPW": {
+    "ljubljana": 3,
+    "pula": 2,
+    "trieste": 2,
+    "ljubljana2": 0,
+    "zagreb": 2,
+    "belgrade": 2,
+    "sofia": 2,
+    "istanbul": 3,
+    "izmir": 2,
+    "athens": 2,
+    "thessaloniki": 2,
+    "cairo": 3,
+    "alexandria": 3,
+    "tunis": 2,
+    "rome": 2,
+    "naples": 2,
+    "budapest": 2,
+    "madrid": 2,
+    "marseille": 2,
+    "barcelona": 2,
+    "milan": 3,
+    "ankara": 2,
+    "odessa": 2,
+    "bucharest": 2,
+    "tripoli": 2,
+    "benghazi": 1,
+    "tobruk": 1,
+    "valletta": 1,
+    "syracuse": 1,
+    "palermo": 1,
+    "edirne": 1,
+    "varna": 1,
+    "plovdiv": 1,
+    "split": 1,
+    "sarajevo": 1,
+    "skopje": 1,
+    "adana": 1,
+    "konya": 1,
+    "aswan": 1,
+    "lisbon": 2,
+    "porto": 1,
+    "sevilla": 1,
+    "bilbao": 1,
+    "cadiz": 1,
+    "cartagena": 1,
+    "zaragoza": 1,
+    "genoa": 1,
+    "cagliari": 1,
+    "taranto": 1,
+    "heraklion": 1,
+    "nicosia": 1,
+    "thessaloniki2": 0,
+    "beirut": 1,
+    "bursa": 1,
+    "tabuk": 0,
+    "tangier": 1,
+    "oran": 1,
+    "milano": 0,
+    "torino": 2,
+    "berlin": 3,
+    "hamburg": 2,
+    "london": 3,
+    "paris": 3,
+    "kyiv": 2,
+    "tehran": 2,
+    "baghdad": 2,
+    "riyadh": 2,
+    "vienna": 2,
+    "warsaw": 2,
+    "munich": 1,
+    "lyon": 1,
+    "bologna": 1,
+    "verona": 1,
+    "brescia": 1,
+    "rabat": 1,
+    "baku": 1,
+    "aden": 1
+  },
+  "ISL": [
+    [
+      "limnos",
+      0.3,
+      0.16
+    ],
+    [
+      "lesvos",
+      0.36,
+      0.2
+    ],
+    [
+      "chios",
+      0.24,
+      0.16
+    ],
+    [
+      "samos",
+      0.22,
+      0.1
+    ],
+    [
+      "patmos",
+      0.07,
+      0.05
+    ],
+    [
+      "leros",
+      0.07,
+      0.05
+    ],
+    [
+      "kalymnos",
+      0.08,
+      0.06
+    ],
+    [
+      "kos",
+      0.2,
+      0.07
+    ],
+    [
+      "rhodes",
+      0.22,
+      0.2
+    ]
+  ],
+  "PICKET": [
+    "lesvos",
+    "chios",
+    "samos",
+    "patmos",
+    "leros",
+    "kalymnos",
+    "kos",
+    "rhodes"
+  ],
+  "VIEWS": [
+    {
+      "id": "thrace",
+      "label": "Thrace front",
+      "lon": 26.7,
+      "lat": 42.1,
+      "zoom": 10.82
+    },
+    {
+      "id": "edirne",
+      "label": "Edirne / the neck",
+      "lon": 26.8,
+      "lat": 41.6,
+      "zoom": 18.72
+    },
+    {
+      "id": "straits",
+      "label": "The straits",
+      "lon": 27.2,
+      "lat": 40.6,
+      "zoom": 12.48
+    },
+    {
+      "id": "aegean",
+      "label": "Aegean & picket",
+      "lon": 26.6,
+      "lat": 38.2,
+      "zoom": 8.74
+    },
+    {
+      "id": "adriatic",
+      "label": "Compact core",
+      "lon": 14.5,
+      "lat": 44.5,
+      "zoom": 8.74
+    },
+    {
+      "id": "taranto",
+      "label": "Taranto",
+      "lon": 17.24,
+      "lat": 40.45,
+      "zoom": 16.64
+    },
+    {
+      "id": "levant",
+      "label": "Levant & Egypt",
+      "lon": 33,
+      "lat": 32.5,
+      "zoom": 7.49
+    },
+    {
+      "id": "west",
+      "label": "Western basin",
+      "lon": 2,
+      "lat": 38,
+      "zoom": 4.99
+    },
+    {
+      "id": "swiss",
+      "label": "Switzerland & the table",
+      "lon": 7.6,
+      "lat": 46.6,
+      "zoom": 10.4
+    },
+    {
+      "id": "romania2",
+      "label": "The Romanian split",
+      "lon": 24.6,
+      "lat": 45.4,
+      "zoom": 7.49
+    },
+    {
+      "id": "iberia",
+      "label": "Iberia & Portugal",
+      "lon": -4.5,
+      "lat": 39.5,
+      "zoom": 5.41
+    },
+    {
+      "id": "deepsouth",
+      "label": "The deep south — proxy war",
+      "lon": -4.5,
+      "lat": 29.8,
+      "zoom": 6.66
+    },
+    {
+      "id": "levanteast",
+      "label": "Levant & the heights",
+      "lon": 35.6,
+      "lat": 32.6,
+      "zoom": 7.07
+    },
+    {
+      "id": "redsea",
+      "label": "Red Sea & the plateau door",
+      "lon": 37.2,
+      "lat": 27.6,
+      "zoom": 7.49
+    },
+    {
+      "id": "monaco",
+      "label": "Monaco — the duel & the table",
+      "lon": 7.42,
+      "lat": 43.73,
+      "zoom": 15.6
+    },
+    {
+      "id": "galite",
+      "label": "Galite & the western beat",
+      "lon": 8.9,
+      "lat": 37.7,
+      "zoom": 10.82
+    },
+    {
+      "id": "mahon",
+      "label": "Mahón & the Balearics",
+      "lon": 4.27,
+      "lat": 39.89,
+      "zoom": 10.82
+    },
+    {
+      "id": "deepfezzan",
+      "label": "Deep Fezzan — the sealed places",
+      "lon": 9.5,
+      "lat": 24,
+      "zoom": 9.98
+    },
+    {
+      "id": "hoggardeep",
+      "label": "The Hoggar — where it began",
+      "lon": 6.5,
+      "lat": 22.5,
+      "zoom": 8.74
+    },
+    {
+      "id": "wrongwest",
+      "label": "Western Desert — the dormant oases",
+      "lon": 28,
+      "lat": 27,
+      "zoom": 7.07
+    },
+    {
+      "id": "djadotibesti",
+      "label": "Djado-Tibesti — the chronic wound",
+      "lon": 14.5,
+      "lat": 21,
+      "zoom": 6.24
+    },
+    {
+      "id": "tunisia",
+      "label": "Tunisia",
+      "lon": 9.5,
+      "lat": 35,
+      "zoom": 7.49
+    },
+    {
+      "id": "sardinia",
+      "label": "Sardinia",
+      "lon": 9.1,
+      "lat": 40.1,
+      "zoom": 9.57
+    },
+    {
+      "id": "liguria",
+      "label": "Genoa & Liguria",
+      "lon": 9.4,
+      "lat": 43.8,
+      "zoom": 9.57
+    },
+    {
+      "id": "hinge",
+      "label": "The north-east hinge",
+      "lon": 3.3,
+      "lat": 42.4,
+      "zoom": 12.48
+    },
+    {
+      "id": "home",
+      "label": "Home — Tolmin & Pula",
+      "lon": 14.2,
+      "lat": 45.7,
+      "zoom": 12.48
+    },
+    {
+      "id": "sicily",
+      "label": "Sicily",
+      "lon": 14.6,
+      "lat": 37.3,
+      "zoom": 10.4
+    },
+    {
+      "id": "danube",
+      "label": "Danube & the corridor",
+      "lon": 21,
+      "lat": 44.8,
+      "zoom": 8.32
+    },
+    {
+      "id": "romania",
+      "label": "Romanian salient",
+      "lon": 25.4,
+      "lat": 44.7,
+      "zoom": 9.15
+    },
+    {
+      "id": "anatolia",
+      "label": "Anatolia",
+      "lon": 31.5,
+      "lat": 39,
+      "zoom": 6.24
+    },
+    {
+      "id": "libya",
+      "label": "Libya",
+      "lon": 17,
+      "lat": 30,
+      "zoom": 5.41
+    },
+    {
+      "id": "fezzan",
+      "label": "The Fezzan",
+      "lon": 12.5,
+      "lat": 26.5,
+      "zoom": 7.07
+    },
+    {
+      "id": "nile",
+      "label": "The Nile",
+      "lon": 31.8,
+      "lat": 27.5,
+      "zoom": 6.24
+    },
+    {
+      "id": "crete",
+      "label": "Crete & the picket",
+      "lon": 25,
+      "lat": 35.3,
+      "zoom": 9.57
+    },
+    {
+      "id": "world",
+      "label": "The whole world",
+      "lon": 21,
+      "lat": 35,
+      "zoom": 1
+    },
+    {
+      "id": "sea",
+      "label": "The whole sea",
+      "lon": 14.5,
+      "lat": 38.5,
+      "zoom": 2.05
+    },
+    {
+      "id": "north",
+      "label": "The north — Germany & the Baltic",
+      "lon": 10.5,
+      "lat": 52,
+      "zoom": 2.6
+    },
+    {
+      "id": "atlantic",
+      "label": "The Atlantic door",
+      "lon": -10,
+      "lat": 42,
+      "zoom": 2.6
+    },
+    {
+      "id": "arabia",
+      "label": "Arabia & the Gulf",
+      "lon": 45,
+      "lat": 24,
+      "zoom": 2.2
+    },
+    {
+      "id": "east",
+      "label": "The steppe & the east",
+      "lon": 45,
+      "lat": 45,
+      "zoom": 2
+    },
+    {
+      "id": "britain",
+      "label": "What used to be Britain",
+      "lon": -2.5,
+      "lat": 53.5,
+      "zoom": 3.2
+    },
+    {
+      "id": "germany",
+      "label": "germany",
+      "lon": 11,
+      "lat": 51,
+      "zoom": 3.4
+    },
+    {
+      "id": "nitaly",
+      "label": "North Italy — Milan & the Po",
+      "lon": 9.6,
+      "lat": 45.4,
+      "zoom": 6.4
+    },
+    {
+      "id": "tinroof",
+      "label": "The tin-roof frontier — houses beyond the line",
+      "lon": 8,
+      "lat": 24,
+      "zoom": 2.9
+    },
+    {
+      "id": "horn",
+      "label": "The Red Sea mouth",
+      "lon": 44,
+      "lat": 13,
+      "zoom": 2.6
+    },
+    {
+      "id": "capdecreus",
+      "label": "capdecreus",
+      "lon": 3.29,
+      "lat": 42.32,
+      "zoom": 12
+    },
+    {
+      "id": "istria",
+      "label": "istria",
+      "lon": 13.9,
+      "lat": 45,
+      "zoom": 7
+    }
+  ]
+}

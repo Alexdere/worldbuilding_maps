@@ -1,0 +1,671 @@
+{
+  "POWF": [
+    [
+      "pop",
+      "People (m)"
+    ],
+    [
+      "out",
+      "Output index"
+    ],
+    [
+      "steel",
+      "Steel Mt/yr"
+    ],
+    [
+      "oil",
+      "Oil kbbl/d"
+    ],
+    [
+      "yards",
+      "Slips & docks"
+    ],
+    [
+      "planes",
+      "Aircraft/yr"
+    ],
+    [
+      "tanks",
+      "Tanks/yr"
+    ],
+    [
+      "hulls",
+      "Hulls in service"
+    ]
+  ],
+  "POWT": [
+    "signals",
+    "air",
+    "naval",
+    "armour",
+    "engines",
+    "chemistry"
+  ],
+  "POWDEF": {
+    "compact": {
+      "n": "THE COMPACT",
+      "side": "compact",
+      "p": [
+        14.1,
+        45.9
+      ],
+      "pop": 21,
+      "out": 100,
+      "steel": 9.4,
+      "oil": 240,
+      "yards": 11,
+      "planes": 640,
+      "tanks": 900,
+      "hulls": "~900 + 3,000 licensed",
+      "tech": {
+        "signals": 9,
+        "air": 9,
+        "naval": 9,
+        "armour": 8,
+        "engines": 9,
+        "chemistry": 8
+      },
+      "note": "Nine fleets, three legion groups, the Comitat and the privateer flag. The only pure-steel hulls in the sea come out of Pula. Its real engine is oil: main fields in Libya, Egypt, Romania and the former Algeria, near-exponential these last years, refined in the Istrian and Albanian combines into fuel, medicine, plastics, fertiliser and explosives. The fortress hinges - Cap de Creus, Malta, the Straits - exist to keep the war away from those few plants. Sells capped low-grade crude to the two powers that could otherwise fund its enemies."
+    },
+    "egypt": {
+      "n": "EGYPT",
+      "side": "compact",
+      "p": [
+        31.24,
+        30.04
+      ],
+      "pop": 9,
+      "out": 14,
+      "steel": 0.4,
+      "oil": 40,
+      "yards": 1,
+      "planes": 20,
+      "tanks": 60,
+      "hulls": "coastal only",
+      "tech": {
+        "signals": 3,
+        "air": 3,
+        "naval": 2,
+        "armour": 3,
+        "engines": 3,
+        "chemistry": 3
+      },
+      "note": "The scale layer. Protectorate model, light touch, builds trucks for its own market. Volume, not depth."
+    },
+    "tunisia": {
+      "n": "TUNISIA",
+      "side": "compact",
+      "p": [
+        10.18,
+        36.81
+      ],
+      "pop": 8,
+      "out": 6,
+      "steel": 0.2,
+      "oil": 15,
+      "yards": 1,
+      "planes": 6,
+      "tanks": 30,
+      "hulls": "patrol craft",
+      "tech": {
+        "signals": 3,
+        "air": 2,
+        "naval": 3,
+        "armour": 2,
+        "engines": 3,
+        "chemistry": 3
+      },
+      "note": "Changed sides when the Compact came up behind the sandflats. Allied state, guaranteed, and garrisoned at Cap Bon."
+    },
+    "turkey": {
+      "n": "TURKEY",
+      "side": "turkey",
+      "p": [
+        32.85,
+        39.93
+      ],
+      "pop": 15,
+      "out": 22,
+      "steel": 1.2,
+      "oil": 20,
+      "yards": 2,
+      "planes": 70,
+      "tanks": 140,
+      "hulls": "bottled — Black Sea & Marmara",
+      "tech": {
+        "signals": 4,
+        "air": 4,
+        "naval": 3,
+        "armour": 4,
+        "engines": 4,
+        "chemistry": 5
+      },
+      "note": "A musket economy that became a rifle economy on its own terms. Mass west of İstanbul, interior lines at the straits, and no need to win — only to still be there in Year 128."
+    },
+    "greece": {
+      "n": "GREECE",
+      "side": "greece",
+      "p": [
+        23.73,
+        37.98
+      ],
+      "pop": 3.5,
+      "out": 8,
+      "steel": 0.4,
+      "oil": 0,
+      "yards": 1,
+      "planes": 28,
+      "tanks": 45,
+      "hulls": "escorts & coasters",
+      "tech": {
+        "signals": 5,
+        "air": 5,
+        "naval": 4,
+        "armour": 4,
+        "engines": 4,
+        "chemistry": 4
+      },
+      "note": "Where the war is actually decided. Field army invested at Edirne, nothing in reserve but what sits around Komotini. Being converted from partner into dependency in public."
+    },
+    "spain": {
+      "n": "SPAIN",
+      "side": "spain",
+      "p": [
+        -3.7,
+        40.42
+      ],
+      "pop": 10,
+      "out": 26,
+      "steel": 2.6,
+      "oil": 5,
+      "yards": 3,
+      "planes": 95,
+      "tanks": 320,
+      "hulls": "Atlantic half intact",
+      "tech": {
+        "signals": 4,
+        "air": 5,
+        "naval": 5,
+        "armour": 7,
+        "engines": 5,
+        "chemistry": 6
+      },
+      "note": "Good steel, good guns, no eyes. Growth went into tanks because tanks pay back in eighteen months. Ferrol lays two or three hulls a year — a fleet in a decade, not a season."
+    },
+    "france": {
+      "n": "FRANCE",
+      "side": "france",
+      "p": [
+        2.35,
+        48.86
+      ],
+      "pop": 15,
+      "out": 40,
+      "steel": 3.8,
+      "oil": 0,
+      "yards": 4,
+      "planes": 210,
+      "tanks": 260,
+      "hulls": "Toulon, Algiers, Bayonne",
+      "tech": {
+        "signals": 7,
+        "air": 7,
+        "naval": 6,
+        "armour": 6,
+        "engines": 7,
+        "chemistry": 7
+      },
+      "note": "Ally, customer and refiner. Takes Compact crude at Fos and sells north. The one relationship where the Compact is merely ahead rather than overwhelming."
+    },
+    "germany": {
+      "n": "GERMANY",
+      "side": "other",
+      "p": [
+        13.4,
+        52.52
+      ],
+      "pop": 18,
+      "out": 38,
+      "steel": 4.5,
+      "oil": 0,
+      "yards": 4,
+      "planes": 180,
+      "tanks": 300,
+      "hulls": "Baltic and the North Sea",
+      "tech": {
+        "signals": 7,
+        "air": 6,
+        "naval": 6,
+        "armour": 7,
+        "engines": 7,
+        "chemistry": 8
+      },
+      "note": "North of the Alps and off this sheet. Its quarrels are with what used to be Britain. Buys Compact oil through French pipes — the cheapest security the Compact has ever bought, and the least tested."
+    },
+    "britain": {
+      "n": "WHAT USED TO BE BRITAIN",
+      "side": "other",
+      "p": [
+        -1.5,
+        52.6
+      ],
+      "pop": 6,
+      "out": 11,
+      "steel": 1,
+      "oil": 0,
+      "yards": 2,
+      "planes": 40,
+      "tanks": 60,
+      "hulls": "the Clyde still launches",
+      "tech": {
+        "signals": 5,
+        "air": 5,
+        "naval": 6,
+        "armour": 4,
+        "engines": 5,
+        "chemistry": 5
+      },
+      "note": "Broken into something smaller and quarrelling with Germany. Still has yards and seamen, which is more than most."
+    },
+    "hungary": {
+      "n": "HUNGARY",
+      "side": "other",
+      "p": [
+        19.04,
+        47.5
+      ],
+      "pop": 5,
+      "out": 12,
+      "steel": 1.4,
+      "oil": 10,
+      "yards": 0,
+      "planes": 35,
+      "tanks": 90,
+      "hulls": "river craft",
+      "tech": {
+        "signals": 5,
+        "air": 5,
+        "naval": 2,
+        "armour": 5,
+        "engines": 5,
+        "chemistry": 5
+      },
+      "note": "Not an ally — a partition partner. Holds its plain, takes the north of Romania, and shares a policing problem with a power four times its size."
+    },
+    "portugal": {
+      "n": "PORTUGAL",
+      "side": "other",
+      "p": [
+        -9.14,
+        38.72
+      ],
+      "pop": 3,
+      "out": 5,
+      "steel": 0.3,
+      "oil": 0,
+      "yards": 1,
+      "planes": 12,
+      "tanks": 25,
+      "hulls": "coastal, French-supplied",
+      "tech": {
+        "signals": 4,
+        "air": 3,
+        "naval": 4,
+        "armour": 3,
+        "engines": 3,
+        "chemistry": 3
+      },
+      "note": "Alive because of the lifeline. If the Bayonne convoys stop, Lisbon falls in a season."
+    },
+    "swiss": {
+      "n": "SWITZERLAND",
+      "side": "plan",
+      "p": [
+        7.45,
+        46.95
+      ],
+      "pop": 0.6,
+      "out": 6,
+      "steel": 0.2,
+      "oil": 0,
+      "yards": 0,
+      "planes": 8,
+      "tanks": 10,
+      "hulls": "none",
+      "tech": {
+        "signals": 8,
+        "air": 5,
+        "naval": 1,
+        "armour": 4,
+        "engines": 8,
+        "chemistry": 7
+      },
+      "note": "Neutral by agreement of France, the Compact and Germany. Precision work, and the room where the three of them talk."
+    },
+    "morocco": {
+      "n": "MOROCCO",
+      "side": "other",
+      "p": [
+        -6.84,
+        34.02
+      ],
+      "pop": 7,
+      "out": 3,
+      "steel": 0.1,
+      "oil": 0,
+      "yards": 0,
+      "planes": 4,
+      "tanks": "Spanish-supplied",
+      "tech": {
+        "signals": 2,
+        "air": 2,
+        "naval": 1,
+        "armour": 3,
+        "engines": 2,
+        "chemistry": 2
+      },
+      "note": "Spain's proxy ground. Tanks shipped Cádiz to Tangier, driven Marrakesh to Tindouf, and met in the deep south by light forces with better eyes."
+    },
+    "steppe": {
+      "n": "THE STEPPE",
+      "side": "plan",
+      "p": [
+        34,
+        49.5
+      ],
+      "pop": "large, unmeasured",
+      "out": "?",
+      "steel": "?",
+      "oil": "?",
+      "yards": "?",
+      "planes": "?",
+      "tanks": "?",
+      "hulls": "?",
+      "tech": {
+        "signals": 3,
+        "air": 3,
+        "naval": 2,
+        "armour": 4,
+        "engines": 3,
+        "chemistry": 3
+      },
+      "note": "Ukrainian and Russian space. Thin intelligence, large demography, and the reason the older planners armed Turkey in the first place."
+    },
+    "east": {
+      "n": "THE DEEP EAST",
+      "side": "plan",
+      "p": [
+        47,
+        33.5
+      ],
+      "pop": "?",
+      "out": "?",
+      "steel": "?",
+      "oil": "large",
+      "yards": "?",
+      "planes": "?",
+      "tanks": "?",
+      "hulls": "?",
+      "tech": {
+        "signals": 3,
+        "air": 3,
+        "naval": 2,
+        "armour": 3,
+        "engines": 3,
+        "chemistry": 4
+      },
+      "note": "The plateau and beyond. Oil the Compact does not own, and whatever eventually comes west through it."
+    }
+  },
+  "SEASONS": [
+    "winter/wet",
+    "spring",
+    "summer",
+    "autumn"
+  ],
+  "defaultWorld": {
+    "year": 124,
+    "season": "spring",
+    "global": {
+      "scripTrust": 8,
+      "note": "Scrip accepted for trade well beyond the borders; prices stable since the 60s (a beer = 1 scrip). Economy more than doubled since 106, nearing relative peak."
+    },
+    "regions": [
+      {
+        "id": "core",
+        "name": "Compact core",
+        "side": "compact",
+        "p": [
+          13.9,
+          45.9
+        ],
+        "pop": 1.2,
+        "forces": 200,
+        "econ": 10,
+        "note": "Full citizens — Slovenia, Julian Alps, Dalmatian coast, Trieste. Army ~200k active; F.L. ~400k serving (600k established) across departments; universal militia."
+      },
+      {
+        "id": "inner",
+        "name": "Inner hinterland",
+        "side": "compact",
+        "p": [
+          17,
+          44.3
+        ],
+        "pop": 2,
+        "forces": 0,
+        "econ": 7,
+        "note": "Croatian corridor, Venetian plain, Bosnian zones — deep in the integration pipeline."
+      },
+      {
+        "id": "outer",
+        "name": "Outer hinterlands",
+        "side": "compact",
+        "p": [
+          14.6,
+          38.6
+        ],
+        "pop": 5,
+        "forces": 0,
+        "econ": 4,
+        "note": "Western Italy, Sicily, further Balkans — scrip economy, auxiliaries, corridor economy."
+      },
+      {
+        "id": "libya",
+        "name": "Libya",
+        "side": "compact",
+        "p": [
+          17.5,
+          30.5
+        ],
+        "pop": 2.2,
+        "forces": 0,
+        "econ": 6,
+        "note": "Resource layer — oil, Fezzan road. ~450 siege mortars parked on the African side; Death Corps active establishment."
+      },
+      {
+        "id": "egypt",
+        "name": "Egypt",
+        "side": "compact",
+        "p": [
+          30.8,
+          29
+        ],
+        "pop": 9,
+        "forces": 0,
+        "econ": 3,
+        "note": "Scale layer, protectorate model — Alexandria, Cairo, delta under factors; the valley under light oversight."
+      },
+      {
+        "id": "thrace",
+        "name": "Thrace theatre",
+        "side": "compact",
+        "p": [
+          25.2,
+          42.9
+        ],
+        "pop": 0,
+        "forces": 50,
+        "econ": 0,
+        "note": "~50k near the front, ~150k in the wider region (support above that). Staging ground Dabovets–Valche Pole; pink artery Sofia→Svilengrad."
+      },
+      {
+        "id": "greece",
+        "name": "Northern Greece",
+        "side": "greece",
+        "p": [
+          22.3,
+          39.9
+        ],
+        "pop": 3.5,
+        "forces": 50,
+        "econ": 4,
+        "note": "3–4M. 40–60k standing, surge past 150k on full call-up. Field army invested at Edirne; supplied through Svilengrad. Dependency growing on the factor's ledger."
+      },
+      {
+        "id": "turkey-w",
+        "name": "Turkey west of Istanbul",
+        "side": "turkey",
+        "p": [
+          27.9,
+          41.5
+        ],
+        "pop": 0,
+        "forces": 200,
+        "econ": 0,
+        "note": "~200k conscript-heavy force; eastern-Bulgaria buffer; hardened positions on the Yambol axis and Strandzha edge; Black Sea naval superiority."
+      },
+      {
+        "id": "turkey",
+        "name": "Turkey (Anatolia)",
+        "side": "turkey",
+        "p": [
+          32.5,
+          39.5
+        ],
+        "pop": 0,
+        "forces": 0,
+        "econ": 3,
+        "note": "Plateau, capital, mobilised nation behind the buffer. Population not yet set."
+      }
+    ]
+  },
+  "freshTurn": "Spring, Year 124 — before the thaw",
+  "PRESETS": {
+    "strategic": [
+      "relief",
+      "hydro",
+      "control",
+      "tiers",
+      "border",
+      "fronts",
+      "legion",
+      "regions",
+      "agri",
+      "places",
+      "zones",
+      "world",
+      "powers",
+      "oil",
+      "forts"
+    ],
+    "operational": [
+      "relief",
+      "hydro",
+      "control",
+      "fronts",
+      "axis",
+      "supply",
+      "units",
+      "cross",
+      "sites",
+      "serv",
+      "rail",
+      "places",
+      "pins",
+      "ghost",
+      "cargo",
+      "forts"
+    ],
+    "economic": [
+      "relief",
+      "hydro",
+      "ind",
+      "rail",
+      "routes",
+      "agri",
+      "serv",
+      "border",
+      "places",
+      "world",
+      "powers",
+      "cargo",
+      "oil",
+      "houses"
+    ],
+    "naval": [
+      "relief",
+      "hydro",
+      "zones",
+      "mines",
+      "picket",
+      "bases",
+      "routes",
+      "air",
+      "airring",
+      "units",
+      "legion",
+      "places",
+      "world",
+      "forts",
+      "oil"
+    ],
+    "rear": [
+      "relief",
+      "hydro",
+      "serv",
+      "rail",
+      "routes",
+      "cross",
+      "bases",
+      "supply",
+      "air",
+      "places",
+      "units",
+      "depots",
+      "cargo"
+    ],
+    "story": [
+      "relief",
+      "hydro",
+      "story",
+      "tiers",
+      "fourth",
+      "houses",
+      "places",
+      "pins",
+      "agri",
+      "border",
+      "world",
+      "forts"
+    ],
+    "fourth": [
+      "relief",
+      "hydro",
+      "fourth",
+      "houses",
+      "story",
+      "routes",
+      "sites",
+      "places",
+      "bases",
+      "world"
+    ],
+    "bare": [
+      "relief",
+      "hydro",
+      "places",
+      "world"
+    ]
+  }
+}

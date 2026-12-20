@@ -1,0 +1,901 @@
+{
+  "STORY": [
+    {
+      "p": [
+        11.55,
+        37.85
+      ],
+      "y": "124",
+      "s": "The Taking of the Sparviere",
+      "t": "The Marisa found — cargo, chronometer and boat gone, nobody harmed"
+    },
+    {
+      "p": [
+        8.93,
+        37.53
+      ],
+      "y": "124",
+      "s": "The Taking of the Sparviere",
+      "t": "Galite — Soča stripped and painted as a grain charter"
+    },
+    {
+      "p": [
+        9.25,
+        38.35
+      ],
+      "y": "124",
+      "s": "The Taking of the Sparviere",
+      "t": "The flat calm — the bait takes the hunter; oak against Pula plate"
+    },
+    {
+      "p": [
+        8.31,
+        39.15
+      ],
+      "y": "124",
+      "s": "The Taking of the Sparviere",
+      "t": "Carloforte — the report routed to the French first, on purpose"
+    },
+    {
+      "p": [
+        13.19,
+        32.89
+      ],
+      "y": "107",
+      "s": "The Tripoli door",
+      "t": "Voss and fifteen hulls hold the harbour — not enough, just enough"
+    },
+    {
+      "p": [
+        14.43,
+        27.04
+      ],
+      "y": "107",
+      "s": "The Fezzan door",
+      "t": "Karv at the ten-metre steel door the locals treated as geology"
+    },
+    {
+      "p": [
+        13.73,
+        46.18
+      ],
+      "y": "—",
+      "s": "Where it started",
+      "t": "Tolmin — the redoubt the whole civilization still behaves like"
+    },
+    {
+      "p": [
+        26.03,
+        41.72
+      ],
+      "y": "124",
+      "s": "The Thracian spring",
+      "t": "Valche Pole — soil cores taken for a heavy strip; the unhurried message to Ankara"
+    },
+    {
+      "p": [
+        8.8,
+        24.2
+      ],
+      "y": "110",
+      "s": "The Green Node",
+      "t": "Pieper's QRF formed — Second Rangers commanding; the Hunt arrives from the deep"
+    },
+    {
+      "p": [
+        7.4,
+        23.8
+      ],
+      "y": "109",
+      "s": "The Vault",
+      "t": "The wrong things don't enter the deep galleries — nobody explained it"
+    },
+    {
+      "p": [
+        10.62,
+        24.95
+      ],
+      "y": "107",
+      "s": "The Fezzan door",
+      "t": "Etan's four words: the work requires it — 45 ships, 1500 personnel, the sealed envelope from Tolmin"
+    },
+    {
+      "p": [
+        9.6,
+        24.5
+      ],
+      "y": "108",
+      "s": "The first surge",
+      "t": "The blue-X breached; the pressure released; the screened men fought it back and never told"
+    },
+    {
+      "p": [
+        17.58,
+        28.55
+      ],
+      "y": "110",
+      "s": "Zella rising",
+      "t": "The gabion city — school kids in grey, the flare stack, the convoy dust"
+    },
+    {
+      "p": [
+        25.5,
+        29.2
+      ],
+      "y": "108",
+      "s": "Siwa",
+      "t": "The oracle well changed after the surge — the water carries a taste the old women recognise"
+    },
+    {
+      "p": [
+        24.5,
+        47.8
+      ],
+      "y": "—",
+      "s": "The Carpathian passage",
+      "t": "Symbols scratched into cave walls that match symbols in Novacu forges — no contact, cannot have had contact"
+    },
+    {
+      "p": [
+        19.92,
+        39.62
+      ],
+      "y": "—",
+      "s": "The Dalmatian echo",
+      "t": "A woman on the coast who speaks the name without prompting — the gradients in things that are not physical"
+    },
+    {
+      "p": [
+        36.62,
+        25.18
+      ],
+      "y": "122",
+      "s": "The Unmaking of Khor Sabah",
+      "t": "The Standing Answer, spent once. A harbour-lord took one Rebek coaster and a boy, having done the arithmetic; a Comitat division unmade the harbour, paid the firm from his own strongroom, and logged the Drobiž home by name. The whole weight — to make so it never happens again."
+    },
+    {
+      "p": [
+        1.9,
+        28.8
+      ],
+      "y": "123",
+      "s": "The Ledger at Bir Ksar",
+      "t": "Zorn in the well house, carrying the message exactly as given — and the one word in Spanish: hurry"
+    },
+    {
+      "p": [
+        14.52,
+        27.16
+      ],
+      "y": "123",
+      "s": "The wrong week",
+      "t": "Hosta at Sabha — a resupply gap shaped like five missing men, eleven pages nobody asked for"
+    },
+    {
+      "p": [
+        -1.1,
+        28.5
+      ],
+      "y": "123",
+      "s": "Salt in the wells",
+      "t": "Dorn's column — no negotiation, because a negotiation implies a price; Hann found alive"
+    },
+    {
+      "p": [
+        -0.98,
+        37.6
+      ],
+      "y": "123",
+      "s": "Eleven minutes in Cartagena",
+      "t": "A colleague from the eastern desk talks weather and shipping, and one sheikh's bad month"
+    },
+    {
+      "p": [
+        3.17,
+        42.24
+      ],
+      "y": "124",
+      "s": "The Ledger of the Trinitat",
+      "t": "Bernie Rose watches the work battalions raise the line on the flats and reface the castle."
+    },
+    {
+      "p": [
+        3.32,
+        42.34
+      ],
+      "y": "125",
+      "s": "The Hall Under the Anvil",
+      "t": "Loren shown the finished Encalladora complex - the pen with all three boats under the floor."
+    }
+  ],
+  "FOURTH": {
+    "wrong": [
+      {
+        "t": "FEZZAN DEEP — the primary thinning",
+        "k": "acute",
+        "p": [
+          [
+            7,
+            25.6
+          ],
+          [
+            12,
+            26
+          ],
+          [
+            13,
+            24
+          ],
+          [
+            11,
+            22
+          ],
+          [
+            8,
+            22.5
+          ],
+          [
+            6.5,
+            24
+          ]
+        ]
+      },
+      {
+        "t": "Djado-Tibesti corridor — unscreened",
+        "k": "chronic",
+        "p": [
+          [
+            11,
+            22.5
+          ],
+          [
+            18,
+            22
+          ],
+          [
+            18.5,
+            20
+          ],
+          [
+            12,
+            19.5
+          ],
+          [
+            10.5,
+            21
+          ]
+        ]
+      },
+      {
+        "t": "Ennedi reaches — the deep south, unmapped",
+        "k": "rumor",
+        "p": [
+          [
+            20,
+            19
+          ],
+          [
+            25,
+            18
+          ],
+          [
+            26,
+            15
+          ],
+          [
+            22,
+            14
+          ],
+          [
+            19,
+            16
+          ]
+        ]
+      },
+      {
+        "t": "Western Desert — the oasis chain weeps",
+        "k": "chronic",
+        "p": [
+          [
+            27,
+            30
+          ],
+          [
+            31,
+            29
+          ],
+          [
+            31.5,
+            25
+          ],
+          [
+            29.5,
+            24.5
+          ],
+          [
+            26,
+            27.5
+          ]
+        ]
+      },
+      {
+        "t": "Carpathian fold — sealed, but felt",
+        "k": "dormant",
+        "p": [
+          [
+            23,
+            48.5
+          ],
+          [
+            26,
+            48
+          ],
+          [
+            26.5,
+            47
+          ],
+          [
+            24,
+            47
+          ],
+          [
+            22.5,
+            47.8
+          ]
+        ]
+      },
+      {
+        "t": "Cretan residue — the Minoan depth",
+        "k": "dormant",
+        "p": [
+          [
+            23.5,
+            35.8
+          ],
+          [
+            26.5,
+            35.6
+          ],
+          [
+            26.8,
+            34.8
+          ],
+          [
+            24,
+            34.6
+          ],
+          [
+            23.2,
+            35.2
+          ]
+        ]
+      },
+      {
+        "t": "Bosporus fault — old foundation",
+        "k": "dormant",
+        "p": [
+          [
+            28.2,
+            41.5
+          ],
+          [
+            30,
+            41.4
+          ],
+          [
+            30.2,
+            40.6
+          ],
+          [
+            28.5,
+            40.5
+          ]
+        ]
+      },
+      {
+        "t": "Rub' al-Khali — untouched, unknown depth",
+        "k": "rumor",
+        "p": [
+          [
+            46,
+            22
+          ],
+          [
+            54,
+            21
+          ],
+          [
+            55,
+            17
+          ],
+          [
+            48,
+            16
+          ],
+          [
+            45,
+            19
+          ]
+        ]
+      },
+      {
+        "t": "Mesopotamian wound — the oldest sites",
+        "k": "rumor",
+        "p": [
+          [
+            42,
+            34.5
+          ],
+          [
+            46,
+            34
+          ],
+          [
+            46.5,
+            31.5
+          ],
+          [
+            43,
+            31
+          ],
+          [
+            41.5,
+            33
+          ]
+        ]
+      }
+    ],
+    "seals": [
+      {
+        "p": [
+          10.62,
+          24.95
+        ],
+        "k": "confirmed",
+        "t": "The Door — FOB 37, opened Year 107"
+      },
+      {
+        "p": [
+          7.4,
+          23.8
+        ],
+        "k": "confirmed",
+        "t": "The Vault — deep galleries, the quiet that repels"
+      },
+      {
+        "p": [
+          9.6,
+          24.5
+        ],
+        "k": "confirmed",
+        "t": "Blue-X — underground city, breached 108, re-sealed"
+      },
+      {
+        "p": [
+          12.3,
+          21
+        ],
+        "k": "suspected",
+        "t": "Djado — the hum audible at 200m; sand warm above it"
+      },
+      {
+        "p": [
+          17,
+          20.8
+        ],
+        "k": "suspected",
+        "t": "Tibesti — caldera site; Tuareg will not approach"
+      },
+      {
+        "p": [
+          25.5,
+          29.2
+        ],
+        "k": "suspected",
+        "t": "Siwa — the oracle well sits over something; the water changed"
+      },
+      {
+        "p": [
+          29,
+          25.5
+        ],
+        "k": "suspected",
+        "t": "Dakhla — the dreamers come here; something below calls gently"
+      },
+      {
+        "p": [
+          24.5,
+          47.8
+        ],
+        "k": "rumored",
+        "t": "Carpathian pass — matching symbols; a gradient in things not physical"
+      },
+      {
+        "p": [
+          29,
+          41.1
+        ],
+        "k": "rumored",
+        "t": "Bosporus — old foundation; felt by the screened, never located"
+      },
+      {
+        "p": [
+          24.8,
+          35.2
+        ],
+        "k": "rumored",
+        "t": "Crete — the Minoan residue; the fishermen know the days"
+      },
+      {
+        "p": [
+          44.4,
+          33
+        ],
+        "k": "rumored",
+        "t": "Mesopotamia — the oldest civilization; what did they seal?"
+      },
+      {
+        "p": [
+          50,
+          20
+        ],
+        "k": "rumored",
+        "t": "Rub' al-Khali — the empty quarter; perhaps not empty"
+      },
+      {
+        "p": [
+          22,
+          17.5
+        ],
+        "k": "rumored",
+        "t": "Ennedi — French patrols reported 'the geometry' in 96; never followed up"
+      }
+    ],
+    "packs": [
+      {
+        "t": "Primary corridor — Djado to the Fezzan road",
+        "pts": [
+          [
+            12.3,
+            21
+          ],
+          [
+            11.5,
+            22.5
+          ],
+          [
+            11,
+            24
+          ],
+          [
+            10.8,
+            25
+          ]
+        ]
+      },
+      {
+        "t": "Eastern drift — Tibesti to Zella",
+        "pts": [
+          [
+            17,
+            20.8
+          ],
+          [
+            16.5,
+            23
+          ],
+          [
+            17,
+            25.5
+          ],
+          [
+            17.58,
+            28.55
+          ]
+        ]
+      },
+      {
+        "t": "Oasis chain — Dakhla to Siwa",
+        "pts": [
+          [
+            29,
+            25.5
+          ],
+          [
+            28,
+            27.1
+          ],
+          [
+            25.5,
+            29.2
+          ]
+        ]
+      },
+      {
+        "t": "Southern unknown — from the Ennedi",
+        "pts": [
+          [
+            22,
+            17.5
+          ],
+          [
+            20,
+            19.5
+          ],
+          [
+            18,
+            21
+          ],
+          [
+            17,
+            20.8
+          ]
+        ]
+      }
+    ]
+  },
+  "FOURTHC": {
+    "acute": {
+      "o": 0.14,
+      "c": "#6a1a2a",
+      "s": "#8a2a3a"
+    },
+    "chronic": {
+      "o": 0.09,
+      "c": "#5a2030",
+      "s": "#6a2a3a"
+    },
+    "dormant": {
+      "o": 0.06,
+      "c": "#4a2040",
+      "s": "#5a2848"
+    },
+    "rumor": {
+      "o": 0.04,
+      "c": "#3a1830",
+      "s": "#4a2038"
+    }
+  },
+  "FOURTHN": {
+    "acute": "Acute thinning — active wrongness, screened patrols",
+    "chronic": "Chronic weeping — ambient, the cost of doing business",
+    "dormant": "Dormant — sealed or quiet, but the screened feel it",
+    "rumor": "Rumored — reports, folklore, unconfirmed"
+  },
+  "SEALC": {
+    "confirmed": "#8a3a3a",
+    "suspected": "#6a4a3a",
+    "rumored": "#5a4a4a"
+  },
+  "HOUSES": {
+    "posts": [
+      {
+        "p": [
+          1.9,
+          28.8
+        ],
+        "k": "struck",
+        "t": "Bir Ksar — house of Zorn",
+        "n": "Copper and salt off the desert; cloth, tea and Compact ironwork into it. Eleven years at the one place in 400 km where three caravan roads meet. Raided Year 123 by a picked squad under Spanish tasking — ledgers and the clerk Hann brought home. The post the doctrine's second clause was written for: the flag need not be flying."
+      },
+      {
+        "p": [
+          9.5,
+          30.13
+        ],
+        "k": "post",
+        "t": "Ghadames — house of Mrak",
+        "n": "The caravan city at the three-border corner. Leather, dates, the western quarter rebuilt after the screened men cleared it. Mrak's clerks keep a twin-tube shotgun under the counter; they learned it from the men who did the clearing."
+      },
+      {
+        "p": [
+          12.92,
+          18.69
+        ],
+        "k": "edge",
+        "t": "Bilma — Zorn salt yard",
+        "n": "The azalai salt, bought at the pans. The caravans pass the Djado edge to reach it and the drivers have stopped talking about what walks beside them after dark. The house pays the Rangers' rate for a night escort and does not ask why the rate exists."
+      },
+      {
+        "p": [
+          23.3,
+          24.2
+        ],
+        "k": "edge",
+        "t": "Kufra — house of Bregar",
+        "n": "Dates, camels, the Kufra road to the Nile. Grew rich carrying for the Egypt war; carries for the Egypt peace. Sits on the western lip of the weeping oases, and buys its water from a well it no longer lets the children drink from."
+      },
+      {
+        "p": [
+          5.52,
+          22.78
+        ],
+        "k": "edge",
+        "t": "Tamanrasset — house of Vidmar",
+        "n": "The Hoggar's market: Tuareg silver, livestock, and the only telegraph south of the Green Node that isn't military. Vidmar's factor is on the Green Node's short list of civilians who are told things first."
+      },
+      {
+        "p": [
+          7.99,
+          16.97
+        ],
+        "k": "far",
+        "t": "Agadez — Vidmar forward",
+        "n": "Beyond any line anyone has drawn. A factor, two clerks, a strongroom and the house flag. Everyone in the Aïr knows whose it is — and, since Bir Ksar, what touching it costs."
+      },
+      {
+        "p": [
+          -3,
+          16.77
+        ],
+        "k": "far",
+        "t": "Timbuktu — house of Lesjak",
+        "n": "The farthest tin roof. Taoudenni salt down to the Niger, cloth and tea back up. Two years old. Insured with the pool at a rate that made the Trieste underwriters laugh — and since Year 123 the rate has quietly come down."
+      },
+      {
+        "p": [
+          1.35,
+          32.49
+        ],
+        "k": "post",
+        "t": "Ghardaïa — Mzab exchange",
+        "n": "Where the houses clear their desert paper against Compact scrip. Ibadi bankers who have lent to three empires and outlived two. The guarantee line runs through the town's back gardens."
+      },
+      {
+        "p": [
+          37.22,
+          19.1
+        ],
+        "k": "berth",
+        "t": "Suakin — Rebek berth",
+        "n": "Since Khor Sabah the harbourmasters of this coast give any Rebek coaster a berth and a guard a great power's flagship wouldn't rate. Old Rebek's second son runs three hulls now, and none of them is ever escorted."
+      },
+      {
+        "p": [
+          38.06,
+          24.09
+        ],
+        "k": "berth",
+        "t": "Yanbu — Rebek berth",
+        "n": "The same over-honour, a hundred miles from the rebuilt mole at Khor Sabah. The harbourmaster keeps the Drobiž's name on a card behind his desk."
+      }
+    ],
+    "desks": [
+      {
+        "p": [
+          14.47,
+          27.1
+        ],
+        "t": "Sabha — signals station",
+        "n": "The frontier's ear. Adjunct Jelka Hosta read the wrong week's resupply here, pulled a routine-loss file out of habit, and wrote eleven pages nobody asked for."
+      },
+      {
+        "p": [
+          13.25,
+          32.95
+        ],
+        "t": "Tripoli — trade office, Article 12 desk",
+        "n": "Three desks read Zorn's report and stamped it not applicable. Correct by every form they had. The forms have not been changed; the people reading them have."
+      },
+      {
+        "p": [
+          13.77,
+          45.65
+        ],
+        "t": "Trieste — the concession-risk pool",
+        "n": "Every desert house pays in; Article 12 sends routine loss here. Since Year 123 its southern rates have fallen. The underwriters read Bir Ksar as a guarantee nobody will ever write down, and priced it."
+      }
+    ],
+    "struck": [
+      {
+        "p": [
+          -1.1,
+          28.5
+        ],
+        "t": "al-Rahal's compound — wells salted, Year 123",
+        "n": "The client sheikh who hosted the Spanish liaison and briefed the squad. Arms cache destroyed not seized; wells fouled with salt, not poison — a hard year for the clan and a memory for every neighbour. The man taken alive, to explain himself to the frontier."
+      }
+    ],
+    "line": {
+      "t": "The guarantee line — garrisoned, flagged, answered",
+      "p": [
+        [
+          11.4,
+          32.4
+        ],
+        [
+          10.4,
+          31.4
+        ],
+        [
+          9.6,
+          30.4
+        ],
+        [
+          8.1,
+          30.7
+        ],
+        [
+          6.4,
+          31.3
+        ],
+        [
+          5.3,
+          31.9
+        ],
+        [
+          3.7,
+          32.3
+        ],
+        [
+          1.35,
+          32.49
+        ],
+        [
+          0.4,
+          33.1
+        ],
+        [
+          -0.6,
+          33.6
+        ]
+      ]
+    },
+    "column": {
+      "t": "Dorn's column — 400 km in 31 hours",
+      "p": [
+        [
+          2.47,
+          27.2
+        ],
+        [
+          1.3,
+          27.6
+        ],
+        [
+          0.1,
+          28
+        ],
+        [
+          -1.1,
+          28.5
+        ]
+      ]
+    },
+    "quiet": {
+      "t": "eyes only · no reference",
+      "p": [
+        [
+          14.47,
+          27.1
+        ],
+        [
+          8,
+          31.5
+        ],
+        [
+          2.5,
+          35.2
+        ],
+        [
+          -0.98,
+          37.6
+        ]
+      ]
+    }
+  },
+  "HOUSEC": {
+    "post": "#a0703a",
+    "edge": "#8a4a3a",
+    "far": "#a0703a",
+    "berth": "#3f6a78",
+    "struck": "#7a2f2f"
+  },
+  "HOUSEN": {
+    "post": "House post — unflagged, ungarrisoned, answered",
+    "edge": "House post on the wrongness edge — the Rangers' rate paid for night escort",
+    "far": "Far post — beyond any line drawn",
+    "berth": "Coaster berth — the over-honour after Khor Sabah",
+    "struck": "Struck — and answered"
+  }
+}

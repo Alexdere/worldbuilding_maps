@@ -1,0 +1,1289 @@
+import React, { useState } from 'react';
+import {
+  AlertCircle,
+  BookmarkPlus,
+  Copy,
+  Crosshair,
+  ExternalLink,
+  Link2,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  FACTION_LABELS,
+  IND_LABELS,
+  REVIEW_STATUS_META,
+  SERV_LABELS,
+  UNIT_TYPE_LABELS,
+} from '../../data/seedWorld';
+import { getEntityEdges, RELATION_META, resolveEntityLabel } from '../../engine/graph';
+import {
+  computeGroupSummary,
+  computeNodeMetrics,
+  DEFAULT_GROWTH_CONFIG,
+  formatPopulationK,
+} from '../../engine/math';
+import { analyzeCoupledFront } from '../../engine/topology';
+import type {
+  AgeEra,
+  CoupledFront,
+  EntityGroup,
+  FactionId,
+  GraphEdge,
+  GroupKind,
+  MapLine,
+  MapNode,
+  MapZone,
+  MilitaryUnit,
+  RelationType,
+  ReviewMeta,
+  ReviewStatus,
+  SelectionTarget,
+  UnitType,
+} from '../../types/world';
+import { formatCoord, polylineKm } from '../../utils/geo';
+
+interface EntityInspectorProps {
+  age: AgeEra;
+  selection: SelectionTarget;
+  onClose: () => void;
+  onSelect: (sel: SelectionTarget) => void;
+  onUpdateUnit: (id: string, patch: Partial<MilitaryUnit>, record?: boolean) => void;
+  onDeleteUnit: (id: string) => void;
+  onDuplicateUnit: (u: MilitaryUnit) => void;
+  onSaveUnitToCatalog: (u: MilitaryUnit) => void;
+  onUpdateNode: (id: string, patch: Partial<MapNode>, record?: boolean) => void;
+  onDeleteNode: (id: string) => void;
+  onSaveNodeToCatalog: (n: MapNode) => void;
+  onUpdateLine: (id: string, patch: Partial<MapLine>, record?: boolean) => void;
+  onDeleteLine: (id: string) => void;
+  onUpdateZone: (id: string, patch: Partial<MapZone>, record?: boolean) => void;
+  onDeleteZone: (id: string) => void;
+  onUpdateGroup: (id: string, patch: Partial<EntityGroup>, record?: boolean) => void;
+  onDeleteGroup: (id: string) => void;
+  onUpdateEdge: (id: string, patch: Partial<GraphEdge>, record?: boolean) => void;
+  onDeleteEdge: (id: string) => void;
+  onUpdateCoupledFront: (id: string, patch: Partial<CoupledFront>, record?: boolean) => void;
+  onDeleteCoupledFront: (id: string) => void;
+  onOpenLocalPlan: (planId: string) => void;
+  onCreateLocalPlan: (nodeId: string, name: string) => void;
+  onOpenGrowthTuner: () => void;
+  onFlyTo: (lon: number, lat: number, zoom: number) => void;
+}
+
+const inputCls =
+  'w-full border border-[#c99f57]/20 bg-[#141210] px-2.5 py-1.5 text-xs text-[#ebe3d5] focus:border-[#c99f57] focus:outline-none';
+const labelCls = 'block text-[11px] font-medium text-[#a69a87] mb-1';
+
+const REVIEW_OPTIONS: ReviewStatus[] = ['canon', 'unsure', 'out_of_place', 'rework'];
+
+export const EntityInspector: React.FC<EntityInspectorProps> = ({
+  age,
+  selection,
+  onClose,
+  onSelect,
+  onUpdateUnit,
+  onDeleteUnit,
+  onDuplicateUnit,
+  onSaveUnitToCatalog,
+  onUpdateNode,
+  onDeleteNode,
+  onSaveNodeToCatalog,
+  onUpdateLine,
+  onDeleteLine,
+  onUpdateZone,
+  onDeleteZone,
+  onUpdateGroup,
+  onDeleteGroup,
+  onUpdateEdge,
+  onDeleteEdge,
+  onUpdateCoupledFront,
+  onDeleteCoupledFront,
+  onOpenLocalPlan,
+  onCreateLocalPlan,
+  onOpenGrowthTuner,
+  onFlyTo,
+}) => {
+  const [inspectorTab, setInspectorTab] = useState<'details' | 'engine' | 'review'>('details');
+
+  if (!selection) return null;
+
+  const unit = selection.kind === 'unit' ? age.units.find((u) => u.id === selection.id) : null;
+  const node = selection.kind === 'node' ? age.nodes.find((n) => n.id === selection.id) : null;
+  const line = selection.kind === 'line' ? age.lines.find((l) => l.id === selection.id) : null;
+  const zone = selection.kind === 'zone' ? age.zones.find((z) => z.id === selection.id) : null;
+  const group =
+    selection.kind === 'group' ? (age.groups || []).find((g) => g.id === selection.id) : null;
+  const edge =
+    selection.kind === 'edge' ? (age.edges || []).find((e) => e.id === selection.id) : null;
+  const coupledFront =
+    selection.kind === 'coupledFront'
+      ? (age.coupledFronts || []).find((cf) => cf.id === selection.id)
+      : null;
+
+  const activeEntity: ReviewMeta | null =
+    unit || node || line || zone || group || edge || coupledFront || null;
+  if (!activeEntity) return null;
+
+  const currentStatus: ReviewStatus = activeEntity.reviewStatus || 'canon';
+
+  const patchReview = (patch: Partial<ReviewMeta>) => {
+    if (unit) onUpdateUnit(unit.id, patch, true);
+    else if (node) onUpdateNode(node.id, patch, true);
+    else if (line) onUpdateLine(line.id, patch, true);
+    else if (zone) onUpdateZone(zone.id, patch, true);
+    else if (group) onUpdateGroup(group.id, patch, true);
+    else if (edge) onUpdateEdge(edge.id, patch, true);
+    else if (coupledFront) onUpdateCoupledFront(coupledFront.id, patch, true);
+  };
+
+  const graphEdgesForSelection =
+    unit || node || group || zone
+      ? getEntityEdges(
+          age,
+          unit ? 'unit' : node ? 'node' : group ? 'group' : 'zone',
+          (unit || node || group || zone)!.id
+        )
+      : { incoming: [], outgoing: [] };
+
+  const nodeMetrics = node
+    ? computeNodeMetrics(node, age.meta.year, age.growth || DEFAULT_GROWTH_CONFIG)
+    : null;
+
+  const groupSummary = group ? computeGroupSummary(group, age) : null;
+  const frontAnalysis = coupledFront
+    ? analyzeCoupledFront(coupledFront, age.nodes, age.units)
+    : null;
+
+  return (
+    <aside className="flex h-full w-[318px] shrink-0 flex-col border-l border-[#c99f57]/20 bg-[#1b1815] text-[#ebe3d5] z-20">
+      {/* Header */}
+      <div className="flex items-start justify-between border-b border-[#c99f57]/18 px-4 py-3">
+        <div className="min-w-0 pr-2">
+          <div className="flex items-center gap-1.5 text-[11px] text-[#c99f57] capitalize">
+            <span>
+              {unit
+                ? `NATO Unit · ${FACTION_LABELS[unit.side] || unit.side}`
+                : node
+                  ? `Map Node · ${node.category}`
+                  : line
+                    ? `Corridor / Line · ${line.category}`
+                    : zone
+                      ? `Area / Zone · ${zone.category}`
+                      : group
+                        ? `Group · ${group.kind}`
+                        : coupledFront
+                          ? 'Coupled Front (Shared Arc)'
+                          : `Relational Link · ${edge?.relation}`}
+            </span>
+          </div>
+          <h3 className="font-display text-base font-semibold text-[#f3ead9] truncate">
+            {unit?.label ||
+              node?.name ||
+              line?.label ||
+              zone?.label ||
+              group?.name ||
+              coupledFront?.name ||
+              edge?.label ||
+              'Relational Link'}
+          </h3>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="p-1 text-[#a69a87] hover:text-[#ebe3d5]"
+          title="Close Inspector"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Progressive Disclosure 3-Tab Switcher */}
+      <div className="grid grid-cols-3 border-b border-[#c99f57]/15 bg-[#161311] px-2 pt-2">
+        <button
+          type="button"
+          onClick={() => setInspectorTab('details')}
+          className={`border-b-2 pb-2 text-[11px] font-medium transition-colors ${
+            inspectorTab === 'details'
+              ? 'border-[#c99f57] text-[#f3ead9]'
+              : 'border-transparent text-[#9b8e7a] hover:text-[#ebe3d5]'
+          }`}
+        >
+          Details
+        </button>
+        <button
+          type="button"
+          onClick={() => setInspectorTab('engine')}
+          className={`border-b-2 pb-2 text-[11px] font-medium transition-colors ${
+            inspectorTab === 'engine'
+              ? 'border-[#c99f57] text-[#f3ead9]'
+              : 'border-transparent text-[#9b8e7a] hover:text-[#ebe3d5]'
+          }`}
+        >
+          Scale & Links
+        </button>
+        <button
+          type="button"
+          onClick={() => setInspectorTab('review')}
+          className={`flex items-center justify-center gap-1 border-b-2 pb-2 text-[11px] font-medium transition-colors ${
+            inspectorTab === 'review'
+              ? 'border-[#c99f57] text-[#f3ead9]'
+              : 'border-transparent text-[#9b8e7a] hover:text-[#ebe3d5]'
+          }`}
+        >
+          {currentStatus !== 'canon' && (
+            <AlertCircle
+              className="h-3 w-3"
+              style={{ color: REVIEW_STATUS_META[currentStatus].color }}
+            />
+          )}
+          <span>Review</span>
+        </button>
+      </div>
+
+      {/* Body */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        {inspectorTab === 'engine' ? (
+          <div className="space-y-4">
+            {/* Parametric Age Scaling for Nodes */}
+            {node && nodeMetrics && (
+              <div className="border border-[#c99f57]/20 bg-[#141210] p-3 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[#f3ead9]">
+                    Age Growth Scaling
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onOpenGrowthTuner}
+                    className="text-[10px] text-[#c99f57] hover:underline"
+                  >
+                    Tune Age Formula
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="border border-[#c99f57]/15 bg-[#1b1815] p-2">
+                    <div className="text-[10px] text-[#8d806c]">Effective Pop (Y{age.meta.year})</div>
+                    <div className="font-mono-num text-sm font-semibold text-[#f0d399]">
+                      {formatPopulationK(nodeMetrics.effectivePop)}
+                    </div>
+                  </div>
+                  <div className="border border-[#c99f57]/15 bg-[#1b1815] p-2">
+                    <div className="text-[10px] text-[#8d806c]">Combined Factor</div>
+                    <div className="font-mono-num text-sm font-semibold text-[#ebe3d5]">
+                      ×{nodeMetrics.combinedFactor.toFixed(2)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className={labelCls}>Base Pop (k)</label>
+                    <input
+                      type="number"
+                      className={`${inputCls} font-mono-num`}
+                      value={node.basePop ?? ''}
+                      placeholder="e.g. 250"
+                      onChange={(e) =>
+                        onUpdateNode(node.id, {
+                          basePop: e.target.value ? Number(e.target.value) : undefined,
+                          anchorYear: node.anchorYear ?? age.meta.year,
+                        })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Local Mod (×)</label>
+                    <input
+                      type="number"
+                      step="0.05"
+                      className={`${inputCls} font-mono-num`}
+                      value={node.localMod ?? 1}
+                      onChange={(e) =>
+                        onUpdateNode(node.id, { localMod: Number(e.target.value) || 1 })
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className={labelCls}>Base Output</label>
+                    <input
+                      type="number"
+                      className={`${inputCls} font-mono-num`}
+                      value={node.baseOutput ?? ''}
+                      placeholder="optional"
+                      onChange={(e) =>
+                        onUpdateNode(node.id, {
+                          baseOutput: e.target.value ? Number(e.target.value) : undefined,
+                        })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Pin Pop Override (k)</label>
+                    <input
+                      type="number"
+                      className={`${inputCls} font-mono-num`}
+                      value={node.popOverride ?? ''}
+                      placeholder="auto"
+                      onChange={(e) =>
+                        onUpdateNode(node.id, {
+                          popOverride: e.target.value === '' ? null : Number(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Relational Graph Links for Selected Entity */}
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-[#f3ead9]">
+                Connected Graph Links (
+                {graphEdgesForSelection.incoming.length + graphEdgesForSelection.outgoing.length})
+              </div>
+              {graphEdgesForSelection.incoming.length + graphEdgesForSelection.outgoing.length ===
+              0 ? (
+                <p className="border border-[#c99f57]/12 bg-[#141210] p-2.5 text-[11px] text-[#8d806c]">
+                  No links yet. Pick the <strong>Link</strong> tool on the bottom dock to connect
+                  supply depots, HQs, units, and cities directly on the map.
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  {[...graphEdgesForSelection.outgoing, ...graphEdgesForSelection.incoming].map(
+                    (ed) => {
+                      const meta = RELATION_META[ed.relation] || RELATION_META.supplies;
+                      return (
+                        <div
+                          key={ed.id}
+                          className="flex items-center justify-between gap-2 border border-[#c99f57]/16 bg-[#141210] px-2.5 py-2 text-xs"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onSelect({ kind: 'edge', id: ed.id })}
+                            className="min-w-0 flex-1 text-left"
+                          >
+                            <div className="text-[10px] font-semibold" style={{ color: meta.color }}>
+                              {meta.label}
+                            </div>
+                            <div className="truncate text-[11px] text-[#ebe3d5]">
+                              {resolveEntityLabel(age, ed.fromKind, ed.fromId)} →{' '}
+                              {resolveEntityLabel(age, ed.toKind, ed.toId)}
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteEdge(ed.id)}
+                            className="p-1 text-[#8d806c] hover:text-[#e59287]"
+                            title="Remove link"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      );
+                    }
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : inspectorTab === 'review' ? (
+          <div className="space-y-4">
+            {/* Canon / Uncertainty Status */}
+            <div>
+              <label className={labelCls}>Canon & Verification Status</label>
+              <div className="space-y-1.5">
+                {REVIEW_OPTIONS.map((st) => {
+                  const meta = REVIEW_STATUS_META[st];
+                  const active = currentStatus === st;
+                  return (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() =>
+                        patchReview({
+                          reviewStatus: st,
+                          reviewBy: st === 'canon' ? undefined : activeEntity.reviewBy || 'user',
+                        })
+                      }
+                      className={`flex w-full items-center justify-between border px-3 py-2 text-left text-xs transition-colors ${
+                        active
+                          ? 'border-[#c99f57] bg-[#24201b] text-[#f3ead9]'
+                          : 'border-[#c99f57]/15 bg-[#141210] text-[#b4a690] hover:border-[#c99f57]/35'
+                      }`}
+                    >
+                      <span className="font-medium">{meta.label}</span>
+                      <span
+                        className="h-2.5 w-2.5 shrink-0"
+                        style={{ backgroundColor: meta.color }}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {currentStatus !== 'canon' && (
+              <>
+                <div>
+                  <label className={labelCls}>Flagged By</label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        { id: 'user', label: 'My Note' },
+                        { id: 'co-author', label: 'Co-Author / Check' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => patchReview({ reviewBy: opt.id })}
+                        className={`border py-1.5 text-xs font-medium ${
+                          (activeEntity.reviewBy || 'user') === opt.id
+                            ? 'border-[#c99f57] bg-[#24201b] text-[#ddb874]'
+                            : 'border-[#c99f57]/18 bg-[#141210] text-[#9b8e7a]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className={labelCls}>Why is this flagged?</label>
+                  <textarea
+                    rows={4}
+                    value={activeEntity.reviewNote || ''}
+                    onChange={(e) => patchReview({ reviewNote: e.target.value })}
+                    placeholder="e.g. Might be 20 km too far east, or shouldn't exist yet in this Age..."
+                    className={inputCls}
+                  />
+                </div>
+              </>
+            )}
+
+            {/* Persistence across Ages */}
+            <div className="border-t border-[#c99f57]/15 pt-4 space-y-2">
+              <label className="flex items-start justify-between gap-3 cursor-pointer">
+                <div>
+                  <div className="text-xs font-medium text-[#f3ead9]">Persists Across Ages</div>
+                  <p className="mt-0.5 text-[11px] text-[#8d806c] leading-relaxed">
+                    Carry this item over automatically when creating a new future or past Age tab.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(activeEntity.persistent)}
+                  onChange={(e) => patchReview({ persistent: e.target.checked })}
+                  className="mt-0.5 h-4 w-4 accent-[#c99f57]"
+                />
+              </label>
+            </div>
+
+            {/* Save as reusable template in World Catalog */}
+            {(unit || node) && (
+              <div className="border-t border-[#c99f57]/15 pt-4 space-y-2">
+                <div className="text-xs font-medium text-[#f3ead9]">World Entity Catalog</div>
+                <p className="text-[11px] text-[#8d806c] leading-relaxed">
+                  Save this {unit ? 'unit' : 'node'} as a reusable blueprint so you can search,
+                  drag, or stamp multiple copies in any Age.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (unit) onSaveUnitToCatalog(unit);
+                    else if (node) onSaveNodeToCatalog(node);
+                  }}
+                  className="flex w-full items-center justify-center gap-1.5 border border-[#c99f57]/45 bg-[#24201b] py-2 text-xs font-medium text-[#ddb874] hover:bg-[#2c2720]"
+                >
+                  <BookmarkPlus className="h-3.5 w-3.5" />
+                  Save Blueprint to Catalog
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <>
+            {/* Quick status banner if flagged */}
+            {currentStatus !== 'canon' && (
+              <button
+                type="button"
+                onClick={() => setInspectorTab('review')}
+                className="flex w-full items-center justify-between border border-[#e5a84b]/40 bg-[#e5a84b]/10 px-3 py-2 text-left text-xs"
+              >
+                <span style={{ color: REVIEW_STATUS_META[currentStatus].color }}>
+                  {REVIEW_STATUS_META[currentStatus].label}
+                </span>
+                <span className="text-[11px] text-[#c7baa4] underline">Edit flag</span>
+              </button>
+            )}
+
+            {/* UNIT EDITOR */}
+            {unit && (
+              <>
+                <div>
+                  <label className={labelCls}>Designation</label>
+                  <input
+                    className={inputCls}
+                    value={unit.label}
+                    onChange={(e) => onUpdateUnit(unit.id, { label: e.target.value })}
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className={labelCls}>Faction</label>
+                    <select
+                      className={inputCls}
+                      value={unit.side}
+                      onChange={(e) =>
+                        onUpdateUnit(unit.id, { side: e.target.value as FactionId }, true)
+                      }
+                    >
+                      {Object.entries(FACTION_LABELS).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelCls}>Branch / Symbol</label>
+                    <select
+                      className={inputCls}
+                      value={unit.type}
+                      onChange={(e) =>
+                        onUpdateUnit(unit.id, { type: e.target.value as UnitType }, true)
+                      }
+                    >
+                      {Object.entries(UNIT_TYPE_LABELS).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className={labelCls}>Echelon</label>
+                    <input
+                      className={`${inputCls} font-mono-num`}
+                      placeholder="XXX, XX, X, III..."
+                      value={unit.echelon}
+                      onChange={(e) => onUpdateUnit(unit.id, { echelon: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Strength / Size</label>
+                    <input
+                      className={inputCls}
+                      placeholder="e.g. 14,000 · 3 bns"
+                      value={unit.strength || ''}
+                      onChange={(e) => onUpdateUnit(unit.id, { strength: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className="border-t border-[#c99f57]/15 pt-3">
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="text-[11px] font-medium text-[#a69a87]">
+                      Operational Range Ring (km)
+                    </label>
+                    <label className="flex items-center gap-1.5 text-xs text-[#cfc3b0] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(unit.showRing)}
+                        onChange={(e) =>
+                          onUpdateUnit(unit.id, { showRing: e.target.checked }, true)
+                        }
+                        className="accent-[#c99f57]"
+                      />
+                      Show
+                    </label>
+                  </div>
+                  <input
+                    type="number"
+                    min={0}
+                    max={2000}
+                    className={`${inputCls} font-mono-num`}
+                    value={unit.rangeKm || 0}
+                    onChange={(e) =>
+                      onUpdateUnit(unit.id, { rangeKm: Number(e.target.value) || 0, showRing: true })
+                    }
+                  />
+                  <div className="mt-1.5 flex gap-1">
+                    {[30, 80, 150, 300].map((km) => (
+                      <button
+                        key={km}
+                        type="button"
+                        onClick={() => onUpdateUnit(unit.id, { rangeKm: km, showRing: true }, true)}
+                        className="flex-1 border border-[#c99f57]/20 bg-[#141210] py-1 text-[11px] font-mono-num text-[#b8ab96] hover:border-[#c99f57]/50 hover:text-white"
+                      >
+                        {km}km
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <label className="flex items-center justify-between border-t border-[#c99f57]/15 pt-3 text-xs text-[#cfc3b0] cursor-pointer">
+                  <span>Mark as Draft Order (Ghost Counter)</span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(unit.isDraft)}
+                    onChange={(e) => onUpdateUnit(unit.id, { isDraft: e.target.checked }, true)}
+                    className="accent-[#c99f57]"
+                  />
+                </label>
+
+                <div>
+                  <label className={labelCls}>Operational Notes</label>
+                  <textarea
+                    rows={4}
+                    className={inputCls}
+                    value={unit.notes || ''}
+                    onChange={(e) => onUpdateUnit(unit.id, { notes: e.target.value })}
+                    placeholder="Orders, supply state, morale, readiness..."
+                  />
+                </div>
+
+                <div className="text-[11px] font-mono-num text-[#8d806c]">
+                  {formatCoord(unit.lon, unit.lat)} · Drag on chart to move
+                </div>
+              </>
+            )}
+
+            {/* UNIVERSAL NODE EDITOR */}
+            {node && (
+              <>
+                {(node.category === 'fort' || node.category === 'base') && (
+                  <div className="border border-[#c99f57]/35 bg-[#24201b] p-3">
+                    <div className="text-xs font-medium text-[#f0d399] mb-1">
+                      Nested Local Works Plan
+                    </div>
+                    <p className="text-[11px] text-[#b4a690] mb-2.5 leading-relaxed">
+                      {node.localPlanId
+                        ? 'Inspect and edit metre-scale batteries, firing arcs, tunnels, magazines, and shoreline works.'
+                        : 'Attach a custom metre-scale tactical works plan to this fortress or station.'}
+                    </p>
+                    {node.localPlanId ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenLocalPlan(node.localPlanId!)}
+                        className="flex w-full items-center justify-center gap-1.5 bg-[#c99f57] px-3 py-2 text-xs font-semibold text-[#141210] hover:bg-[#ddb874]"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Open Local Plan Studio
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onCreateLocalPlan(node.id, node.name)}
+                        className="flex w-full items-center justify-center gap-1.5 border border-[#c99f57]/50 bg-[#141210] px-3 py-2 text-xs font-medium text-[#e5be74] hover:bg-[#2a241d]"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Create Local Plan
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <div>
+                  <label className={labelCls}>Name</label>
+                  <input
+                    className={inputCls}
+                    value={node.name}
+                    onChange={(e) => onUpdateNode(node.id, { name: e.target.value })}
+                  />
+                </div>
+
+                {node.category === 'story' && (
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="col-span-2">
+                      <label className={labelCls}>Story / Arc Title</label>
+                      <input
+                        className={inputCls}
+                        value={node.storyTitle || ''}
+                        onChange={(e) => onUpdateNode(node.id, { storyTitle: e.target.value })}
+                      />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Year</label>
+                      <input
+                        className={`${inputCls} font-mono-num`}
+                        value={node.year || ''}
+                        onChange={(e) => onUpdateNode(node.id, { year: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {(node.category === 'industry' ||
+                  node.category === 'depot' ||
+                  node.category === 'oil') && (
+                  <div>
+                    <label className={labelCls}>Subtype / Classification</label>
+                    {node.category === 'industry' ? (
+                      <select
+                        className={inputCls}
+                        value={node.subtype || 'iron'}
+                        onChange={(e) => onUpdateNode(node.id, { subtype: e.target.value }, true)}
+                      >
+                        {Object.entries(IND_LABELS).map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                    ) : node.category === 'depot' ? (
+                      <select
+                        className={inputCls}
+                        value={node.subtype || 'depot'}
+                        onChange={(e) => onUpdateNode(node.id, { subtype: e.target.value }, true)}
+                      >
+                        {Object.entries(SERV_LABELS).map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <select
+                        className={inputCls}
+                        value={node.subtype || 'main'}
+                        onChange={(e) => onUpdateNode(node.id, { subtype: e.target.value }, true)}
+                      >
+                        <option value="main">Main Oilfield</option>
+                        <option value="trickle">Minor / Trickle Field</option>
+                        <option value="secure">Secure Reserve</option>
+                        <option value="combine">Integrated Combine</option>
+                        <option value="inter">Topping Plant / Port Refinery</option>
+                      </select>
+                    )}
+                  </div>
+                )}
+
+                {(node.category === 'airfield' || node.category === 'depot') && (
+                  <div>
+                    <label className={labelCls}>Reach Radius (km)</label>
+                    <input
+                      type="number"
+                      className={`${inputCls} font-mono-num`}
+                      value={node.radiusKm || 100}
+                      onChange={(e) =>
+                        onUpdateNode(node.id, { radiusKm: Number(e.target.value) || 0 })
+                      }
+                    />
+                  </div>
+                )}
+
+                {node.category === 'place' && (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className={labelCls}>Cartographic Tier</label>
+                      <select
+                        className={inputCls}
+                        value={node.tier ?? 2}
+                        onChange={(e) =>
+                          onUpdateNode(node.id, { tier: Number(e.target.value) }, true)
+                        }
+                      >
+                        <option value={0}>0 · Major Capital</option>
+                        <option value={1}>1 · Regional Hub</option>
+                        <option value={2}>2 · Town / Port</option>
+                        <option value={3}>3 · Minor Point</option>
+                      </select>
+                    </div>
+                    <div className="flex items-end pb-1">
+                      <label className="flex items-center gap-2 text-xs text-[#cfc3b0] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(node.pinned)}
+                          onChange={(e) =>
+                            onUpdateNode(node.id, { pinned: e.target.checked }, true)
+                          }
+                          className="accent-[#c99f57]"
+                        />
+                        Always Show Label
+                      </label>
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className={labelCls}>Longitude</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      className={`${inputCls} font-mono-num`}
+                      value={Number(node.lon.toFixed(3))}
+                      onChange={(e) => onUpdateNode(node.id, { lon: Number(e.target.value) })}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Latitude</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      className={`${inputCls} font-mono-num`}
+                      value={Number(node.lat.toFixed(3))}
+                      onChange={(e) => onUpdateNode(node.id, { lat: Number(e.target.value) })}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className={labelCls}>Worldbuilding & Tactical Notes</label>
+                  <textarea
+                    rows={5}
+                    className={inputCls}
+                    value={node.notes || ''}
+                    onChange={(e) => onUpdateNode(node.id, { notes: e.target.value })}
+                    placeholder="Garrison, infrastructure, lore details..."
+                  />
+                </div>
+              </>
+            )}
+
+            {/* LINE EDITOR */}
+            {line && (
+              <>
+                <div>
+                  <label className={labelCls}>Label</label>
+                  <input
+                    className={inputCls}
+                    value={line.label}
+                    onChange={(e) => onUpdateLine(line.id, { label: e.target.value })}
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className={labelCls}>Faction / Color</label>
+                    <select
+                      className={inputCls}
+                      value={line.side || 'compact'}
+                      onChange={(e) =>
+                        onUpdateLine(line.id, { side: e.target.value as FactionId }, true)
+                      }
+                    >
+                      {Object.entries(FACTION_LABELS).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelCls}>Length</label>
+                    <div className="border border-[#c99f57]/15 bg-[#141210] px-2.5 py-1.5 text-xs font-mono-num text-[#ddb874]">
+                      {Math.round(polylineKm(line.pts)).toLocaleString()} km · {line.pts.length} pts
+                    </div>
+                  </div>
+                </div>
+
+                {line.category === 'cargo' && (
+                  <div>
+                    <label className={labelCls}>Cadence / Volume</label>
+                    <input
+                      className={inputCls}
+                      value={line.cadence || ''}
+                      onChange={(e) => onUpdateLine(line.id, { cadence: e.target.value })}
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className={labelCls}>Notes</label>
+                  <textarea
+                    rows={4}
+                    className={inputCls}
+                    value={line.notes || ''}
+                    onChange={(e) => onUpdateLine(line.id, { notes: e.target.value })}
+                  />
+                </div>
+
+                <p className="text-[11px] text-[#8d806c] leading-relaxed">
+                  Drag any brass vertex handle on the chart to reshape. Click a midpoint dot to add
+                  a vertex, or Alt-click a vertex to remove it.
+                </p>
+              </>
+            )}
+
+            {/* ZONE EDITOR */}
+            {zone && (
+              <>
+                <div>
+                  <label className={labelCls}>Zone Name</label>
+                  <input
+                    className={inputCls}
+                    value={zone.label}
+                    onChange={(e) => onUpdateZone(zone.id, { label: e.target.value })}
+                  />
+                </div>
+
+                {zone.category === 'tier' && (
+                  <div>
+                    <label className={labelCls}>Control Tier</label>
+                    <select
+                      className={inputCls}
+                      value={zone.subtype || 'outer'}
+                      onChange={(e) => onUpdateZone(zone.id, { subtype: e.target.value }, true)}
+                    >
+                      <option value="full">Full Citizens</option>
+                      <option value="inner">Inner Hinterland</option>
+                      <option value="outer">Outer Hinterland</option>
+                      <option value="prot">Protectorate</option>
+                      <option value="theatre">Theatre Administration</option>
+                      <option value="liminal">Liminal Fiat Zone</option>
+                    </select>
+                  </div>
+                )}
+
+                {zone.category === 'fourthZone' && (
+                  <div>
+                    <label className={labelCls}>Thinning Severity</label>
+                    <select
+                      className={inputCls}
+                      value={zone.subtype || 'chronic'}
+                      onChange={(e) => onUpdateZone(zone.id, { subtype: e.target.value }, true)}
+                    >
+                      <option value="acute">Acute Thinning</option>
+                      <option value="chronic">Chronic</option>
+                      <option value="dormant">Dormant</option>
+                      <option value="rumor">Rumored</option>
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <label className={labelCls}>Notes</label>
+                  <textarea
+                    rows={5}
+                    className={inputCls}
+                    value={zone.notes || ''}
+                    onChange={(e) => onUpdateZone(zone.id, { notes: e.target.value })}
+                  />
+                </div>
+              </>
+            )}
+
+            {/* HIERARCHICAL GROUP INSPECTOR */}
+            {group && groupSummary && (
+              <>
+                <div>
+                  <label className={labelCls}>Group / Formation Name</label>
+                  <input
+                    className={inputCls}
+                    value={group.name}
+                    onChange={(e) => onUpdateGroup(group.id, { name: e.target.value })}
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className={labelCls}>Hierarchy Kind</label>
+                    <select
+                      className={inputCls}
+                      value={group.kind}
+                      onChange={(e) =>
+                        onUpdateGroup(group.id, { kind: e.target.value as GroupKind }, true)
+                      }
+                    >
+                      <option value="formation">Military Formation</option>
+                      <option value="district">Economic District</option>
+                      <option value="theater">Theater Command</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelCls}>Faction</label>
+                    <select
+                      className={inputCls}
+                      value={group.side || 'compact'}
+                      onChange={(e) =>
+                        onUpdateGroup(group.id, { side: e.target.value as FactionId }, true)
+                      }
+                    >
+                      {Object.entries(FACTION_LABELS).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <label className="flex cursor-pointer items-center justify-between border border-[#c99f57]/20 bg-[#141210] px-3 py-2 text-xs">
+                  <span>Collapse into High-Level Counter</span>
+                  <input
+                    type="checkbox"
+                    checked={group.collapsed}
+                    onChange={(e) =>
+                      onUpdateGroup(group.id, { collapsed: e.target.checked }, true)
+                    }
+                    className="h-3.5 w-3.5 accent-[#c99f57]"
+                  />
+                </label>
+
+                <div className="grid grid-cols-3 gap-2 text-center border border-[#c99f57]/18 bg-[#141210] p-2.5">
+                  <div>
+                    <div className="text-[10px] text-[#8d806c]">Units</div>
+                    <div className="font-mono-num text-sm font-semibold text-[#f3ead9]">
+                      {groupSummary.unitCount}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] text-[#8d806c]">Est. Strength</div>
+                    <div className="font-mono-num text-sm font-semibold text-[#ddb874]">
+                      ~{groupSummary.totalStrengthK}k
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] text-[#8d806c]">Nodes Pop</div>
+                    <div className="font-mono-num text-sm font-semibold text-[#f3ead9]">
+                      {formatPopulationK(groupSummary.totalPopK || null)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <div className={labelCls}>Members ({group.members.length})</div>
+                  <div className="max-h-40 overflow-y-auto divide-y divide-[#c99f57]/12 border border-[#c99f57]/18 bg-[#141210]">
+                    {group.members.map((m) => (
+                      <button
+                        key={`${m.kind}-${m.id}`}
+                        type="button"
+                        onClick={() => onSelect({ kind: m.kind, id: m.id })}
+                        className="flex w-full items-center justify-between px-2.5 py-1.5 text-left text-xs hover:bg-[#24201b]"
+                      >
+                        <span className="truncate text-[#ebe3d5]">
+                          {resolveEntityLabel(age, m.kind, m.id)}
+                        </span>
+                        <span className="text-[10px] text-[#8d806c] capitalize">{m.kind}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className={labelCls}>Notes</label>
+                  <textarea
+                    rows={3}
+                    className={inputCls}
+                    value={group.notes || ''}
+                    onChange={(e) => onUpdateGroup(group.id, { notes: e.target.value })}
+                  />
+                </div>
+              </>
+            )}
+
+            {/* SHARED-ARC COUPLED FRONT INSPECTOR */}
+            {coupledFront && frontAnalysis && (
+              <>
+                <div>
+                  <label className={labelCls}>Front / Contested Border Name</label>
+                  <input
+                    className={inputCls}
+                    value={coupledFront.name}
+                    onChange={(e) => onUpdateCoupledFront(coupledFront.id, { name: e.target.value })}
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="border border-[#c99f57]/18 bg-[#141210] p-2.5 space-y-1.5">
+                    <div className="text-[10px] text-[#8d806c]">Left Sector</div>
+                    <input
+                      className={inputCls}
+                      value={coupledFront.leftLabel}
+                      onChange={(e) =>
+                        onUpdateCoupledFront(coupledFront.id, { leftLabel: e.target.value })
+                      }
+                    />
+                    <select
+                      className={inputCls}
+                      value={coupledFront.leftSide}
+                      onChange={(e) =>
+                        onUpdateCoupledFront(
+                          coupledFront.id,
+                          { leftSide: e.target.value as FactionId },
+                          true
+                        )
+                      }
+                    >
+                      {Object.entries(FACTION_LABELS).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="font-mono-num text-[11px] text-[#ddb874]">
+                      {frontAnalysis.leftAreaKm2.toLocaleString()} km² · {frontAnalysis.leftNodes.length} nodes
+                    </div>
+                  </div>
+
+                  <div className="border border-[#c99f57]/18 bg-[#141210] p-2.5 space-y-1.5">
+                    <div className="text-[10px] text-[#8d806c]">Right Sector</div>
+                    <input
+                      className={inputCls}
+                      value={coupledFront.rightLabel}
+                      onChange={(e) =>
+                        onUpdateCoupledFront(coupledFront.id, { rightLabel: e.target.value })
+                      }
+                    />
+                    <select
+                      className={inputCls}
+                      value={coupledFront.rightSide}
+                      onChange={(e) =>
+                        onUpdateCoupledFront(
+                          coupledFront.id,
+                          { rightSide: e.target.value as FactionId },
+                          true
+                        )
+                      }
+                    >
+                      {Object.entries(FACTION_LABELS).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="font-mono-num text-[11px] text-[#ddb874]">
+                      {frontAnalysis.rightAreaKm2.toLocaleString()} km² · {frontAnalysis.rightNodes.length} nodes
+                    </div>
+                  </div>
+                </div>
+
+                <div className="border border-[#c99f57]/15 bg-[#141210] px-3 py-2 text-[11px] text-[#a69a87] leading-relaxed">
+                  Drag any gold knot on the seam to push one sector forward and pull the opposite
+                  sector back in one action. Click a midpoint dot to add a vertex; Alt+Click to
+                  remove.
+                </div>
+
+                <div>
+                  <label className={labelCls}>Notes</label>
+                  <textarea
+                    rows={3}
+                    className={inputCls}
+                    value={coupledFront.notes || ''}
+                    onChange={(e) =>
+                      onUpdateCoupledFront(coupledFront.id, { notes: e.target.value })
+                    }
+                  />
+                </div>
+              </>
+            )}
+
+            {/* RELATIONAL GRAPH EDGE INSPECTOR */}
+            {edge && (
+              <>
+                <div className="border border-[#c99f57]/20 bg-[#141210] p-3 text-xs space-y-1">
+                  <div className="text-[10px] text-[#8d806c]">Directed Relation</div>
+                  <div className="flex items-center gap-1.5 font-medium text-[#f3ead9]">
+                    <Link2 className="h-3.5 w-3.5 text-[#58b88a]" />
+                    <span>{resolveEntityLabel(age, edge.fromKind, edge.fromId)}</span>
+                    <span className="text-[#c99f57]">→</span>
+                    <span>{resolveEntityLabel(age, edge.toKind, edge.toId)}</span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className={labelCls}>Relation Type</label>
+                  <select
+                    className={inputCls}
+                    value={edge.relation}
+                    onChange={(e) =>
+                      onUpdateEdge(edge.id, { relation: e.target.value as RelationType }, true)
+                    }
+                  >
+                    {(Object.keys(RELATION_META) as RelationType[]).map((rel) => (
+                      <option key={rel} value={rel}>
+                        {RELATION_META[rel].label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className={labelCls}>Label</label>
+                  <input
+                    className={inputCls}
+                    value={edge.label || ''}
+                    placeholder="e.g. Primary Railhead Supply"
+                    onChange={(e) => onUpdateEdge(edge.id, { label: e.target.value })}
+                  />
+                </div>
+
+                <div>
+                  <label className={labelCls}>Notes</label>
+                  <textarea
+                    rows={3}
+                    className={inputCls}
+                    value={edge.notes || ''}
+                    onChange={(e) => onUpdateEdge(edge.id, { notes: e.target.value })}
+                  />
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Footer Actions */}
+      <div className="flex items-center justify-between border-t border-[#c99f57]/18 px-4 py-2.5">
+        <div className="flex items-center gap-1.5">
+          {(unit || node || (group && groupSummary?.centroid)) && (
+            <button
+              type="button"
+              onClick={() => {
+                if (unit) onFlyTo(unit.lon, unit.lat, 16);
+                else if (node) onFlyTo(node.lon, node.lat, 16);
+                else if (group && groupSummary?.centroid) {
+                  onFlyTo(groupSummary.centroid[0], groupSummary.centroid[1], 10);
+                }
+              }}
+              className="flex items-center gap-1 border border-[#c99f57]/25 px-2.5 py-1.5 text-xs text-[#cfc3b0] hover:bg-[#24201b] hover:text-white"
+            >
+              <Crosshair className="h-3.5 w-3.5" />
+              Focus
+            </button>
+          )}
+          {unit && (
+            <button
+              type="button"
+              onClick={() => onDuplicateUnit(unit)}
+              className="flex items-center gap-1 border border-[#c99f57]/25 px-2.5 py-1.5 text-xs text-[#cfc3b0] hover:bg-[#24201b] hover:text-white"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              Clone
+            </button>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (unit) onDeleteUnit(unit.id);
+            else if (node) onDeleteNode(node.id);
+            else if (line) onDeleteLine(line.id);
+            else if (zone) onDeleteZone(zone.id);
+            else if (group) onDeleteGroup(group.id);
+            else if (edge) onDeleteEdge(edge.id);
+            else if (coupledFront) onDeleteCoupledFront(coupledFront.id);
+            onClose();
+          }}
+          className="flex items-center gap-1 border border-[#a83e32]/50 bg-[#a83e32]/15 px-2.5 py-1.5 text-xs font-medium text-[#e59287] hover:bg-[#a83e32]/30"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+          {group ? 'Ungroup' : 'Delete'}
+        </button>
+      </div>
+    </aside>
+  );
+};

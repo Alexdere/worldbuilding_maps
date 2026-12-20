@@ -1,0 +1,99 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-studio: #141210;
+  --color-surface: #1b1815;
+  --color-surface-elevated: #24201b;
+  --color-surface-hover: #2c2720;
+  --color-brass: #c99f57;
+  --color-brass-bright: #ddb874;
+  --color-brass-muted: #8b7142;
+  --color-ink: #ebe3d5;
+  --color-ink-muted: #a69a87;
+  --color-ink-dim: #776c5c;
+  --color-line: rgba(201, 159, 87, 0.18);
+  --color-line-strong: rgba(201, 159, 87, 0.36);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+    background-color: var(--color-studio);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    letter-spacing: 0.008em;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(201, 159, 87, 0.25) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: rgba(201, 159, 87, 0.24);
+    border-radius: 3px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(201, 159, 87, 0.42);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+input[type="range"].brass-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: rgba(201, 159, 87, 0.18);
+  height: 4px;
+  border-radius: 2px;
+  outline: none;
+}
+
+input[type="range"].brass-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 2px;
+  background: #c99f57;
+  border: 1px solid #141210;
+  cursor: pointer;
+}
+
+input[type="range"].brass-slider::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 2px;
+  background: #c99f57;
+  border: 1px solid #141210;
+  cursor: pointer;
+}

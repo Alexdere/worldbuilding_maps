@@ -1,0 +1,6 @@
+{
+  "name": "Thrace — Year 124 Situation Studio",
+  "description": "Interactive worldbuilding and tabletop wargaming studio for Thrace, Spring Year 124, featuring a high-performance Canvas map engine, separated world data files, editable fort plans, Powers & Tech ledger, and timeline editor.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,1200 @@
+import economyRaw from './economy.json';
+import fortsRaw from './forts.json';
+import localPlansRaw from './localPlans.json';
+import loreRaw from './lore.json';
+import militaryRaw from './military.json';
+import placesRaw from './places.json';
+import powersRaw from './powers.json';
+import { DEFAULT_GROWTH_CONFIG } from '../engine/math';
+import { buildCoupledFrontFromArc } from '../engine/topology';
+import type {
+  AgeEra,
+  BookmarkView,
+  CatalogItem,
+  CoupledFront,
+  EntityGroup,
+  FactionId,
+  GraphEdge,
+  LayerKey,
+  LensId,
+  LocalPlan,
+  LonLat,
+  MapLine,
+  MapNode,
+  MapZone,
+  MilitaryUnit,
+  PowerEntry,
+  RegionEntry,
+  ReviewStatus,
+  TimelineEvent,
+  UnitType,
+  WorldState,
+} from '../types/world';
+
+export const FACTION_COLORS: Record<string, string> = {
+  ...militaryRaw.SIDE,
+  compact: '#6d4f9c',
+  turkey: '#b8502b',
+  greece: '#2f6d9e',
+  spain: '#a07c1c',
+  france: '#2f3f8a',
+  other: '#5c6e3c',
+  plan: '#8a7a4e',
+};
+
+export const FACTION_LABELS: Record<string, string> = {
+  compact: 'The Compact',
+  turkey: 'Turkey',
+  greece: 'Greece',
+  spain: 'Spain',
+  france: 'France',
+  other: 'Neutral / Other',
+  plan: 'Draft / Plan',
+};
+
+export const REVIEW_STATUS_META: Record<
+  ReviewStatus,
+  { label: string; short: string; color: string; bg: string }
+> = {
+  canon: { label: 'Confirmed Canon', short: 'Canon', color: '#8ab886', bg: 'rgba(138,184,134,0.14)' },
+  unsure: { label: 'Not Sure / Check', short: 'Unsure', color: '#e5a84b', bg: 'rgba(229,168,75,0.18)' },
+  out_of_place: {
+    label: 'Out of Place / Wrong Spot',
+    short: 'Out of Place',
+    color: '#de7352',
+    bg: 'rgba(222,115,82,0.18)',
+  },
+  rework: { label: 'Needs Rework', short: 'Rework', color: '#d45b7a', bg: 'rgba(212,91,122,0.18)' },
+};
+
+export const UNIT_TYPE_LABELS: Record<UnitType, string> = militaryRaw.TYPES as Record<
+  UnitType,
+  string
+>;
+
+export const IND_COLORS: Record<string, string> = economyRaw.INDC;
+export const IND_LABELS: Record<string, string> = economyRaw.INDN;
+export const SERV_COLORS: Record<string, string> = militaryRaw.SERVC;
+export const SERV_LABELS: Record<string, string> = militaryRaw.SERVN;
+export const DEPOT_REACH_KM: Record<string, number> = militaryRaw.REACH;
+export const TIER_STYLES: Record<string, { o: number; c: string }> = economyRaw.TIERC;
+export const TIER_LABELS: Record<string, string> = economyRaw.TIERN;
+export const CARGO_COLORS: Record<string, string> = economyRaw.CARGOC;
+export const OIL_COLORS: Record<string, string> = economyRaw.OILC;
+export const FOURTH_STYLES: Record<string, { o: number; c: string; s: string }> = loreRaw.FOURTHC;
+export const FOURTH_LABELS: Record<string, string> = loreRaw.FOURTHN;
+export const SEAL_COLORS: Record<string, string> = loreRaw.SEALC;
+export const HOUSE_COLORS: Record<string, string> = loreRaw.HOUSEC;
+export const HOUSE_LABELS: Record<string, string> = loreRaw.HOUSEN;
+export const SEASONS: string[] = powersRaw.SEASONS;
+export const POWER_FIELDS: [string, string][] = powersRaw.POWF as [string, string][];
+export const POWER_TECHS: (keyof PowerEntry['tech'])[] =
+  powersRaw.POWT as (keyof PowerEntry['tech'])[];
+export const BOOKMARKS: BookmarkView[] = placesRaw.VIEWS as BookmarkView[];
+export const SEAS = placesRaw.SEAS as [string, LonLat][];
+export const ISLANDS = placesRaw.ISL as [string, number, number][];
+export const PICKET_KEYS = placesRaw.PICKET as string[];
+export const PLACES_LOOKUP = placesRaw.PL as unknown as Record<string, LonLat>;
+export const CLOSURE_POLYS = economyRaw.CLOSURE as unknown as Record<string, LonLat[]>;
+
+export const ALL_LAYERS: LayerKey[] = [
+  'relief',
+  'hydro',
+  'graticule',
+  'worldBorders',
+  'control',
+  'tiers',
+  'borders',
+  'regions',
+  'fronts',
+  'axis',
+  'supply',
+  'units',
+  'drafts',
+  'bases',
+  'forts',
+  'air',
+  'airRings',
+  'serv',
+  'depotRings',
+  'sites',
+  'cross',
+  'mines',
+  'zones',
+  'legions',
+  'picket',
+  'ind',
+  'oil',
+  'rail',
+  'routes',
+  'cargo',
+  'agri',
+  'powers',
+  'places',
+  'story',
+  'fourth',
+  'houses',
+  'pins',
+  'reviewFlags',
+  'groups',
+  'links',
+  'coupledFronts',
+];
+
+export const LENS_PRESETS: Record<LensId, LayerKey[]> = {
+  strategic: [
+    'relief',
+    'hydro',
+    'control',
+    'tiers',
+    'borders',
+    'fronts',
+    'coupledFronts',
+    'legions',
+    'regions',
+    'agri',
+    'places',
+    'zones',
+    'worldBorders',
+    'powers',
+    'oil',
+    'forts',
+    'groups',
+    'reviewFlags',
+  ],
+  operational: [
+    'relief',
+    'hydro',
+    'control',
+    'fronts',
+    'coupledFronts',
+    'axis',
+    'supply',
+    'units',
+    'groups',
+    'links',
+    'drafts',
+    'cross',
+    'sites',
+    'serv',
+    'rail',
+    'places',
+    'pins',
+    'cargo',
+    'forts',
+    'reviewFlags',
+  ],
+  economic: [
+    'relief',
+    'hydro',
+    'ind',
+    'rail',
+    'routes',
+    'agri',
+    'serv',
+    'borders',
+    'places',
+    'worldBorders',
+    'powers',
+    'cargo',
+    'oil',
+    'houses',
+    'reviewFlags',
+  ],
+  naval: [
+    'relief',
+    'hydro',
+    'zones',
+    'mines',
+    'picket',
+    'bases',
+    'routes',
+    'air',
+    'airRings',
+    'units',
+    'legions',
+    'places',
+    'worldBorders',
+    'forts',
+    'oil',
+    'reviewFlags',
+  ],
+  rear: [
+    'relief',
+    'hydro',
+    'serv',
+    'depotRings',
+    'rail',
+    'routes',
+    'cross',
+    'bases',
+    'supply',
+    'air',
+    'places',
+    'units',
+    'cargo',
+    'reviewFlags',
+  ],
+  story: [
+    'relief',
+    'hydro',
+    'story',
+    'tiers',
+    'fourth',
+    'houses',
+    'places',
+    'pins',
+    'agri',
+    'borders',
+    'worldBorders',
+    'forts',
+    'reviewFlags',
+  ],
+  fourth: [
+    'relief',
+    'hydro',
+    'fourth',
+    'houses',
+    'story',
+    'routes',
+    'sites',
+    'places',
+    'bases',
+    'worldBorders',
+    'reviewFlags',
+  ],
+  all: [...ALL_LAYERS],
+  bare: ['relief', 'hydro', 'places', 'worldBorders', 'reviewFlags'],
+};
+
+export function createInitialLayers(lens: LensId = 'operational'): Record<LayerKey, boolean> {
+  const active = new Set(LENS_PRESETS[lens]);
+  const map = {} as Record<LayerKey, boolean>;
+  for (const k of ALL_LAYERS) {
+    map[k] = active.has(k);
+  }
+  return map;
+}
+
+export function buildDefaultCatalog(): CatalogItem[] {
+  return [
+    {
+      id: 'cat-compact-legion',
+      kind: 'unit',
+      name: 'Compact Infantry Division',
+      tags: ['compact', 'infantry', 'legion'],
+      template: {
+        side: 'compact',
+        type: 'inf',
+        echelon: 'XX',
+        label: 'Compact Inf Div',
+        strength: '14,000',
+        rangeKm: 0,
+        showRing: false,
+        notes: 'Standard line infantry formation.',
+      },
+    },
+    {
+      id: 'cat-compact-mech',
+      kind: 'unit',
+      name: 'Compact Mechanised Brigade',
+      tags: ['compact', 'mech', 'mobile'],
+      template: {
+        side: 'compact',
+        type: 'mech',
+        echelon: 'X',
+        label: 'Mech Brigade',
+        strength: '6,500 · motorised',
+        rangeKm: 80,
+        showRing: false,
+        notes: 'Fast mobile reserve.',
+      },
+    },
+    {
+      id: 'cat-turkey-corps',
+      kind: 'unit',
+      name: 'Turkish Conscript Corps',
+      tags: ['turkey', 'infantry', 'corps'],
+      template: {
+        side: 'turkey',
+        type: 'inf',
+        echelon: 'XXX',
+        label: 'Turkish Corps',
+        strength: '32,000',
+        rangeKm: 0,
+        showRing: false,
+        notes: 'Heavy conscript holding corps.',
+      },
+    },
+    {
+      id: 'cat-greek-div',
+      kind: 'unit',
+      name: 'Greek Field Division',
+      tags: ['greece', 'infantry'],
+      template: {
+        side: 'greece',
+        type: 'inf',
+        echelon: 'XX',
+        label: 'Greek Div',
+        strength: '12,000',
+        rangeKm: 0,
+        showRing: false,
+        notes: '',
+      },
+    },
+    {
+      id: 'cat-naval-squadron',
+      kind: 'unit',
+      name: 'Fleet Squadron',
+      tags: ['naval', 'fleet'],
+      template: {
+        side: 'compact',
+        type: 'naval',
+        echelon: 'Sqn',
+        label: 'Naval Squadron',
+        strength: 'Cruisers & escorts',
+        rangeKm: 250,
+        showRing: true,
+        notes: 'Maritime patrol and interception group.',
+      },
+    },
+    {
+      id: 'cat-fort-hinge',
+      kind: 'node',
+      name: 'Coastal Fortress Hinge',
+      tags: ['fort', 'defense', 'persistent'],
+      template: {
+        category: 'fort',
+        name: 'Fortress Hinge',
+        faction: 'compact',
+        isBig: false,
+        persistent: true,
+        notes: 'Fortified maritime or mountain hinge.',
+      },
+    },
+    {
+      id: 'cat-airfield',
+      kind: 'node',
+      name: 'Forward Airfield (100km)',
+      tags: ['air', 'military'],
+      template: {
+        category: 'airfield',
+        name: 'Forward Strip',
+        faction: 'compact',
+        tier: 2,
+        radiusKm: 100,
+        notes: 'Tactical airstrip with 100 km sortie reach.',
+      },
+    },
+    {
+      id: 'cat-oil-combine',
+      kind: 'node',
+      name: 'Petrochemical Combine',
+      tags: ['oil', 'economy', 'persistent'],
+      template: {
+        category: 'oil',
+        name: 'Refinery Combine',
+        subtype: 'combine',
+        persistent: true,
+        notes: 'Integrated fuel, medicine, fertiliser, and explosives plant.',
+      },
+    },
+    {
+      id: 'cat-house-post',
+      kind: 'node',
+      name: 'House Trading Post',
+      tags: ['houses', 'lore', 'trade'],
+      template: {
+        category: 'housePost',
+        name: 'House Post',
+        subtype: 'post',
+        notes: 'Unflagged concession post on the frontier.',
+      },
+    },
+    {
+      id: 'cat-fourth-seal',
+      kind: 'node',
+      name: 'Fourth Stream Sealed Site',
+      tags: ['fourth', 'anomaly', 'lore'],
+      template: {
+        category: 'fourthSeal',
+        name: 'Sealed Anomaly',
+        subtype: 'suspected',
+        reviewStatus: 'unsure',
+        reviewNote: 'Confirm exact coordinates and first recorded year.',
+        notes: '',
+      },
+    },
+  ];
+}
+
+export function buildBaselineAge124(): {
+  age: AgeEra;
+  localPlans: Record<string, LocalPlan>;
+  timeline: TimelineEvent[];
+} {
+  const PL = placesRaw.PL as unknown as Record<string, LonLat>;
+  const POPW = placesRaw.POPW as unknown as Record<string, number>;
+
+  const units: MilitaryUnit[] = (militaryRaw.DEF_UNITS as Array<Record<string, unknown>>).map(
+    (u, idx) => {
+      const p = u.p as LonLat;
+      return {
+        id: `unit-${idx + 1}`,
+        side: String(u.s || 'compact') as FactionId,
+        type: String(u.y || 'inf') as UnitType,
+        echelon: String(u.e || ''),
+        label: String(u.l || `Unit ${idx + 1}`),
+        lon: p[0],
+        lat: p[1],
+        strength: u.str ? String(u.str) : '',
+        rangeKm: typeof u.km === 'number' ? u.km : 0,
+        showRing: Boolean(u.ring),
+        notes: u.n ? String(u.n) : '',
+        isDraft: false,
+        reviewStatus: 'canon',
+      };
+    }
+  );
+
+  const nodes: MapNode[] = [];
+  const seenPlaceKeys = new Set<string>();
+
+  for (const [label, key, tier] of placesRaw.LABELS as [string, string, number][]) {
+    const coord = PL[key];
+    if (!coord) continue;
+    seenPlaceKeys.add(key);
+    const pw = POPW[key] ?? 0;
+    const basePop = pw > 0 ? Math.round(pw * 18) : tier === 0 ? 680 : tier === 1 ? 210 : tier === 2 ? 75 : 28;
+    nodes.push({
+      id: `place-${key}`,
+      category: 'place',
+      name: label,
+      lon: coord[0],
+      lat: coord[1],
+      tier,
+      popWeight: pw,
+      anchorYear: 124,
+      basePop,
+      localMod: 1,
+      subtype: 'theatre',
+      persistent: true,
+      reviewStatus: 'canon',
+    });
+  }
+
+  for (const [label, key, tier] of placesRaw.WPLACES as [string, string, number][]) {
+    if (seenPlaceKeys.has(key)) continue;
+    const coord = PL[key];
+    if (!coord) continue;
+    seenPlaceKeys.add(key);
+    const pw = POPW[key] ?? 0;
+    const basePop = pw > 0 ? Math.round(pw * 22) : tier === 0 ? 1150 : tier === 1 ? 380 : 120;
+    nodes.push({
+      id: `place-${key}`,
+      category: 'place',
+      name: label,
+      lon: coord[0],
+      lat: coord[1],
+      tier,
+      popWeight: pw,
+      anchorYear: 124,
+      basePop,
+      localMod: 1,
+      subtype: 'wider',
+      persistent: true,
+      reviewStatus: 'canon',
+    });
+  }
+
+  (militaryRaw.BASES as [string, string][]).forEach(([name, key], i) => {
+    const coord = PL[key];
+    if (!coord) return;
+    nodes.push({
+      id: `base-${i + 1}`,
+      category: 'base',
+      name,
+      lon: coord[0],
+      lat: coord[1],
+      faction: 'compact',
+      persistent: true,
+      notes: `Base station anchored at ${key}.`,
+      reviewStatus: 'canon',
+    });
+  });
+
+  (fortsRaw as Array<Record<string, unknown>>).forEach((f, i) => {
+    const p = f.p as LonLat;
+    nodes.push({
+      id: `fort-${i + 1}`,
+      category: 'fort',
+      name: String(f.n || `Fort ${i + 1}`),
+      lon: p[0],
+      lat: p[1],
+      isBig: Boolean(f.big),
+      persistent: true,
+      notes: String(f.t || ''),
+      localPlanId: f.localPlanId ? String(f.localPlanId) : null,
+      faction: 'compact',
+      reviewStatus: 'canon',
+    });
+  });
+
+  (militaryRaw.SITES as Array<{ p: LonLat; k: string; t: string }>).forEach((s, i) => {
+    nodes.push({
+      id: `site-${i + 1}`,
+      category: 'site',
+      name: s.t,
+      lon: s.p[0],
+      lat: s.p[1],
+      subtype: s.k,
+      reviewStatus: 'canon',
+    });
+  });
+
+  (militaryRaw.AIR as Array<[number, number, string, number?, string?]>).forEach((a, i) => {
+    nodes.push({
+      id: `air-${i + 1}`,
+      category: 'airfield',
+      name: a[2],
+      lon: a[0],
+      lat: a[1],
+      tier: a[3] ?? 2,
+      faction: (a[4] as FactionId) || 'compact',
+      radiusKm: 100,
+      reviewStatus: 'canon',
+    });
+  });
+
+  (militaryRaw.SERV as Array<[number, number, string, string, number?]>).forEach((sv, i) => {
+    nodes.push({
+      id: `serv-${i + 1}`,
+      category: 'depot',
+      name: sv[3],
+      lon: sv[0],
+      lat: sv[1],
+      subtype: sv[2],
+      tier: sv[4] ?? 2,
+      radiusKm: DEPOT_REACH_KM[sv[2]] ?? 90,
+      reviewStatus: 'canon',
+    });
+  });
+
+  (militaryRaw.CROSS as Array<[number, number, string, string]>).forEach((cr, i) => {
+    nodes.push({
+      id: `cross-${i + 1}`,
+      category: 'crossing',
+      name: cr[2],
+      lon: cr[0],
+      lat: cr[1],
+      subtype: cr[3],
+      persistent: true,
+      reviewStatus: 'canon',
+    });
+  });
+
+  (militaryRaw.MINES as Array<[number, number, string]>).forEach((mn, i) => {
+    nodes.push({
+      id: `mine-${i + 1}`,
+      category: 'mine',
+      name: mn[2],
+      lon: mn[0],
+      lat: mn[1],
+      subtype: 'minefield',
+      reviewStatus: 'canon',
+    });
+  });
+
+  (economyRaw.IND as Array<[number, number, string, string, number?]>).forEach((ind, i) => {
+    const tier = ind[4] ?? 2;
+    nodes.push({
+      id: `ind-${i + 1}`,
+      category: 'industry',
+      name: ind[3],
+      lon: ind[0],
+      lat: ind[1],
+      subtype: ind[2],
+      tier,
+      anchorYear: 124,
+      baseOutput: tier === 0 ? 140 : tier === 1 ? 85 : 45,
+      localMod: 1,
+      persistent: true,
+      reviewStatus: 'canon',
+    });
+  });
+
+  (economyRaw.OIL.fields as Array<[number, number, string, string]>).forEach((of, i) => {
+    nodes.push({
+      id: `oil-field-${i + 1}`,
+      category: 'oil',
+      name: of[2],
+      lon: of[0],
+      lat: of[1],
+      subtype: of[3],
+      persistent: true,
+      notes: 'Oilfield extraction basin.',
+      reviewStatus: 'canon',
+    });
+  });
+  (economyRaw.OIL.refs as Array<[number, number, string, string]>).forEach((or, i) => {
+    nodes.push({
+      id: `oil-ref-${i + 1}`,
+      category: 'oil',
+      name: or[2],
+      lon: or[0],
+      lat: or[1],
+      subtype: or[3] === 'A' ? 'combine' : 'inter',
+      persistent: true,
+      notes:
+        or[3] === 'A'
+          ? 'Integrated petrochemical combine.'
+          : 'Regional topping plant / port refinery.',
+      reviewStatus: 'canon',
+    });
+  });
+
+  (loreRaw.STORY as Array<{ p: LonLat; y: string; s: string; t: string }>).forEach((st, i) => {
+    nodes.push({
+      id: `story-${i + 1}`,
+      category: 'story',
+      name: st.t,
+      lon: st.p[0],
+      lat: st.p[1],
+      year: st.y,
+      storyTitle: st.s,
+      notes: `${st.s} (Year ${st.y})`,
+      reviewStatus: 'canon',
+    });
+  });
+
+  (loreRaw.FOURTH.seals as Array<{ p: LonLat; k: string; t: string }>).forEach((sl, i) => {
+    nodes.push({
+      id: `seal-${i + 1}`,
+      category: 'fourthSeal',
+      name: sl.t,
+      lon: sl.p[0],
+      lat: sl.p[1],
+      subtype: sl.k,
+      persistent: true,
+      reviewStatus: sl.k === 'rumored' ? 'unsure' : 'canon',
+      reviewNote: sl.k === 'rumored' ? 'Unconfirmed rumor — verify placement & era.' : '',
+      reviewBy: sl.k === 'rumored' ? 'co-author' : undefined,
+    });
+  });
+
+  (loreRaw.HOUSES.posts as Array<{ p: LonLat; k: string; t: string; n?: string }>).forEach(
+    (hp, i) => {
+      nodes.push({
+        id: `house-post-${i + 1}`,
+        category: 'housePost',
+        name: hp.t,
+        lon: hp.p[0],
+        lat: hp.p[1],
+        subtype: hp.k,
+        notes: hp.n || '',
+        reviewStatus: 'canon',
+      });
+    }
+  );
+  (loreRaw.HOUSES.desks as Array<{ p: LonLat; t: string; n?: string }>).forEach((hd, i) => {
+    nodes.push({
+      id: `house-desk-${i + 1}`,
+      category: 'housePost',
+      name: hd.t,
+      lon: hd.p[0],
+      lat: hd.p[1],
+      subtype: 'desk',
+      notes: hd.n || '',
+      reviewStatus: 'canon',
+    });
+  });
+  (loreRaw.HOUSES.struck as Array<{ p: LonLat; t: string; n?: string }>).forEach((hs, i) => {
+    nodes.push({
+      id: `house-struck-${i + 1}`,
+      category: 'housePost',
+      name: hs.t,
+      lon: hs.p[0],
+      lat: hs.p[1],
+      subtype: 'struck',
+      notes: hs.n || '',
+      reviewStatus: 'canon',
+    });
+  });
+
+  const lines: MapLine[] = [];
+
+  (
+    militaryRaw.DEF_LINES as Array<{
+      id: string;
+      kind: 'front' | 'axis' | 'supply';
+      side: string;
+      label: string;
+      pts: LonLat[];
+    }>
+  ).forEach((dl) => {
+    lines.push({
+      id: dl.id,
+      category: dl.kind,
+      label: dl.label,
+      side: dl.side as FactionId,
+      pts: dl.pts,
+      reviewStatus: 'canon',
+    });
+  });
+
+  (economyRaw.BORDERS as Array<{ t: string; p: LonLat[] }>).forEach((b, i) => {
+    lines.push({
+      id: `border-${i + 1}`,
+      category: 'border',
+      label: b.t,
+      pts: b.p,
+      persistent: true,
+      reviewStatus: 'canon',
+    });
+  });
+
+  (economyRaw.RAIL as string[][]).forEach((seg, i) => {
+    const pts = seg.map((k) => PL[k]).filter(Boolean);
+    if (pts.length >= 2) {
+      lines.push({
+        id: `rail-${i + 1}`,
+        category: 'rail',
+        label: `Rail: ${seg[0]} → ${seg[seg.length - 1]}`,
+        pts,
+        persistent: true,
+        reviewStatus: 'canon',
+      });
+    }
+  });
+
+  (economyRaw.ROUTES as Array<{ t: string; k: string; p: string[] }>).forEach((rt, i) => {
+    const pts = rt.p.map((k) => PL[k]).filter(Boolean);
+    if (pts.length >= 2) {
+      lines.push({
+        id: `route-${i + 1}`,
+        category: 'route',
+        label: rt.t,
+        subtype: rt.k,
+        pts,
+        persistent: rt.k === 'sea',
+        reviewStatus: 'canon',
+      });
+    }
+  });
+
+  (
+    economyRaw.CARGO as Array<{
+      t: string;
+      k: string;
+      cad?: string;
+      side?: string;
+      p: LonLat[];
+    }>
+  ).forEach((cg, i) => {
+    lines.push({
+      id: `cargo-${i + 1}`,
+      category: 'cargo',
+      label: cg.t,
+      subtype: cg.k,
+      cadence: cg.cad || '',
+      side: (cg.side as FactionId) || 'compact',
+      pts: cg.p,
+      reviewStatus: 'canon',
+    });
+  });
+
+  (economyRaw.OIL.flows as Array<{ p: LonLat[]; t?: string }>).forEach((of, i) => {
+    lines.push({
+      id: `oil-flow-${i + 1}`,
+      category: 'oilFlow',
+      label: of.t || `Crude Corridor ${i + 1}`,
+      pts: of.p,
+      persistent: true,
+      reviewStatus: 'canon',
+    });
+  });
+
+  (loreRaw.FOURTH.packs as Array<{ t: string; pts: LonLat[] }>).forEach((pk, i) => {
+    lines.push({
+      id: `fourth-pack-${i + 1}`,
+      category: 'fourthPack',
+      label: pk.t,
+      pts: pk.pts,
+      persistent: true,
+      reviewStatus: 'canon',
+    });
+  });
+
+  if (loreRaw.HOUSES.line?.p) {
+    lines.push({
+      id: 'house-guarantee',
+      category: 'houseLine',
+      subtype: 'guarantee',
+      label: loreRaw.HOUSES.line.t,
+      pts: loreRaw.HOUSES.line.p as LonLat[],
+      reviewStatus: 'canon',
+    });
+  }
+  if (loreRaw.HOUSES.column?.p) {
+    lines.push({
+      id: 'house-column',
+      category: 'houseLine',
+      subtype: 'column',
+      label: loreRaw.HOUSES.column.t,
+      pts: loreRaw.HOUSES.column.p as LonLat[],
+      reviewStatus: 'canon',
+    });
+  }
+  if (loreRaw.HOUSES.quiet?.p) {
+    lines.push({
+      id: 'house-quiet',
+      category: 'houseLine',
+      subtype: 'quiet',
+      label: loreRaw.HOUSES.quiet.t,
+      pts: loreRaw.HOUSES.quiet.p as LonLat[],
+      reviewStatus: 'canon',
+    });
+  }
+
+  const zones: MapZone[] = [];
+
+  (economyRaw.TIERS as Array<{ t: string; k: string; p: LonLat[] }>).forEach((tr, i) => {
+    zones.push({
+      id: `tier-${i + 1}`,
+      category: 'tier',
+      label: tr.t,
+      subtype: tr.k,
+      pts: tr.p,
+      notes: TIER_LABELS[tr.k] || '',
+      reviewStatus: 'canon',
+    });
+  });
+
+  (militaryRaw.ZONES as Array<{ t: string; p: LonLat[] }>).forEach((zn, i) => {
+    zones.push({
+      id: `zone-${i + 1}`,
+      category: 'zone',
+      label: zn.t,
+      pts: zn.p,
+      reviewStatus: 'canon',
+    });
+  });
+
+  (militaryRaw.LEGIONS as Array<{ t: string; c: string; p: LonLat[] }>).forEach((lg, i) => {
+    zones.push({
+      id: `legion-${i + 1}`,
+      category: 'legion',
+      label: lg.t,
+      color: lg.c,
+      pts: lg.p,
+      reviewStatus: 'canon',
+    });
+  });
+
+  (economyRaw.AGRI as Array<[string, LonLat, string]>).forEach((ag, i) => {
+    zones.push({
+      id: `agri-${i + 1}`,
+      category: 'agri',
+      label: ag[0],
+      center: ag[1],
+      notes: ag[2],
+      persistent: true,
+      reviewStatus: 'canon',
+    });
+  });
+
+  (loreRaw.FOURTH.wrong as Array<{ t: string; k: string; p: LonLat[] }>).forEach((fw, i) => {
+    zones.push({
+      id: `fourth-zone-${i + 1}`,
+      category: 'fourthZone',
+      label: fw.t,
+      subtype: fw.k,
+      pts: fw.p,
+      persistent: true,
+      notes: FOURTH_LABELS[fw.k] || '',
+      reviewStatus: fw.k === 'rumor' ? 'unsure' : 'canon',
+      reviewNote: fw.k === 'rumor' ? 'Rumored thinning — confirm extent & canonical status.' : '',
+      reviewBy: fw.k === 'rumor' ? 'co-author' : undefined,
+    });
+  });
+
+  const localPlans: Record<string, LocalPlan> = {};
+  for (const [id, rawPlan] of Object.entries(
+    localPlansRaw as Record<string, Record<string, unknown>>
+  )) {
+    const rawFeats = (rawPlan.features as Array<Record<string, unknown>>) || [];
+    localPlans[id] = {
+      id,
+      name: String(rawPlan.name || 'Fortress Plan'),
+      sub: String(rawPlan.sub || 'Plan in metres'),
+      extent: (rawPlan.extent as [number, number]) || [6000, 4200],
+      coast: (rawPlan.coast as [number, number][][]) || [],
+      features: rawFeats.map((ft, idx) => ({
+        id: `feat-${idx + 1}`,
+        k: String(ft.k || 'marker') as LocalPlan['features'][number]['k'],
+        n: String(ft.n || `Work ${idx + 1}`),
+        t: ft.t ? String(ft.t) : '',
+        at: ft.at as [number, number] | undefined,
+        poly: ft.poly as [number, number][] | undefined,
+        pts: ft.pts as [number, number][] | undefined,
+        face: typeof ft.face === 'number' ? ft.face : undefined,
+        spread: typeof ft.spread === 'number' ? ft.spread : undefined,
+        range: typeof ft.range === 'number' ? ft.range : undefined,
+        retract: typeof ft.retract === 'number' ? ft.retract : undefined,
+      })),
+    };
+  }
+
+  const powers: PowerEntry[] = Object.entries(
+    powersRaw.POWDEF as unknown as Record<string, Omit<PowerEntry, 'id'>>
+  ).map(([id, pw]) => ({
+    id,
+    ...pw,
+  }));
+
+  const dw = powersRaw.defaultWorld;
+  const regions: RegionEntry[] = (dw.regions as RegionEntry[]).map((r) => ({ ...r }));
+
+  const timeline: TimelineEvent[] = [
+    {
+      id: 'tl-107',
+      year: 107,
+      season: 'autumn',
+      title: 'The Door — FOB 37 Opened',
+      category: 'fourth',
+      text: 'Confirmed Fourth Stream thinning sealed under military watch in the Fezzan deep.',
+      anchor: [10.62, 24.95, 9],
+    },
+    {
+      id: 'tl-123-birksar',
+      year: 123,
+      season: 'autumn',
+      title: 'Raid on Bir Ksar & Dorn’s Column',
+      category: 'military',
+      text: 'House of Zorn trading post raided by a Spanish-tasked squad; Dorn’s column marches 400 km in 31 hours to answer at al-Rahal’s compound.',
+      anchor: [1.9, 28.8, 7.5],
+    },
+    {
+      id: 'tl-124-marisa',
+      year: 124,
+      season: 'spring',
+      title: 'The Taking of the Sparviere',
+      category: 'lore',
+      text: 'The Marisa found adrift in the Sicilian channel — cargo, chronometer, and boat gone, nobody harmed.',
+      anchor: [11.55, 37.85, 8],
+    },
+    {
+      id: 'tl-124-thrace',
+      year: 124,
+      season: 'spring',
+      title: 'Thrace — Before the Thaw',
+      category: 'military',
+      text: 'I Legion holds the Bulgarian staging belt from Sofia to Svilengrad while Greek forces invest Edirne and Turkish divisions harden the Yambol–Strandzha line.',
+      anchor: [26.7, 42.1, 10.5],
+    },
+  ];
+
+  // Starter v0.2 Engine Primitives:
+  // 1) Shared-Arc Coupled Front on the Thrace Frontier (drag any vertex -> both sides update in sync!)
+  const coupledFronts: CoupledFront[] = [
+    buildCoupledFrontFromArc({
+      id: 'cf-thrace-frontier',
+      name: 'Thrace Frontier (Maritsa–Strandzha)',
+      leftLabel: 'Compact Staging Sector',
+      leftSide: 'compact',
+      rightLabel: 'Turkish Thrace Sector',
+      rightSide: 'turkey',
+      arcPts: [
+        [27.45, 42.55],
+        [26.95, 42.18],
+        [26.55, 41.72],
+        [26.35, 41.22],
+        [26.18, 40.82],
+      ],
+      depthDeg: 1.35,
+    }),
+  ];
+
+  // 2) Starter Hierarchical Formation Group (first 3 Compact units near Thrace)
+  const thraceCompactUnits = units.filter(
+    (u) => u.side === 'compact' && u.lon > 22.5 && u.lon < 27.5 && u.lat > 40.5 && u.lat < 43.2
+  );
+  const groups: EntityGroup[] = [];
+  if (thraceCompactUnits.length >= 2) {
+    const grpId = 'grp-thrace-spearhead';
+    const picked = thraceCompactUnits.slice(0, 3);
+    groups.push({
+      id: grpId,
+      name: 'I Legion — Thrace Spearhead',
+      kind: 'formation',
+      side: 'compact',
+      members: picked.map((u) => ({ kind: 'unit', id: u.id })),
+      collapsed: false,
+      notes: 'Grouped operational spearhead. Collapse or zoom out to aggregate into one Corps counter.',
+      reviewStatus: 'canon',
+    });
+    const pickedSet = new Set(picked.map((u) => u.id));
+    for (const u of units) {
+      if (pickedSet.has(u.id)) u.groupId = grpId;
+    }
+  }
+
+  // 3) Starter Relational Graph Edges (Supply & Command links)
+  const edges: GraphEdge[] = [];
+  const firstDepot = nodes.find((n) => n.category === 'depot' && n.lon > 22 && n.lon < 28);
+  const firstFort = nodes.find((n) => n.category === 'fort' && n.lon > 24 && n.lon < 29);
+  if (firstDepot && thraceCompactUnits[0]) {
+    edges.push({
+      id: 'edge-sup-1',
+      relation: 'supplies',
+      fromKind: 'node',
+      fromId: firstDepot.id,
+      toKind: 'unit',
+      toId: thraceCompactUnits[0].id,
+      label: 'Primary Railhead Supply',
+      weight: 100,
+    });
+  }
+  if (thraceCompactUnits[0] && thraceCompactUnits[1]) {
+    edges.push({
+      id: 'edge-cmd-1',
+      relation: 'commands',
+      fromKind: 'unit',
+      fromId: thraceCompactUnits[0].id,
+      toKind: 'unit',
+      toId: thraceCompactUnits[1].id,
+      label: 'Operational Control',
+    });
+  }
+  if (firstFort && thraceCompactUnits[1]) {
+    edges.push({
+      id: 'edge-def-1',
+      relation: 'defends',
+      fromKind: 'unit',
+      fromId: thraceCompactUnits[1].id,
+      toKind: 'node',
+      toId: firstFort.id,
+      label: 'Hinge Cover',
+    });
+  }
+
+  const age: AgeEra = {
+    id: 'age-y124-spring',
+    name: 'Spring, Year 124',
+    eraLabel: 'Y124 · Before the Thaw',
+    summary: 'Primary Thrace situation baseline — armies poised before the spring campaign.',
+    meta: {
+      title: 'Thrace — Year 124',
+      turnLabel: powersRaw.freshTurn || 'Spring, Year 124 — before the thaw',
+      year: dw.year || 124,
+      season: dw.season || 'spring',
+      scripTrust: dw.global?.scripTrust ?? 6,
+      notes: '',
+    },
+    growth: { ...DEFAULT_GROWTH_CONFIG, anchorYear: dw.year || 124 },
+    turns: [],
+    activeTurnIndex: 0,
+    units,
+    nodes,
+    lines,
+    zones,
+    groups,
+    edges,
+    coupledFronts,
+    powers,
+    regions,
+  };
+
+  return { age, localPlans, timeline };
+}
+
+export function buildSeedWorld(): WorldState {
+  const { age, localPlans, timeline } = buildBaselineAge124();
+  return {
+    id: 'world-thrace-124',
+    version: 7,
+    title: 'Thrace — World Atlas',
+    description: 'Mediterranean & Thrace operational atlas — Spring, Year 124.',
+    updatedAt: new Date().toISOString(),
+    baseMap: { preset: 'thrace_med' },
+    activeAgeId: age.id,
+    ages: [age],
+    catalog: buildDefaultCatalog(),
+    localPlans,
+    timeline,
+    snapshots: [],
+    proposals: [],
+  };
+}
+
+export function buildBlankWorld(opts: {
+  id: string;
+  title: string;
+  description?: string;
+  startYear?: number;
+  preset?: 'thrace_med' | 'blank_canvas';
+  customImageUrl?: string | null;
+}): WorldState {
+  const yr = opts.startYear ?? 100;
+  const ageId = `age-y${yr}-init`;
+  const age: AgeEra = {
+    id: ageId,
+    name: `Year ${yr} — Founding`,
+    eraLabel: `Y${yr} · Spring`,
+    summary: opts.description || 'Clean canvas world.',
+    meta: {
+      title: opts.title,
+      turnLabel: `Year ${yr} — Spring`,
+      year: yr,
+      season: 'spring',
+      scripTrust: 5,
+      notes: '',
+    },
+    growth: { ...DEFAULT_GROWTH_CONFIG, anchorYear: yr },
+    turns: [],
+    activeTurnIndex: 0,
+    units: [],
+    nodes: [
+      {
+        id: 'place-capital-1',
+        category: 'place',
+        name: 'Capital City',
+        lon: 14.0,
+        lat: 39.0,
+        tier: 0,
+        anchorYear: yr,
+        basePop: 500,
+        localMod: 1,
+        persistent: true,
+        reviewStatus: 'canon',
+      },
+    ],
+    lines: [],
+    zones: [],
+    groups: [],
+    edges: [],
+    coupledFronts: [],
+    powers: [],
+    regions: [],
+  };
+
+  return {
+    id: opts.id,
+    version: 7,
+    title: opts.title.trim() || 'Untitled World',
+    description: opts.description || '',
+    updatedAt: new Date().toISOString(),
+    baseMap: {
+      preset: opts.preset || 'blank_canvas',
+      customImageUrl: opts.customImageUrl || null,
+      bounds: [-10, 22, 42, 52],
+    },
+    activeAgeId: ageId,
+    ages: [age],
+    catalog: buildDefaultCatalog(),
+    localPlans: {},
+    timeline: [],
+    snapshots: [],
+    proposals: [],
+  };
+}

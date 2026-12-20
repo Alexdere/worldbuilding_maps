@@ -1,0 +1,3191 @@
+{
+  "TIERS": [
+    {
+      "t": "FULL CITIZENS",
+      "k": "full",
+      "p": [
+        [
+          13.3,
+          46.4
+        ],
+        [
+          14.4,
+          46.52
+        ],
+        [
+          15.35,
+          46.28
+        ],
+        [
+          15.55,
+          45.8
+        ],
+        [
+          15,
+          45.45
+        ],
+        [
+          14.3,
+          45
+        ],
+        [
+          13.9,
+          44.82
+        ],
+        [
+          13.5,
+          45.05
+        ],
+        [
+          13.35,
+          45.55
+        ],
+        [
+          12.95,
+          45.85
+        ]
+      ]
+    },
+    {
+      "t": "",
+      "k": "full",
+      "p": [
+        [
+          15.2,
+          44.35
+        ],
+        [
+          16.3,
+          43.55
+        ],
+        [
+          17.65,
+          42.95
+        ],
+        [
+          18.55,
+          42.42
+        ],
+        [
+          18.2,
+          42.18
+        ],
+        [
+          16.85,
+          42.8
+        ],
+        [
+          15.55,
+          43.62
+        ],
+        [
+          14.85,
+          44.18
+        ]
+      ]
+    },
+    {
+      "t": "INNER HINTERLAND",
+      "k": "inner",
+      "p": [
+        [
+          12.2,
+          45.6
+        ],
+        [
+          13.35,
+          45.95
+        ],
+        [
+          15,
+          46.42
+        ],
+        [
+          16.6,
+          46.4
+        ],
+        [
+          19.1,
+          45.55
+        ],
+        [
+          19.7,
+          44.8
+        ],
+        [
+          18.6,
+          44.05
+        ],
+        [
+          17.3,
+          43.05
+        ],
+        [
+          15.2,
+          44.35
+        ],
+        [
+          13.55,
+          45.1
+        ],
+        [
+          12.3,
+          45.42
+        ]
+      ]
+    },
+    {
+      "t": "OUTER HINTERLAND",
+      "k": "outer",
+      "p": [
+        [
+          12.2,
+          45.5
+        ],
+        [
+          13.6,
+          45.72
+        ],
+        [
+          13.4,
+          44.2
+        ],
+        [
+          15.4,
+          42
+        ],
+        [
+          17.2,
+          41
+        ],
+        [
+          18.55,
+          40.1
+        ],
+        [
+          16.6,
+          38.8
+        ],
+        [
+          15.6,
+          38
+        ],
+        [
+          15.9,
+          40
+        ],
+        [
+          14,
+          40.6
+        ],
+        [
+          12,
+          41.5
+        ],
+        [
+          10.2,
+          43
+        ],
+        [
+          9.5,
+          44.4
+        ],
+        [
+          10.6,
+          44.95
+        ]
+      ]
+    },
+    {
+      "t": "",
+      "k": "outer",
+      "p": [
+        [
+          12.42,
+          37.8
+        ],
+        [
+          15.1,
+          38.3
+        ],
+        [
+          15.62,
+          38.1
+        ],
+        [
+          15.3,
+          36.7
+        ],
+        [
+          12.5,
+          37.6
+        ]
+      ]
+    },
+    {
+      "t": "",
+      "k": "outer",
+      "p": [
+        [
+          8.2,
+          41.1
+        ],
+        [
+          9.8,
+          41
+        ],
+        [
+          9.7,
+          38.9
+        ],
+        [
+          8.4,
+          38.9
+        ]
+      ]
+    },
+    {
+      "t": "",
+      "k": "outer",
+      "p": [
+        [
+          19.7,
+          44.8
+        ],
+        [
+          21.5,
+          44.7
+        ],
+        [
+          22.95,
+          43.2
+        ],
+        [
+          23.4,
+          42.15
+        ],
+        [
+          22.6,
+          41.15
+        ],
+        [
+          20.95,
+          41
+        ],
+        [
+          19.65,
+          42.6
+        ],
+        [
+          18.6,
+          43.3
+        ]
+      ]
+    },
+    {
+      "t": "PROTECTORATE — THE SCALE LAYER",
+      "k": "prot",
+      "p": [
+        [
+          29.2,
+          31.6
+        ],
+        [
+          32.6,
+          31.4
+        ],
+        [
+          32.75,
+          29.9
+        ],
+        [
+          33.3,
+          27.8
+        ],
+        [
+          33.05,
+          24.2
+        ],
+        [
+          31,
+          24.1
+        ],
+        [
+          30.45,
+          27.6
+        ],
+        [
+          29.5,
+          30.2
+        ]
+      ]
+    },
+    {
+      "t": "",
+      "k": "prot",
+      "p": [
+        [
+          8.2,
+          37.4
+        ],
+        [
+          11.4,
+          37.15
+        ],
+        [
+          11.2,
+          35.3
+        ],
+        [
+          10.2,
+          33.7
+        ],
+        [
+          8.2,
+          33
+        ],
+        [
+          7.6,
+          35.2
+        ]
+      ]
+    },
+    {
+      "t": "",
+      "k": "prot",
+      "p": [
+        [
+          11.5,
+          33.2
+        ],
+        [
+          15.3,
+          32.2
+        ],
+        [
+          20.2,
+          32.9
+        ],
+        [
+          24.2,
+          32.1
+        ],
+        [
+          24.6,
+          31.2
+        ],
+        [
+          19.5,
+          30.6
+        ],
+        [
+          15.2,
+          30.9
+        ],
+        [
+          11.4,
+          32.2
+        ]
+      ]
+    },
+    {
+      "t": "LIMINAL — FIAT ZONE",
+      "k": "fiat",
+      "p": [
+        [
+          10,
+          28.5
+        ],
+        [
+          15.5,
+          28.2
+        ],
+        [
+          16.5,
+          25
+        ],
+        [
+          12.5,
+          24.2
+        ],
+        [
+          9.8,
+          25.6
+        ]
+      ]
+    },
+    {
+      "t": "",
+      "k": "fiat",
+      "p": [
+        [
+          34.9,
+          29.6
+        ],
+        [
+          38.6,
+          28.6
+        ],
+        [
+          40.2,
+          26.3
+        ],
+        [
+          37.3,
+          24.3
+        ],
+        [
+          35.2,
+          26.8
+        ]
+      ]
+    },
+    {
+      "t": "",
+      "k": "fiat",
+      "p": [
+        [
+          33,
+          35.35
+        ],
+        [
+          36.2,
+          35
+        ],
+        [
+          36.05,
+          32.8
+        ],
+        [
+          34.2,
+          31.2
+        ],
+        [
+          33.15,
+          32.6
+        ]
+      ]
+    },
+    {
+      "t": "",
+      "k": "fiat",
+      "p": [
+        [
+          23.4,
+          35.75
+        ],
+        [
+          26.4,
+          35.45
+        ],
+        [
+          26.3,
+          34.75
+        ],
+        [
+          23.5,
+          35.05
+        ]
+      ]
+    },
+    {
+      "t": "THEATRE ADMINISTRATION",
+      "k": "war",
+      "p": [
+        [
+          22.35,
+          44.2
+        ],
+        [
+          24.2,
+          43.85
+        ],
+        [
+          25.95,
+          43.85
+        ],
+        [
+          27.95,
+          43.2
+        ],
+        [
+          27.75,
+          42.7
+        ],
+        [
+          26.5,
+          42.7
+        ],
+        [
+          26.2,
+          42
+        ],
+        [
+          26.05,
+          41.35
+        ],
+        [
+          25.2,
+          41.35
+        ],
+        [
+          24.1,
+          41.55
+        ],
+        [
+          22.9,
+          41.35
+        ],
+        [
+          22.55,
+          42.4
+        ],
+        [
+          22.3,
+          43.2
+        ]
+      ]
+    },
+    {
+      "t": "",
+      "k": "inner",
+      "p": [
+        [
+          7.6,
+          45.3
+        ],
+        [
+          9.3,
+          45.95
+        ],
+        [
+          11.2,
+          45.85
+        ],
+        [
+          12.3,
+          45.55
+        ],
+        [
+          12.1,
+          44.9
+        ],
+        [
+          10.3,
+          44.55
+        ],
+        [
+          8.6,
+          44.7
+        ],
+        [
+          7.4,
+          44.85
+        ]
+      ]
+    },
+    {
+      "t": "",
+      "k": "outer",
+      "p": [
+        [
+          10.3,
+          44.6
+        ],
+        [
+          12.3,
+          44.9
+        ],
+        [
+          13.6,
+          44.1
+        ],
+        [
+          12.6,
+          43.4
+        ],
+        [
+          11,
+          43.6
+        ],
+        [
+          10.1,
+          43.9
+        ]
+      ]
+    }
+  ],
+  "TIERC": {
+    "full": {
+      "o": 0.4,
+      "c": "#553a88"
+    },
+    "inner": {
+      "o": 0.27,
+      "c": "#6d4f9c"
+    },
+    "outer": {
+      "o": 0.17,
+      "c": "#8a6bb5"
+    },
+    "prot": {
+      "o": 0.13,
+      "c": "#9b7fc2"
+    },
+    "war": {
+      "o": 0.15,
+      "c": "#7a5a4a"
+    },
+    "fiat": {
+      "o": 0.075,
+      "c": "#b09ad0"
+    }
+  },
+  "TIERN": {
+    "full": "Full citizens — the writ runs whole",
+    "inner": "Inner hinterland — deep in the system",
+    "outer": "Outer hinterland — scrip economy, auxiliaries",
+    "prot": "Protectorate model — scale, volume, light touch",
+    "war": "Theatre administration — military government, rear area",
+    "fiat": "Liminal fiat zone — presence, not administration"
+  },
+  "BORDERS": [
+    {
+      "t": "Compact — France",
+      "p": [
+        [
+          7.42,
+          43.73
+        ],
+        [
+          7.56,
+          44.14
+        ],
+        [
+          6.95,
+          44.8
+        ],
+        [
+          6.9,
+          45.25
+        ],
+        [
+          6.86,
+          45.83
+        ],
+        [
+          7.05,
+          46
+        ],
+        [
+          6.8,
+          46.15
+        ]
+      ]
+    },
+    {
+      "t": "Compact — Switzerland",
+      "p": [
+        [
+          7.05,
+          46
+        ],
+        [
+          8.4,
+          46.3
+        ],
+        [
+          9.6,
+          46.5
+        ],
+        [
+          10.45,
+          46.63
+        ]
+      ]
+    },
+    {
+      "t": "Compact — the north",
+      "p": [
+        [
+          10.45,
+          46.63
+        ],
+        [
+          11.51,
+          47
+        ],
+        [
+          12.8,
+          47.1
+        ],
+        [
+          14.5,
+          47.25
+        ],
+        [
+          16,
+          46.9
+        ],
+        [
+          17.5,
+          46.4
+        ],
+        [
+          18.69,
+          45.55
+        ]
+      ]
+    },
+    {
+      "t": "Demarcation with Hungary",
+      "p": [
+        [
+          18.69,
+          45.55
+        ],
+        [
+          19.69,
+          44.75
+        ],
+        [
+          20.69,
+          44.43
+        ],
+        [
+          20.93,
+          44.66
+        ],
+        [
+          21.51,
+          44.75
+        ]
+      ]
+    },
+    {
+      "t": "Romanian share — the crest",
+      "p": [
+        [
+          22.5,
+          45.4
+        ],
+        [
+          23.5,
+          45.6
+        ],
+        [
+          25,
+          45.62
+        ],
+        [
+          26.3,
+          45.6
+        ],
+        [
+          27.4,
+          46.3
+        ]
+      ]
+    }
+  ],
+  "RAIL": [
+    [
+      "pula",
+      "trieste",
+      "monfalcone",
+      "ljubljana"
+    ],
+    [
+      "ljubljana",
+      "klagenfurt"
+    ],
+    [
+      "ljubljana",
+      "celje",
+      "zagreb"
+    ],
+    [
+      "zagreb",
+      "slavonski",
+      "osijek"
+    ],
+    [
+      "zagreb",
+      "zadar",
+      "knin",
+      "split"
+    ],
+    [
+      "belgrade",
+      "nis",
+      "sofia",
+      "plovdiv",
+      "svilengrad"
+    ],
+    [
+      "nis",
+      "thessaloniki"
+    ],
+    [
+      "sofia",
+      "veliko",
+      "varna"
+    ],
+    [
+      "alexandria",
+      "cairo",
+      "suez"
+    ],
+    [
+      "cairo",
+      "asyut",
+      "luxor",
+      "aswan"
+    ],
+    [
+      "istanbul",
+      "corlu",
+      "luleburgaz",
+      "edirne"
+    ],
+    [
+      "istanbul",
+      "bursa",
+      "eskisehir",
+      "ankara"
+    ],
+    [
+      "ankara",
+      "konya",
+      "adana"
+    ],
+    [
+      "tunis",
+      "kairouan",
+      "sfax",
+      "gabes"
+    ],
+    [
+      "cagliari",
+      "oristano",
+      "sassari",
+      "portotorres"
+    ],
+    [
+      "genoa",
+      "laspezia",
+      "livorno",
+      "civitavecchia"
+    ],
+    [
+      "fos",
+      "sete",
+      "perpignan"
+    ],
+    [
+      "torino",
+      "milano",
+      "brescia",
+      "verona",
+      "venice"
+    ],
+    [
+      "milano",
+      "novara",
+      "torino"
+    ],
+    [
+      "milano",
+      "alessandria",
+      "genoa"
+    ],
+    [
+      "milano",
+      "piacenza",
+      "parma",
+      "bologna"
+    ],
+    [
+      "udine",
+      "trieste"
+    ],
+    [
+      "milano",
+      "como"
+    ],
+    [
+      "bologna",
+      "ferrara",
+      "venice"
+    ]
+  ],
+  "ROUTES": [
+    {
+      "t": "Adriatic–Cyrenaica lifeline",
+      "k": "sea",
+      "p": [
+        "pula",
+        "corfu",
+        "chania",
+        "benghazi",
+        "alexandria"
+      ]
+    },
+    {
+      "t": "Malta–Tripoli run",
+      "k": "sea",
+      "p": [
+        "valletta",
+        "tripoli"
+      ]
+    },
+    {
+      "t": "Taranto–Corfu",
+      "k": "sea",
+      "p": [
+        "taranto",
+        "corfu"
+      ]
+    },
+    {
+      "t": "Aegean lane",
+      "k": "sea",
+      "p": [
+        "chania",
+        "limnos",
+        "alexandroupoli"
+      ]
+    },
+    {
+      "t": "Nile barge line",
+      "k": "sea",
+      "p": [
+        "alexandria",
+        "cairo",
+        "asyut",
+        "luxor",
+        "aswan"
+      ]
+    },
+    {
+      "t": "Suez leg",
+      "k": "sea",
+      "p": [
+        "portsaid",
+        "ismailia",
+        "suez"
+      ]
+    },
+    {
+      "t": "The pink artery",
+      "k": "rail",
+      "p": [
+        "ljubljana",
+        "zagreb",
+        "slavonski",
+        "belgrade",
+        "nis",
+        "sofia",
+        "plovdiv",
+        "svilengrad"
+      ]
+    },
+    {
+      "t": "Sarajevo spur",
+      "k": "rail",
+      "p": [
+        "slavonski",
+        "sarajevo"
+      ]
+    },
+    {
+      "t": "Danube push",
+      "k": "rail",
+      "p": [
+        "belgrade",
+        "pancevo",
+        "velikograd",
+        "irongates",
+        "craiova",
+        "ploiesti"
+      ]
+    },
+    {
+      "t": "Coastal road",
+      "k": "road",
+      "p": [
+        "tripoli",
+        "misrata",
+        "sirte",
+        "benghazi",
+        "tobruk",
+        "alexandria"
+      ]
+    },
+    {
+      "t": "Fezzan road",
+      "k": "road",
+      "p": [
+        "tripoli",
+        "sabha",
+        "fezzansite"
+      ]
+    },
+    {
+      "t": "Awjila track",
+      "k": "road",
+      "p": [
+        "ajdabiya",
+        "marada",
+        "awjila"
+      ]
+    },
+    {
+      "t": "Purple corridor",
+      "k": "road",
+      "p": [
+        "sibenik",
+        "knin",
+        "obrovac",
+        "bihac",
+        "banjaluka"
+      ]
+    },
+    {
+      "t": "Eastwater run",
+      "k": "sea",
+      "p": [
+        "brindisi",
+        "durres",
+        "vlore",
+        "corfu"
+      ]
+    },
+    {
+      "t": "Sicily line",
+      "k": "sea",
+      "p": [
+        "taranto",
+        "brindisi",
+        "syracuse",
+        "valletta"
+      ]
+    },
+    {
+      "t": "Alpine rail",
+      "k": "rail",
+      "p": [
+        "tolmin",
+        "ljubljana",
+        "celje",
+        "zagreb"
+      ]
+    },
+    {
+      "t": "French oil run",
+      "k": "sea",
+      "p": [
+        "fos",
+        "genoa",
+        "pula"
+      ]
+    },
+    {
+      "t": "Tunisian guarantee road",
+      "k": "road",
+      "p": [
+        "tunis",
+        "kairouan",
+        "gafsa",
+        "gabes"
+      ]
+    },
+    {
+      "t": "Sardinia–Sicily lane",
+      "k": "sea",
+      "p": [
+        "cagliari",
+        "trapani2",
+        "valletta"
+      ]
+    },
+    {
+      "t": "Cap Bon crossing",
+      "k": "sea",
+      "p": [
+        "kelibia",
+        "trapani2"
+      ]
+    },
+    {
+      "t": "Western patrol lane",
+      "k": "sea",
+      "p": [
+        "cagliari",
+        "bejaia",
+        "oran"
+      ]
+    },
+    {
+      "t": "Crude west — Fos refines it",
+      "k": "sea",
+      "p": [
+        "benghazi",
+        "valletta",
+        "cagliari",
+        "fos"
+      ]
+    },
+    {
+      "t": "Direct contract — north by rail",
+      "k": "rail",
+      "p": [
+        "trieste",
+        "ljubljana",
+        "klagenfurt",
+        "germanyedge"
+      ]
+    },
+    {
+      "t": "Refined north — France to Germany",
+      "k": "rail",
+      "p": [
+        "fos",
+        "lyon",
+        "germanyedge"
+      ]
+    },
+    {
+      "t": "The neutral road — Geneva & Bern",
+      "k": "road",
+      "p": [
+        "ljubljana",
+        "klagenfurt",
+        "zurich",
+        "bern",
+        "geneva"
+      ]
+    },
+    {
+      "t": "Demarcation — south of Belgrade",
+      "k": "road",
+      "p": [
+        "osijek",
+        "sabac",
+        "mladenovac",
+        "smederevo",
+        "velikograd"
+      ]
+    },
+    {
+      "t": "Workup run — Pula to Taranto",
+      "k": "sea",
+      "p": [
+        "pula",
+        "zadar",
+        "split",
+        "taranto"
+      ]
+    },
+    {
+      "t": "French midway — Carloforte to Algiers",
+      "k": "sea",
+      "p": [
+        "carloforte",
+        "algiers"
+      ]
+    },
+    {
+      "t": "Second Squadron beat",
+      "k": "sea",
+      "p": [
+        "cagliari",
+        "carloforte",
+        "bizerte",
+        "annaba",
+        "bejaia"
+      ]
+    },
+    {
+      "t": "Cape road — under way",
+      "k": "roadwip",
+      "p": [
+        "portopino",
+        "capoteulada",
+        "teulada"
+      ]
+    },
+    {
+      "t": "Portuguese lifeline — Bayonne to Lisbon",
+      "k": "sea",
+      "p": [
+        "bayonne",
+        "vigo",
+        "porto",
+        "lisbon"
+      ]
+    },
+    {
+      "t": "French rail — Fos to the Atlantic",
+      "k": "rail",
+      "p": [
+        "fos",
+        "bordeaux",
+        "bayonne"
+      ]
+    },
+    {
+      "t": "Spanish arms → Morocco",
+      "k": "sea",
+      "p": [
+        "cadiz",
+        "tangier"
+      ]
+    },
+    {
+      "t": "Tank road to the deep south",
+      "k": "road",
+      "p": [
+        "tangier",
+        "marrakesh",
+        "tindouf",
+        "bechar"
+      ]
+    },
+    {
+      "t": "Compact–Tunisian southern track",
+      "k": "road",
+      "p": [
+        "gafsa",
+        "tozeur",
+        "ghardaia",
+        "bechar"
+      ]
+    },
+    {
+      "t": "Red Sea trade — through middlemen, rising",
+      "k": "sea",
+      "p": [
+        "suez",
+        "quseir",
+        "alwajh",
+        "duba",
+        "yanbu"
+      ]
+    },
+    {
+      "t": "Plateau road — Aqaba to Tabuk to Ha'il",
+      "k": "roadwip",
+      "p": [
+        "aqaba",
+        "tabuk",
+        "hail"
+      ]
+    },
+    {
+      "t": "Levant coast road — Haifa to Tripoli",
+      "k": "road",
+      "p": [
+        "haifa",
+        "tyre",
+        "sidon",
+        "beirut",
+        "tripolis"
+      ]
+    },
+    {
+      "t": "Deep Fezzan road — to the green node",
+      "k": "road",
+      "p": [
+        "sabha",
+        "illizi",
+        "greennode"
+      ]
+    },
+    {
+      "t": "Vault approach — screened route",
+      "k": "roadwip",
+      "p": [
+        "greennode",
+        "vault"
+      ]
+    },
+    {
+      "t": "Oasis chain — Siwa to Dakhla to Kharga",
+      "k": "road",
+      "p": [
+        "siwa",
+        "bahariya",
+        "farafra",
+        "dakhla",
+        "kharga"
+      ]
+    },
+    {
+      "t": "Hoggar track — Tamanrasset to the massif",
+      "k": "roadwip",
+      "p": [
+        "tamanrasset",
+        "hoggar"
+      ]
+    },
+    {
+      "t": "Po barge line",
+      "k": "sea",
+      "p": [
+        "torino",
+        "piacenza",
+        "cremona",
+        "ferrara",
+        "venice"
+      ]
+    },
+    {
+      "t": "Alpine road — the Brenner watch",
+      "k": "road",
+      "p": [
+        "verona",
+        "bolzano",
+        "germanyedge"
+      ]
+    }
+  ],
+  "CARGO": [
+    {
+      "t": "Crude west — Libya to Fos",
+      "k": "crude",
+      "cad": "weekly tankers",
+      "side": "compact",
+      "p": [
+        [
+          20.07,
+          32.12
+        ],
+        [
+          14.51,
+          35.9
+        ],
+        [
+          9.11,
+          39.22
+        ],
+        [
+          4.94,
+          43.44
+        ]
+      ]
+    },
+    {
+      "t": "Crude north — Egypt to Trieste",
+      "k": "crude",
+      "cad": "fortnightly",
+      "side": "compact",
+      "p": [
+        [
+          29.92,
+          31.2
+        ],
+        [
+          24.02,
+          35.51
+        ],
+        [
+          18.6,
+          40.2
+        ],
+        [
+          13.77,
+          45.65
+        ]
+      ]
+    },
+    {
+      "t": "Refined north — France to Germany",
+      "k": "refined",
+      "cad": "contract, monthly",
+      "side": "france",
+      "p": [
+        [
+          4.94,
+          43.44
+        ],
+        [
+          4.84,
+          45.76
+        ],
+        [
+          7.6,
+          47.6
+        ],
+        [
+          9.6,
+          47.86
+        ]
+      ]
+    },
+    {
+      "t": "Grain up — the delta to the theatre",
+      "k": "grain",
+      "cad": "every ten days",
+      "side": "compact",
+      "p": [
+        [
+          29.92,
+          31.2
+        ],
+        [
+          24.02,
+          35.51
+        ],
+        [
+          22.95,
+          40.62
+        ],
+        [
+          24.4,
+          41.6
+        ]
+      ]
+    },
+    {
+      "t": "Ammunition — Taranto to the pier",
+      "k": "ammo",
+      "cad": "weekly, escorted",
+      "side": "compact",
+      "p": [
+        [
+          17.24,
+          40.47
+        ],
+        [
+          20.5,
+          39.3
+        ],
+        [
+          23.6,
+          39.6
+        ],
+        [
+          25.87,
+          40.85
+        ]
+      ]
+    },
+    {
+      "t": "Siege train — Libya to Thrace",
+      "k": "arms",
+      "cad": "crated, as available",
+      "side": "compact",
+      "p": [
+        [
+          13.19,
+          32.89
+        ],
+        [
+          14.51,
+          35.9
+        ],
+        [
+          17.24,
+          40.47
+        ],
+        [
+          22.95,
+          40.62
+        ],
+        [
+          25.9,
+          41.9
+        ]
+      ]
+    },
+    {
+      "t": "Istrian coal & Elban ore to the yards",
+      "k": "ore",
+      "cad": "continuous",
+      "side": "compact",
+      "p": [
+        [
+          10.24,
+          42.77
+        ],
+        [
+          12.33,
+          45.44
+        ],
+        [
+          13.85,
+          44.87
+        ]
+      ]
+    },
+    {
+      "t": "The pink artery — rail freight east",
+      "k": "general",
+      "cad": "daily",
+      "side": "compact",
+      "p": [
+        [
+          14.51,
+          46.06
+        ],
+        [
+          20.46,
+          44.79
+        ],
+        [
+          23.32,
+          42.7
+        ],
+        [
+          25.63,
+          41.88
+        ],
+        [
+          26.03,
+          41.72
+        ]
+      ]
+    },
+    {
+      "t": "Northern works south — Milan to the sea",
+      "k": "general",
+      "cad": "daily",
+      "side": "compact",
+      "p": [
+        [
+          9.19,
+          45.46
+        ],
+        [
+          8.62,
+          44.91
+        ],
+        [
+          8.93,
+          44.41
+        ],
+        [
+          10.31,
+          43.55
+        ]
+      ]
+    },
+    {
+      "t": "Turkish sea line — İstanbul to Burgas",
+      "k": "general",
+      "cad": "nightly, mined water",
+      "side": "turkey",
+      "p": [
+        [
+          28.98,
+          41.02
+        ],
+        [
+          28.2,
+          42.1
+        ],
+        [
+          27.47,
+          42.5
+        ]
+      ]
+    },
+    {
+      "t": "Greek supply — Thessaloniki to Svilengrad",
+      "k": "general",
+      "cad": "daily, strained",
+      "side": "greece",
+      "p": [
+        [
+          22.95,
+          40.62
+        ],
+        [
+          24.4,
+          41.2
+        ],
+        [
+          26.2,
+          41.77
+        ]
+      ]
+    },
+    {
+      "t": "Spanish arms to the proxy — Cádiz to Tangier",
+      "k": "arms",
+      "cad": "monthly",
+      "side": "spain",
+      "p": [
+        [
+          -6.29,
+          36.53
+        ],
+        [
+          -5.8,
+          35.78
+        ],
+        [
+          -8.01,
+          31.63
+        ],
+        [
+          -8.14,
+          27.67
+        ]
+      ]
+    },
+    {
+      "t": "The Portuguese lifeline — Bayonne convoys",
+      "k": "general",
+      "cad": "when France sends it",
+      "side": "france",
+      "p": [
+        [
+          -1.47,
+          43.49
+        ],
+        [
+          -8.72,
+          42.24
+        ],
+        [
+          -8.61,
+          41.15
+        ],
+        [
+          -9.14,
+          38.72
+        ]
+      ]
+    },
+    {
+      "t": "Tribute grain — Tunisia to the guarantee",
+      "k": "grain",
+      "cad": "seasonal",
+      "side": "compact",
+      "p": [
+        [
+          10.18,
+          36.81
+        ],
+        [
+          11.1,
+          36.85
+        ],
+        [
+          12.53,
+          38.02
+        ]
+      ]
+    },
+    {
+      "t": "Red Sea trade — through middlemen",
+      "k": "general",
+      "cad": "rising",
+      "side": "compact",
+      "p": [
+        [
+          32.55,
+          29.95
+        ],
+        [
+          34.28,
+          26.1
+        ],
+        [
+          36.9,
+          25.1
+        ],
+        [
+          39.17,
+          21.49
+        ]
+      ]
+    },
+    {
+      "t": "Baltic iron — Germany's own line",
+      "k": "ore",
+      "cad": "off this board",
+      "side": "other",
+      "p": [
+        [
+          18.07,
+          59.33
+        ],
+        [
+          10.14,
+          54.32
+        ],
+        [
+          9.99,
+          53.55
+        ]
+      ]
+    }
+  ],
+  "CARGOC": {
+    "crude": "#4d4a1c",
+    "refined": "#6a6a2c",
+    "grain": "#8a7a3a",
+    "ammo": "#6a4a86",
+    "coal": "#2f2b28",
+    "ore": "#5a5a62",
+    "troops": "#6d4f9c",
+    "arms": "#a07c1c",
+    "general": "#3c6a70",
+    "oilprod": "#7a5a2a"
+  },
+  "IND": [
+    [
+      13.78,
+      46.15,
+      "chem",
+      "KCI complex",
+      2
+    ],
+    [
+      13.65,
+      45.96,
+      "arms",
+      "Nova Gorica works",
+      2
+    ],
+    [
+      14.06,
+      46.43,
+      "iron",
+      "Jesenice steel",
+      2
+    ],
+    [
+      14.36,
+      46.24,
+      "cem",
+      "Kranj mills",
+      3
+    ],
+    [
+      14.44,
+      45.33,
+      "chem",
+      "Rijeka refinery",
+      2
+    ],
+    [
+      13.77,
+      45.65,
+      "yard",
+      "Trieste yards",
+      2
+    ],
+    [
+      12.33,
+      45.44,
+      "cem",
+      "Venice reclamation",
+      3
+    ],
+    [
+      15.27,
+      46.23,
+      "iron",
+      "Celje metalworks",
+      2
+    ],
+    [
+      15.98,
+      45.81,
+      "arms",
+      "Zagreb rail works",
+      2
+    ],
+    [
+      16.38,
+      45.49,
+      "iron",
+      "Sisak iron",
+      3
+    ],
+    [
+      16.34,
+      46.31,
+      "grain",
+      "Varaždin mills",
+      3
+    ],
+    [
+      18.69,
+      45.55,
+      "grain",
+      "Osijek grain",
+      2
+    ],
+    [
+      18.02,
+      45.16,
+      "arms",
+      "Brod engineering",
+      2
+    ],
+    [
+      17.91,
+      44.2,
+      "iron",
+      "Zenica steel",
+      2
+    ],
+    [
+      18.68,
+      44.54,
+      "salt",
+      "Tuzla salt",
+      3
+    ],
+    [
+      17.19,
+      44.77,
+      "wood",
+      "Banja Luka timber",
+      3
+    ],
+    [
+      15.87,
+      44.81,
+      "wood",
+      "Bihać timber",
+      3
+    ],
+    [
+      17.81,
+      43.34,
+      "bx",
+      "Mostar bauxite",
+      3
+    ],
+    [
+      16.44,
+      43.51,
+      "cem",
+      "Split cement & copper",
+      2
+    ],
+    [
+      15.9,
+      43.73,
+      "iron",
+      "Šibenik foundries",
+      2
+    ],
+    [
+      15.02,
+      44.5,
+      "salt",
+      "Pag salt pans",
+      3
+    ],
+    [
+      17.7,
+      42.83,
+      "salt",
+      "Ston salt",
+      3
+    ],
+    [
+      14.51,
+      46.06,
+      "chem",
+      "Ljubljana institutes",
+      1
+    ],
+    [
+      15.05,
+      46.15,
+      "coal",
+      "Trbovlje coal",
+      2
+    ],
+    [
+      20.46,
+      44.79,
+      "grain",
+      "Belgrade river port",
+      2
+    ],
+    [
+      21.9,
+      43.32,
+      "iron",
+      "Niš works",
+      2
+    ],
+    [
+      24.75,
+      42.14,
+      "grain",
+      "Plovdiv grain",
+      2
+    ],
+    [
+      25.39,
+      42.62,
+      "arms",
+      "Kazanlak powder",
+      2
+    ],
+    [
+      27.57,
+      43.22,
+      "cem",
+      "Devnya cement",
+      3
+    ],
+    [
+      23.32,
+      42.7,
+      "arms",
+      "Sofia arsenal",
+      2
+    ],
+    [
+      17.24,
+      40.47,
+      "yard",
+      "Taranto yard",
+      2
+    ],
+    [
+      16.87,
+      41.13,
+      "grain",
+      "Bari grain",
+      2
+    ],
+    [
+      15.09,
+      37.5,
+      "sul",
+      "Catania sulfur port",
+      2
+    ],
+    [
+      13.36,
+      38.12,
+      "grain",
+      "Palermo market",
+      2
+    ],
+    [
+      14.95,
+      38.47,
+      "cem",
+      "Lipari pumice",
+      3
+    ],
+    [
+      15.29,
+      37.07,
+      "arms",
+      "Syracuse works",
+      2
+    ],
+    [
+      13.19,
+      32.89,
+      "chem",
+      "Tripoli refinery",
+      2
+    ],
+    [
+      15.09,
+      32.38,
+      "iron",
+      "Misrata works",
+      3
+    ],
+    [
+      23.96,
+      32.08,
+      "chem",
+      "Tobruk refinery bones",
+      2
+    ],
+    [
+      14.43,
+      27.04,
+      "oil",
+      "Sabha field",
+      3
+    ],
+    [
+      19.21,
+      29.23,
+      "oil",
+      "Marada field",
+      3
+    ],
+    [
+      20.07,
+      32.12,
+      "grain",
+      "Benghazi jebel",
+      3
+    ],
+    [
+      31.24,
+      30.04,
+      "iron",
+      "Cairo workshops",
+      1
+    ],
+    [
+      31.81,
+      31.42,
+      "yard",
+      "Damietta yard",
+      3
+    ],
+    [
+      31.18,
+      27.18,
+      "grain",
+      "Asyut valley",
+      3
+    ],
+    [
+      32.64,
+      25.7,
+      "grain",
+      "Luxor valley",
+      3
+    ],
+    [
+      32.9,
+      24.2,
+      "pow",
+      "Aswan sets",
+      2
+    ],
+    [
+      30.75,
+      31.05,
+      "fish",
+      "Delta fisheries",
+      3
+    ],
+    [
+      22.94,
+      40.64,
+      "grain",
+      "Thessaloniki port",
+      2
+    ],
+    [
+      24.41,
+      40.94,
+      "grain",
+      "Kavala tobacco",
+      3
+    ],
+    [
+      22.94,
+      39.36,
+      "arms",
+      "Volos works",
+      2
+    ],
+    [
+      25.14,
+      35.34,
+      "grain",
+      "Heraklion oil & wine",
+      3
+    ],
+    [
+      28.98,
+      41.01,
+      "yard",
+      "İstanbul yards",
+      1
+    ],
+    [
+      27.14,
+      38.42,
+      "chem",
+      "İzmir works",
+      1
+    ],
+    [
+      29.06,
+      40.19,
+      "grain",
+      "Bursa mills",
+      2
+    ],
+    [
+      31.8,
+      41.45,
+      "coal",
+      "Zonguldak coal",
+      2
+    ],
+    [
+      32.49,
+      37.87,
+      "grain",
+      "Konya grain",
+      2
+    ],
+    [
+      35.32,
+      37,
+      "grain",
+      "Adana cotton",
+      2
+    ],
+    [
+      35.49,
+      38.73,
+      "arms",
+      "Kayseri works",
+      2
+    ],
+    [
+      36.33,
+      41.28,
+      "fish",
+      "Samsun port",
+      3
+    ],
+    [
+      10.17,
+      36.8,
+      "grain",
+      "Tunis granaries",
+      1
+    ],
+    [
+      9.87,
+      37.27,
+      "yard",
+      "Bizerte yard",
+      2
+    ],
+    [
+      10.76,
+      34.74,
+      "oil",
+      "Sfax olive oil",
+      3
+    ],
+    [
+      8.93,
+      44.41,
+      "yard",
+      "Genoa yards",
+      1
+    ],
+    [
+      9.11,
+      39.22,
+      "iron",
+      "Sardinian ore",
+      2
+    ],
+    [
+      5.37,
+      43.3,
+      "chem",
+      "Marseille works",
+      1
+    ],
+    [
+      19.04,
+      47.5,
+      "iron",
+      "Budapest ironworks",
+      1
+    ],
+    [
+      26.02,
+      44.94,
+      "oil",
+      "Ploieşti wells",
+      1
+    ],
+    [
+      20.87,
+      42.92,
+      "cu",
+      "Trepča lead & zinc",
+      2
+    ],
+    [
+      20.92,
+      44.01,
+      "arms",
+      "Kragujevac arsenal",
+      2
+    ],
+    [
+      21.43,
+      41.99,
+      "iron",
+      "Skopje works",
+      2
+    ],
+    [
+      24.62,
+      43.42,
+      "grain",
+      "Pleven grain",
+      3
+    ],
+    [
+      22.87,
+      43.99,
+      "grain",
+      "Vidin river trade",
+      3
+    ],
+    [
+      19.82,
+      41.33,
+      "cem",
+      "Tirana lime & stone",
+      3
+    ],
+    [
+      19.26,
+      42.44,
+      "wood",
+      "Montenegrin timber",
+      3
+    ],
+    [
+      4.84,
+      45.76,
+      "arms",
+      "Lyon works",
+      1
+    ],
+    [
+      5.93,
+      43.12,
+      "yard",
+      "Toulon yard",
+      2
+    ],
+    [
+      2.17,
+      41.39,
+      "chem",
+      "Barcelona works",
+      1
+    ],
+    [
+      -3.7,
+      40.42,
+      "iron",
+      "Castilian iron",
+      1
+    ],
+    [
+      11.25,
+      43.77,
+      "arms",
+      "Florentine works",
+      2
+    ],
+    [
+      13.51,
+      43.62,
+      "yard",
+      "Ancona yard",
+      3
+    ],
+    [
+      6.61,
+      36.36,
+      "iron",
+      "Constantine ore",
+      3
+    ],
+    [
+      -7.6,
+      33.57,
+      "grain",
+      "Atlantic grain",
+      2
+    ],
+    [
+      22.64,
+      32.76,
+      "fish",
+      "Derna boats",
+      3
+    ],
+    [
+      25.52,
+      29.2,
+      "salt",
+      "Siwa salt & dates",
+      3
+    ],
+    [
+      34.1,
+      44.95,
+      "grain",
+      "Crimean grain",
+      2
+    ],
+    [
+      32.61,
+      46.63,
+      "grain",
+      "Steppe grain",
+      2
+    ],
+    [
+      35.15,
+      42.03,
+      "wood",
+      "Sinop timber",
+      3
+    ],
+    [
+      27.59,
+      47.16,
+      "grain",
+      "Moldavian grain",
+      2
+    ],
+    [
+      36.72,
+      34.73,
+      "grain",
+      "Homs plain",
+      3
+    ],
+    [
+      8.78,
+      34.42,
+      "chem",
+      "Gafsa phosphates",
+      2
+    ],
+    [
+      10.1,
+      35.68,
+      "grain",
+      "Kairouan plains",
+      3
+    ],
+    [
+      10.1,
+      33.88,
+      "chem",
+      "Gabès works",
+      3
+    ],
+    [
+      5.08,
+      36.75,
+      "oil",
+      "Béjaïa terminal",
+      3
+    ],
+    [
+      5.33,
+      31.95,
+      "oil",
+      "Ouargla wells",
+      2
+    ],
+    [
+      10.24,
+      42.77,
+      "iron",
+      "Elba ore & smelter",
+      1
+    ],
+    [
+      8.54,
+      39.31,
+      "cu",
+      "Iglesias lead & zinc",
+      2
+    ],
+    [
+      8.52,
+      39.17,
+      "coal",
+      "Carbonia coal",
+      3
+    ],
+    [
+      9.83,
+      44.11,
+      "yard",
+      "La Spezia yard",
+      2
+    ],
+    [
+      10.31,
+      43.55,
+      "yard",
+      "Livorno yard",
+      2
+    ],
+    [
+      4.95,
+      43.44,
+      "oil",
+      "Fos–Berre — French oil",
+      1
+    ],
+    [
+      3.7,
+      43.4,
+      "chem",
+      "Sète works",
+      3
+    ],
+    [
+      -0.99,
+      37.6,
+      "yard",
+      "Cartagena yard — Spanish",
+      1
+    ],
+    [
+      4.27,
+      39.89,
+      "yard",
+      "Mahón — Spanish naval",
+      2
+    ],
+    [
+      9.45,
+      42.7,
+      "wood",
+      "Corsican timber",
+      3
+    ],
+    [
+      -8,
+      31.63,
+      "grain",
+      "Marrakesh plains",
+      2
+    ],
+    [
+      8.54,
+      47.37,
+      "arms",
+      "Swiss precision",
+      2
+    ],
+    [
+      7.59,
+      47.56,
+      "chem",
+      "Basel chemicals",
+      2
+    ],
+    [
+      23.6,
+      46.77,
+      "iron",
+      "Cluj works — Hungarian share",
+      3
+    ],
+    [
+      24.87,
+      44.86,
+      "oil",
+      "Piteşti wells",
+      3
+    ],
+    [
+      26.82,
+      45.15,
+      "oil",
+      "Buzău wells",
+      3
+    ],
+    [
+      17.2,
+      40.46,
+      "yard",
+      "Taranto refit yards",
+      1
+    ],
+    [
+      17.18,
+      40.485,
+      "cem",
+      "Victualling, ropewalk & sail loft",
+      3
+    ],
+    [
+      17.31,
+      40.455,
+      "yard",
+      "Salvage & diving school",
+      3
+    ],
+    [
+      -2.93,
+      43.26,
+      "iron",
+      "Bilbao steel — growing fast",
+      2
+    ],
+    [
+      -5.66,
+      43.54,
+      "coal",
+      "Asturian coal & iron",
+      2
+    ],
+    [
+      -5.99,
+      37.39,
+      "arms",
+      "Sevilla tank works",
+      2
+    ],
+    [
+      -0.88,
+      41.65,
+      "arms",
+      "Zaragoza arsenal",
+      3
+    ],
+    [
+      -0.99,
+      37.6,
+      "yard",
+      "Cartagena yard — rebuilding the Armada",
+      2
+    ],
+    [
+      -8.24,
+      43.48,
+      "yard",
+      "Ferrol — first large steel hulls",
+      2
+    ],
+    [
+      -6.29,
+      36.53,
+      "yard",
+      "Cádiz yard",
+      3
+    ],
+    [
+      -9.14,
+      38.72,
+      "yard",
+      "Lisbon yard",
+      3
+    ],
+    [
+      -8.61,
+      41.15,
+      "arms",
+      "Porto works — French-fed",
+      3
+    ],
+    [
+      9.23,
+      45.53,
+      "iron",
+      "Sesto steel & rolling",
+      1
+    ],
+    [
+      9.19,
+      45.46,
+      "arms",
+      "Milan engineering works",
+      1
+    ],
+    [
+      7.69,
+      45.07,
+      "arms",
+      "Turin motor works — engines & trucks",
+      1
+    ],
+    [
+      10.22,
+      45.54,
+      "arms",
+      "Brescia small arms",
+      2
+    ],
+    [
+      9.67,
+      45.7,
+      "chem",
+      "Bergamo chemicals & textiles",
+      2
+    ],
+    [
+      8.62,
+      45.45,
+      "pow",
+      "Alpine hydro sets",
+      2
+    ],
+    [
+      10.99,
+      45.44,
+      "grain",
+      "Veronese plain",
+      2
+    ],
+    [
+      10.02,
+      45.13,
+      "grain",
+      "Po valley grain",
+      2
+    ],
+    [
+      11.34,
+      44.49,
+      "arms",
+      "Bologna precision & machine tools",
+      2
+    ],
+    [
+      10.33,
+      44.8,
+      "cem",
+      "Parma foodworks",
+      3
+    ],
+    [
+      8.62,
+      44.91,
+      "iron",
+      "Alessandria foundries",
+      3
+    ],
+    [
+      13.24,
+      46.06,
+      "wood",
+      "Friulian timber",
+      3
+    ],
+    [
+      7,
+      51.45,
+      "iron",
+      "The Ruhr — German steel",
+      1
+    ],
+    [
+      9.99,
+      53.55,
+      "yard",
+      "Hamburg yards",
+      2
+    ],
+    [
+      10.14,
+      54.32,
+      "yard",
+      "Kiel naval yards",
+      2
+    ],
+    [
+      13.4,
+      52.52,
+      "arms",
+      "Berlin works",
+      2
+    ],
+    [
+      -4.25,
+      55.86,
+      "yard",
+      "Clyde yards — what is left",
+      2
+    ],
+    [
+      -3.18,
+      51.48,
+      "coal",
+      "Welsh coal",
+      3
+    ],
+    [
+      -1.5,
+      53.8,
+      "iron",
+      "Northern steel — Britain",
+      3
+    ],
+    [
+      38,
+      48.4,
+      "coal",
+      "Donbas coal",
+      2
+    ],
+    [
+      36.23,
+      49.99,
+      "arms",
+      "Kharkiv works",
+      3
+    ],
+    [
+      49.87,
+      40.41,
+      "oil",
+      "Baku fields — outside everyone's reach",
+      1
+    ],
+    [
+      51.42,
+      35.7,
+      "arms",
+      "Persian arsenals — thin intelligence",
+      3
+    ],
+    [
+      44.36,
+      33.31,
+      "oil",
+      "Mesopotamian wells",
+      2
+    ],
+    [
+      39.17,
+      21.49,
+      "grain",
+      "Red Sea entrepôt",
+      3
+    ],
+    [
+      -6.84,
+      34.02,
+      "cem",
+      "Moroccan phosphate & cement",
+      3
+    ]
+  ],
+  "INDC": {
+    "coal": "#2f2b28",
+    "iron": "#5a5a62",
+    "cu": "#96552c",
+    "hg": "#8f8f96",
+    "bx": "#8c4a3a",
+    "sul": "#b39a32",
+    "oil": "#4d4a1c",
+    "grain": "#8a7a3a",
+    "wood": "#3f6a3c",
+    "fish": "#3a6a72",
+    "salt": "#9aa0a6",
+    "cem": "#7a7060",
+    "yard": "#2b5a73",
+    "chem": "#5c7a4a",
+    "arms": "#6a4a86",
+    "pow": "#a8863a"
+  },
+  "INDN": {
+    "coal": "coal",
+    "iron": "iron & steel",
+    "cu": "copper, lead, zinc",
+    "hg": "mercury",
+    "bx": "bauxite",
+    "sul": "sulfur",
+    "oil": "oil & fuel",
+    "grain": "grain & farmland",
+    "wood": "timber",
+    "fish": "fisheries",
+    "salt": "salt",
+    "cem": "cement & stone",
+    "yard": "shipyard",
+    "chem": "chemical works",
+    "arms": "arsenal & engineering",
+    "pow": "power"
+  },
+  "OIL": {
+    "fields": [
+      [
+        13,
+        30.4,
+        "Western Libya fields",
+        "main"
+      ],
+      [
+        19.6,
+        29.8,
+        "Sirte - Eastern Libya fields",
+        "main"
+      ],
+      [
+        29.4,
+        28.6,
+        "Egyptian fields - Western Desert & Gulf",
+        "main"
+      ],
+      [
+        26.05,
+        44.95,
+        "Romanian fields",
+        "main"
+      ],
+      [
+        4.2,
+        31.6,
+        "Former Algeria - distributed, uncontrolled",
+        "trickle"
+      ],
+      [
+        50.2,
+        30.6,
+        "Persia - secured by trade",
+        "secure"
+      ],
+      [
+        47,
+        25,
+        "Arabian reserves - held, not yet drawn",
+        "future"
+      ]
+    ],
+    "refs": [
+      [
+        13.92,
+        45.1,
+        "Istrian combine - fuel, medicine, plastics, fertiliser, explosives",
+        "A"
+      ],
+      [
+        19.46,
+        40.62,
+        "Albanian combine - the second heart",
+        "A"
+      ],
+      [
+        26.05,
+        44.88,
+        "Ploiesti topping plant",
+        "B"
+      ],
+      [
+        27.55,
+        45.15,
+        "Moldavian topping plant (building)",
+        "B"
+      ],
+      [
+        14.44,
+        35.9,
+        "Malta topping plant - forward bunkers",
+        "B"
+      ],
+      [
+        15.29,
+        37.07,
+        "Syracuse topping plant - the western squadrons",
+        "B"
+      ],
+      [
+        13.18,
+        32.9,
+        "Tripoli port refinery - process at source",
+        "B"
+      ],
+      [
+        20.06,
+        32.12,
+        "Benghazi port refinery",
+        "B"
+      ],
+      [
+        29.92,
+        31.2,
+        "Alexandria port refinery",
+        "B"
+      ]
+    ],
+    "flows": [
+      {
+        "p": [
+          [
+            13,
+            30.9
+          ],
+          [
+            13.18,
+            32.9
+          ],
+          [
+            13.95,
+            44.9
+          ]
+        ]
+      },
+      {
+        "p": [
+          [
+            19.6,
+            30.2
+          ],
+          [
+            20.06,
+            32.12
+          ],
+          [
+            19.46,
+            40.4
+          ]
+        ]
+      },
+      {
+        "p": [
+          [
+            29.4,
+            29
+          ],
+          [
+            29.92,
+            31.2
+          ],
+          [
+            24,
+            35.5
+          ],
+          [
+            18.6,
+            40.2
+          ],
+          [
+            13.95,
+            44.9
+          ]
+        ]
+      },
+      {
+        "p": [
+          [
+            26.05,
+            45
+          ],
+          [
+            23.5,
+            45.6
+          ],
+          [
+            18.5,
+            45.4
+          ],
+          [
+            14.2,
+            45.2
+          ]
+        ]
+      }
+    ]
+  },
+  "OILC": {
+    "main": "#3a3410",
+    "trickle": "#8a7a3a",
+    "secure": "#4a6a3a",
+    "future": "#8a7a5a",
+    "combine": "#b8862b",
+    "inter": "#8a6a2a",
+    "flow": "#5a4a1c"
+  },
+  "AGRI": [
+    [
+      "RAVNI KOTARI",
+      [
+        15.55,
+        44.05
+      ],
+      "herbs, hemp, tobacco, castor"
+    ],
+    [
+      "THE TAVOLIERE",
+      [
+        15.75,
+        41.35
+      ],
+      "staging ground & grain"
+    ],
+    [
+      "PANNONIAN GRANARIES",
+      [
+        19.6,
+        46.2
+      ],
+      "Budapest's depth"
+    ],
+    [
+      "THRACIAN PLAIN",
+      [
+        25.6,
+        42.2
+      ],
+      "grain, the corridor's larder"
+    ],
+    [
+      "THE NILE DELTA",
+      [
+        31.2,
+        30.9
+      ],
+      "cotton, grain, factors"
+    ],
+    [
+      "MEDJERDA VALLEY",
+      [
+        9.6,
+        36.5
+      ],
+      "the League's food"
+    ],
+    [
+      "THESSALIAN PLAIN",
+      [
+        22.3,
+        39.55
+      ],
+      "Greek grain"
+    ],
+    [
+      "CYRENAICAN JEBEL",
+      [
+        21.6,
+        32.4
+      ],
+      "olives & rain-fed land"
+    ],
+    [
+      "ANATOLIAN GRAIN",
+      [
+        32.6,
+        38.6
+      ],
+      "the plateau's depth"
+    ],
+    [
+      "THE PO PLAIN",
+      [
+        10.8,
+        45.1
+      ],
+      "Venetian hinterland"
+    ]
+  ],
+  "CLOSURE": {
+    "turkey": [
+      [
+        25.7,
+        40.2
+      ],
+      [
+        25.4,
+        39
+      ],
+      [
+        25.9,
+        36.8
+      ],
+      [
+        27,
+        35.6
+      ],
+      [
+        31.2,
+        35.6
+      ],
+      [
+        31.2,
+        44.2
+      ],
+      [
+        27.95,
+        44.2
+      ],
+      [
+        27.86,
+        43.3
+      ]
+    ],
+    "compact": [
+      [
+        25.4,
+        41.92
+      ],
+      [
+        24.4,
+        41.6
+      ],
+      [
+        23.2,
+        41.45
+      ],
+      [
+        22,
+        41.6
+      ],
+      [
+        22,
+        44.2
+      ],
+      [
+        28.6,
+        44.2
+      ],
+      [
+        28.1,
+        43.6
+      ]
+    ],
+    "greece": [
+      [
+        26,
+        41.9
+      ],
+      [
+        25.2,
+        41.4
+      ],
+      [
+        24.2,
+        41.6
+      ],
+      [
+        23,
+        41.4
+      ],
+      [
+        22,
+        41.3
+      ],
+      [
+        22,
+        35.6
+      ],
+      [
+        26.4,
+        35.6
+      ],
+      [
+        26.1,
+        39.6
+      ]
+    ]
+  }
+}

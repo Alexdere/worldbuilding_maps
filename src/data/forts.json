@@ -1,0 +1,52 @@
+[
+  {
+    "p": [
+      3.29,
+      42.32
+    ],
+    "big": 1,
+    "n": "CAP DE CREUS",
+    "t": "The western hinge - joint Compact-French garrison, Compact-run under a French flag. Retracting casemate batteries, an archipelago of connected island forts, inland super-batteries that out-range any fleet, a submarine gallery and a catapult seaplane cave under the Encalladora, tunnels reaching toward Roses. Built to hold a two-front assault long enough for the fleet to arrive - and to make the assault never worth trying.",
+    "localPlanId": "fort-plan-0-cap-de-creus"
+  },
+  {
+    "p": [
+      17.24,
+      40.47
+    ],
+    "big": 0,
+    "n": "Taranto",
+    "t": "The fleet station and the reserve fleet's home water.",
+    "localPlanId": null
+  },
+  {
+    "p": [
+      14.51,
+      35.9
+    ],
+    "big": 0,
+    "n": "Malta hinge",
+    "t": "The Sicily-Malta narrows - the central lock on the sea.",
+    "localPlanId": null
+  },
+  {
+    "p": [
+      26.55,
+      40.35
+    ],
+    "big": 0,
+    "n": "The Straits",
+    "t": "Where Turkey is bottled.",
+    "localPlanId": null
+  },
+  {
+    "p": [
+      24.9,
+      35.3
+    ],
+    "big": 0,
+    "n": "Crete",
+    "t": "The eastern-basin anchor.",
+    "localPlanId": null
+  }
+]

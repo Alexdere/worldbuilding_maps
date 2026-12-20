@@ -1,0 +1,292 @@
+{
+  "fort-plan-0-cap-de-creus": {
+    "id": "fort-plan-0-cap-de-creus",
+    "name": "Cap de Creus — the western hinge",
+    "sub": "Joint Compact–French garrison · Compact-run under a French flag · plan in metres",
+    "extent": [
+      6400,
+      4200
+    ],
+    "coast": [
+      [
+        6400,
+        4200
+      ],
+      [
+        6400,
+        0
+      ],
+      [
+        4600,
+        60
+      ],
+      [
+        4100,
+        180
+      ],
+      [
+        3760,
+        360
+      ],
+      [
+        3980,
+        760
+      ],
+      [
+        3520,
+        1000
+      ],
+      [
+        3760,
+        1360
+      ],
+      [
+        3160,
+        1520
+      ],
+      [
+        2680,
+        1500
+      ],
+      [
+        3020,
+        1900
+      ],
+      [
+        3560,
+        2080
+      ],
+      [
+        3980,
+        2240
+      ],
+      [
+        3520,
+        2560
+      ],
+      [
+        3980,
+        2760
+      ],
+      [
+        3700,
+        3160
+      ],
+      [
+        4180,
+        3520
+      ],
+      [
+        3980,
+        3960
+      ],
+      [
+        4260,
+        4200
+      ]
+    ],
+    "features": [
+      {
+        "k": "islandfort",
+        "n": "Encalladora fort",
+        "t": "The outer islet, casemated on every face; the submarine gallery and the seaplane cave open in the rock beneath it. The whole hinge is named for this stack.",
+        "poly": [
+          [
+            2180,
+            1300
+          ],
+          [
+            2520,
+            1360
+          ],
+          [
+            2560,
+            1620
+          ],
+          [
+            2260,
+            1720
+          ],
+          [
+            2020,
+            1560
+          ]
+        ]
+      },
+      {
+        "k": "islandfort",
+        "n": "South islet redoubt",
+        "t": "Linked to the cape by a submerged causeway a boat can cross at low water. Holds the southern approach so nothing turns the cape unseen.",
+        "poly": [
+          [
+            2360,
+            2380
+          ],
+          [
+            2680,
+            2420
+          ],
+          [
+            2700,
+            2680
+          ],
+          [
+            2420,
+            2760
+          ],
+          [
+            2220,
+            2560
+          ]
+        ]
+      },
+      {
+        "k": "battery",
+        "n": "Casemate A — north",
+        "t": "Retracting casemate battery. It drops behind an armoured shutter between salvos, so counter-fire finds bare rock. Covers the northern sea room.",
+        "at": [
+          3760,
+          780
+        ],
+        "face": 205,
+        "spread": 74,
+        "range": 1650,
+        "retract": 1
+      },
+      {
+        "k": "battery",
+        "n": "Casemate B — the point",
+        "t": "Retracting casemate battery at the shoulder of the point; interlocks with the island forts across the gap.",
+        "at": [
+          3120,
+          1520
+        ],
+        "face": 215,
+        "spread": 74,
+        "range": 1650,
+        "retract": 1
+      },
+      {
+        "k": "battery",
+        "n": "Casemate C — south",
+        "t": "Retracting casemate battery closing the southern coves and the boom water.",
+        "at": [
+          3620,
+          2900
+        ],
+        "face": 192,
+        "spread": 74,
+        "range": 1650,
+        "retract": 1
+      },
+      {
+        "k": "superbattery",
+        "n": "North super-battery",
+        "t": "Set back in the rock, firing over the cape. It out-ranges any fleet that could stand off Creus — the assault is meant never to be worth trying.",
+        "at": [
+          5200,
+          1080
+        ],
+        "face": 228,
+        "spread": 104,
+        "range": 3300
+      },
+      {
+        "k": "superbattery",
+        "n": "South super-battery",
+        "t": "The southern pair. Its arc interlocks with the north's, so the whole seaward quarter is sealed with overlapping long fire.",
+        "at": [
+          5360,
+          2760
+        ],
+        "face": 206,
+        "spread": 104,
+        "range": 3300
+      },
+      {
+        "k": "subgallery",
+        "n": "Submarine gallery",
+        "t": "Boats lie up inside the headland and slip out under the Encalladora. From the sea there is only cliff.",
+        "at": [
+          2780,
+          1560
+        ]
+      },
+      {
+        "k": "seaplanecave",
+        "n": "Seaplane cave",
+        "t": "A catapult in the rock under the Encalladora. Aircraft are launched from cover and recovered to it — never left standing in the open to be counted.",
+        "at": [
+          2560,
+          1700
+        ],
+        "face": 250
+      },
+      {
+        "k": "magazine",
+        "n": "North magazine",
+        "t": "Deep rock magazine feeding the north works; the lifts come up inside the casemates.",
+        "at": [
+          4720,
+          1400
+        ]
+      },
+      {
+        "k": "magazine",
+        "n": "South magazine",
+        "t": "Deep rock magazine feeding the south works and the boom battery.",
+        "at": [
+          4860,
+          2640
+        ]
+      },
+      {
+        "k": "anchor",
+        "n": "Sheltered anchorage",
+        "t": "Coaling, boat and repair water inside the boom — the reason the hinge can keep a squadron on station.",
+        "at": [
+          3820,
+          2520
+        ]
+      },
+      {
+        "k": "boom",
+        "n": "Harbour boom",
+        "t": "Closes the cove mouth against boats and swimmers; opened only for the garrison's own craft.",
+        "line": [
+          [
+            3560,
+            2320
+          ],
+          [
+            3800,
+            2520
+          ],
+          [
+            3980,
+            2760
+          ]
+        ]
+      },
+      {
+        "k": "tunnel",
+        "n": "The Roses gallery",
+        "t": "A cut-and-cover gallery reaching inland toward Roses — the garrison's back door for men and stores if the sea approach is closed.",
+        "line": [
+          [
+            5600,
+            3200
+          ],
+          [
+            6000,
+            3560
+          ],
+          [
+            6400,
+            3880
+          ]
+        ]
+      }
+    ]
+  }
+}
