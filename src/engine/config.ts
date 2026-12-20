@@ -2,10 +2,11 @@ import type { AgeEra } from './types';
 
 export type BaseMapQuality = 'performance' | 'balanced' | 'ultra';
 export type LabelDensity = 'minimal' | 'balanced' | 'dense';
+export type UiTextScale = 'normal' | 'comfortable' | 'large';
 
 /**
- * Single Source of Truth for Engine Invariants & Performance Constants.
- * Shared by SituationMapCanvas, mapRenderer offscreen cache, VerdBar, and Settings Debug/Optimize.
+ * Single Source of Truth for Engine Invariants, Visibility & Performance Constants.
+ * Shared by SituationMapCanvas, mapRenderer offscreen cache, VerdBar, and Settings Studio.
  */
 export interface RuntimeConfig {
   /** Offscreen pre-baked base-map canvas width: performance=1536, balanced=2304, ultra=3200 */
@@ -16,6 +17,16 @@ export interface RuntimeConfig {
   detailVectorZoom: number;
   /** Controls map label decluttering across cities, capitals, countries, and seas */
   labelDensity: LabelDensity;
+  /** Map label text size multiplier (0.75x to 1.85x) — read comfortably without browser zoom */
+  textScale: number;
+  /** Map marker & NATO counter scale multiplier (0.75x to 1.6x) */
+  markerScale: number;
+  /** Map route, front, rail & supply line thickness multiplier (0.65x to 2.0x) */
+  lineWidthScale: number;
+  /** Map plaque, tier & zone overlay opacity multiplier (0.35 to 1.0) */
+  overlayOpacity: number;
+  /** Global Studio UI text scale */
+  uiScale: UiTextScale;
   /** Subtle live wind & ocean current flow animation in Biome/Water/Weather map */
   animateWeatherFlows: boolean;
   /** Pointer picking hit radius in screen pixels for counters, nodes, and vertices */
@@ -54,6 +65,11 @@ export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
   maxDpr: 1.5,
   detailVectorZoom: 3.2,
   labelDensity: 'balanced',
+  textScale: 1.0,
+  markerScale: 1.0,
+  lineWidthScale: 1.0,
+  overlayOpacity: 1.0,
+  uiScale: 'normal',
   animateWeatherFlows: true,
   hitRadiusPx: 14,
   zoomSensitivity: 1.18,
@@ -61,6 +77,60 @@ export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
   maxZoom: 90,
   defaultReconRadiusKm: 180,
   showPerfOverlay: false,
+};
+
+export const VISIBILITY_PRESETS: Record<
+  'standard' | 'large_print' | 'wargame_bold' | 'clean_cartography',
+  { label: string; desc: string; patch: Partial<RuntimeConfig> }
+> = {
+  standard: {
+    label: 'Standard Atlas',
+    desc: '1.0× text, markers, and lines — balanced cartographic clarity.',
+    patch: {
+      textScale: 1.0,
+      markerScale: 1.0,
+      lineWidthScale: 1.0,
+      overlayOpacity: 1.0,
+      labelDensity: 'balanced',
+      uiScale: 'normal',
+    },
+  },
+  large_print: {
+    label: 'Large Print (No Zoom Needed)',
+    desc: '1.45× map labels, 1.25× counters & comfortable UI text for effortless scanning.',
+    patch: {
+      textScale: 1.45,
+      markerScale: 1.25,
+      lineWidthScale: 1.25,
+      overlayOpacity: 0.95,
+      labelDensity: 'balanced',
+      uiScale: 'comfortable',
+    },
+  },
+  wargame_bold: {
+    label: 'Bold Wargame Table',
+    desc: '1.3× NATO counters, 1.45× bold fronts & supply lines, dense tactical labels.',
+    patch: {
+      textScale: 1.2,
+      markerScale: 1.32,
+      lineWidthScale: 1.45,
+      overlayOpacity: 1.0,
+      labelDensity: 'dense',
+      uiScale: 'normal',
+    },
+  },
+  clean_cartography: {
+    label: 'Minimalist Wall Map',
+    desc: 'Soft translucent overlays, refined hairlines, and minimal decluttered labels.',
+    patch: {
+      textScale: 1.05,
+      markerScale: 0.85,
+      lineWidthScale: 0.8,
+      overlayOpacity: 0.58,
+      labelDensity: 'minimal',
+      uiScale: 'normal',
+    },
+  },
 };
 
 export const RUNTIME_PRESETS: Record<
@@ -109,10 +179,23 @@ export function loadRuntimeConfig(): RuntimeConfig {
     const raw = window.localStorage.getItem(CONFIG_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_RUNTIME_CONFIG };
     const parsed = JSON.parse(raw) as Partial<RuntimeConfig>;
+    const uiScale: UiTextScale =
+      parsed.uiScale === 'comfortable' || parsed.uiScale === 'large' ? parsed.uiScale : 'normal';
     return {
       ...DEFAULT_RUNTIME_CONFIG,
       ...parsed,
       maxDpr: parsed.maxDpr === 1 || parsed.maxDpr === 1.5 || parsed.maxDpr === 2 ? parsed.maxDpr : 1.5,
+      textScale: Math.max(0.75, Math.min(1.85, Number(parsed.textScale ?? DEFAULT_RUNTIME_CONFIG.textScale))),
+      markerScale: Math.max(0.75, Math.min(1.6, Number(parsed.markerScale ?? DEFAULT_RUNTIME_CONFIG.markerScale))),
+      lineWidthScale: Math.max(
+        0.65,
+        Math.min(2.0, Number(parsed.lineWidthScale ?? DEFAULT_RUNTIME_CONFIG.lineWidthScale))
+      ),
+      overlayOpacity: Math.max(
+        0.35,
+        Math.min(1.0, Number(parsed.overlayOpacity ?? DEFAULT_RUNTIME_CONFIG.overlayOpacity))
+      ),
+      uiScale,
       minZoom: Math.max(0.18, Math.min(0.6, Number(parsed.minZoom ?? DEFAULT_RUNTIME_CONFIG.minZoom))),
       maxZoom: Math.max(20, Math.min(120, Number(parsed.maxZoom ?? DEFAULT_RUNTIME_CONFIG.maxZoom))),
       hitRadiusPx: Math.max(8, Math.min(28, Number(parsed.hitRadiusPx ?? DEFAULT_RUNTIME_CONFIG.hitRadiusPx))),

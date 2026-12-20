@@ -1,39 +1,61 @@
+import { buildCoupledFrontFromArc } from '../engine/topology';
 import type {
   AgeEra,
+  CoupledFront,
   EntityGroup,
   GraphEdge,
+  LocalPlan,
   LonLat,
   MapLine,
+  MapNode,
+  MapZone,
   MilitaryUnit,
   PowerEntry,
   RegionEntry,
+  TimelineEvent,
 } from '../types/world';
+
+export const ITERATION_124_REVISION = 'y124-bible-v3';
 
 function clone<T>(val: T): T {
   return JSON.parse(JSON.stringify(val));
 }
 
-const UNIT_ENRICHMENTS: Record<string, { strength: string; notes: string; rangeKm?: number }> = {
+/**
+ * Canon Naming Reconciliation:
+ * In The Compact, "Legion" is strictly a NAVAL term (1st, 2nd, 3rd Naval Legions of 3 Fleets each).
+ * Land formations are the Army / Strelci (~200k standing, capped at 5x Navy+Praetorians+Rangers),
+ * plus exempt Contract Regiments (F.L.), Death Corps of Krieg, PSG, Rangers, and Allied Corps.
+ */
+const UNIT_RECONCILIATION: Record<
+  string,
+  { label?: string; strength: string; notes: string; rangeKm?: number }
+> = {
   'I Legion': {
+    label: '1st Strelci Army',
     strength: '48,000 · 3 heavy divs',
-    notes: 'Primary Compact manoeuvre legion poised north of the Balkan crest for the spring thaw.',
+    notes: 'Primary Compact Strelci field army poised north of the Balkan crest for the spring thaw.',
   },
   'II Legion': {
+    label: '2nd Strelci Corps',
     strength: '42,000 · combined arms',
-    notes: 'Central Thrace assault corps holding the Dabovets–Valche Pole staging belt.',
+    notes: 'Central Thrace Strelci assault corps holding the Dabovets–Valche Pole staging belt.',
   },
   'For. Legion': {
+    label: 'Contract Regts (F.L.)',
     strength: '24,000 · 2 veteran divs',
-    notes: 'Contract-citizen assault divisions anchored along the Maritsa approach.',
+    notes: 'Exempt from the 5× army cap — contract-citizen assault regiments along the Maritsa approach.',
   },
   'Mixed Mech': {
+    label: 'PSG Mechanised',
     strength: '7,400 · armoured recon',
     notes: 'Fast tracked vanguard tasked with exploiting the Tundzha valley toward Burgas.',
     rangeKm: 90,
   },
   'Death Corps': {
+    label: 'Death Corps of Krieg',
     strength: '8,500 · heavy assault',
-    notes: 'Penal & shock establishment rotated up from the Libyan desert mortar parks.',
+    notes: 'Shock & siege establishment rotated up from the Libyan desert mortar parks.',
   },
   'Bulgarian Vol.': {
     strength: '18,000 · 2 light divs',
@@ -55,11 +77,12 @@ const UNIT_ENRICHMENTS: Record<string, { strength: string; notes: string; rangeK
   },
   'Thrace Cmd': {
     strength: 'HQ · 155k theatre',
-    notes: 'Joint Theatre Administration HQ coordinating I/II Legions, rail buildup, and air wings.',
+    notes: 'Joint Theatre Administration HQ coordinating Strelci armies, rail buildup, and air wings.',
   },
   '9 Flt — carriers': {
-    strength: '2 CV · 4 CA · 12 DD',
-    notes: 'Carrier strike group controlling the northern Aegean approaches and Limnos air corridor.',
+    label: '9 Flt · Bora / Jugo',
+    strength: '3 CV · 4 CA · 12 DD',
+    notes: 'Carriers Bora, Jugo, and Tramontana controlling the northern Aegean approaches and Limnos corridor.',
     rangeKm: 260,
   },
   '7 Flt · Radič': {
@@ -69,12 +92,13 @@ const UNIT_ENRICHMENTS: Record<string, { strength: string; notes: string; rangeK
   },
   '8 Flt · Kovač': {
     strength: '3 CA · 10 DD · S-boats',
-    notes: 'Southern Aegean blockade and amphibious escort squadron off the Dodecanese.',
+    notes: 'Southern Aegean blockade and amphibious escort squadron off the Dodecanese & Cyprus.',
     rangeKm: 190,
   },
   '3rd Legion — Vidmar': {
-    strength: '32,000 · air-mobile & jets',
-    notes: 'Strategic theatre reserve based at Souda & Chania, ready for Dardanelles or İzmir.',
+    label: '3rd Naval Legion · Vidmar',
+    strength: 'HQ · 7th/8th/9th Flts',
+    notes: 'Admiral Vidmar’s Eastern Med Naval Legion HQ at Souda & Chania (32k air-mobile & naval reserve).',
   },
   '1 Marine': {
     strength: '8,800 · amphibious bde',
@@ -138,18 +162,18 @@ const UNIT_ENRICHMENTS: Record<string, { strength: string; notes: string; rangeK
 };
 
 const ADDITIONAL_UNITS: Omit<MilitaryUnit, 'id'>[] = [
-  // Compact Core, Adriatic, Alps & Danube
+  // Compact Core, Adriatic & 1st Naval Legion
   {
     side: 'compact',
-    type: 'naval',
-    echelon: 'Flt',
-    label: '1 Flt · Pula Home',
-    lon: 13.42,
-    lat: 44.58,
-    strength: '2 BB · 4 CA · 14 DD',
-    rangeKm: 240,
+    type: 'hq',
+    echelon: 'XXXX',
+    label: '1st Naval Legion · Pula',
+    lon: 13.78,
+    lat: 44.82,
+    strength: '1st/2nd/3rd Flts · Steel',
+    rangeKm: 260,
     showRing: false,
-    notes: 'Pure-steel capital fleet based at Pula, guarding the Istrian combines and Adriatic.',
+    notes: 'Home Naval Legion HQ at Pula. Pure-steel capital ships guarding the Istrian combines and Adriatic.',
     isDraft: false,
     reviewStatus: 'canon',
   },
@@ -163,7 +187,35 @@ const ADDITIONAL_UNITS: Omit<MilitaryUnit, 'id'>[] = [
     strength: '1 CV · 3 CA · 11 DD',
     rangeKm: 220,
     showRing: false,
-    notes: 'Ionian strike & convoy escort fleet out of Mar Piccolo, linking Italy to Greece and Libya.',
+    notes: 'Ionian strike & convoy escort fleet out of Mar Piccolo, linking Italy to Greece and Tripoli.',
+    isDraft: false,
+    reviewStatus: 'canon',
+  },
+  {
+    side: 'compact',
+    type: 'naval',
+    echelon: 'Flot',
+    label: 'Comitat Fast Flotilla',
+    lon: 16.08,
+    lat: 41.92,
+    strength: '45 fast hulls · customs',
+    rangeKm: 170,
+    showRing: false,
+    notes: 'Rapid-response interception & privateer-policing flotilla operating outside standard Naval Legion order.',
+    isDraft: false,
+    reviewStatus: 'canon',
+  },
+  {
+    side: 'compact',
+    type: 'inf',
+    echelon: 'XX',
+    label: 'Praetorian Alpine Guard',
+    lon: 13.68,
+    lat: 46.15,
+    strength: '14,000 · Core watch',
+    rangeKm: 0,
+    showRing: false,
+    notes: 'Core Alpine security around Tolmin Records, Nova Gorica Rotunda, and Soča passes. Counts in the cap denominator.',
     isDraft: false,
     reviewStatus: 'canon',
   },
@@ -213,7 +265,7 @@ const ADDITIONAL_UNITS: Omit<MilitaryUnit, 'id'>[] = [
     side: 'compact',
     type: 'inf',
     echelon: 'XXX',
-    label: 'Po Valley Reserve',
+    label: 'Po Valley Strelci Res.',
     lon: 11.12,
     lat: 45.36,
     strength: '34,000 · rail mobile',
@@ -223,18 +275,18 @@ const ADDITIONAL_UNITS: Omit<MilitaryUnit, 'id'>[] = [
     isDraft: false,
     reviewStatus: 'canon',
   },
-  // Central & Western Med (Compact)
+  // Central & Western Med — 2nd Naval Legion
   {
     side: 'compact',
     type: 'hq',
     echelon: 'XXXX',
-    label: '2nd Legion — Syracuse',
+    label: '2nd Naval Legion · Syracuse',
     lon: 15.16,
     lat: 37.08,
-    strength: '26,000 · Central Med',
-    rangeKm: 0,
+    strength: '4th/5th/6th Flts · Med',
+    rangeKm: 240,
     showRing: false,
-    notes: 'Central Mediterranean legion HQ overseeing Sicily, Malta, Sardinia, and Cap Bon.',
+    notes: 'Central Mediterranean Naval Legion HQ overseeing Sicily, Malta, Sardinia, and Cap Bon.',
     isDraft: false,
     reviewStatus: 'canon',
   },
@@ -248,7 +300,7 @@ const ADDITIONAL_UNITS: Omit<MilitaryUnit, 'id'>[] = [
     strength: '11,000 · heavy guns',
     rangeKm: 110,
     showRing: false,
-    notes: 'Grand Harbour fortress hinge and Malta Channel kill-box batteries.',
+    notes: 'Grand Harbour fortress hinge, Trans-Trade relay, and Malta Channel kill-box batteries.',
     isDraft: false,
     reviewStatus: 'canon',
   },
@@ -308,18 +360,46 @@ const ADDITIONAL_UNITS: Omit<MilitaryUnit, 'id'>[] = [
     isDraft: false,
     reviewStatus: 'canon',
   },
-  // Africa & Levant (Compact)
+  // North Africa Lattice, The Dux, Biskra, Deep Fezzan & Southern Picket (Compact)
   {
     side: 'compact',
-    type: 'inf',
-    echelon: 'XX',
-    label: 'Tripoli Coastal Corps',
-    lon: 13.38,
-    lat: 32.78,
-    strength: '15,500 + mortar park',
+    type: 'hq',
+    echelon: 'XXXX',
+    label: 'The Dux — Africa HQ',
+    lon: 13.26,
+    lat: 32.85,
+    strength: 'Africa Theatre · 17yr Cap',
     rangeKm: 0,
     showRing: false,
-    notes: 'Holds the Tripolitanian corridor head and maintains the 450-piece siege mortar reserve.',
+    notes: 'Tripoli colonial capital command overseeing the Sahara Lattice, 450-mortar park, and Southern Picket.',
+    isDraft: false,
+    reviewStatus: 'canon',
+  },
+  {
+    side: 'compact',
+    type: 'hq',
+    echelon: 'XX',
+    label: 'Dux Fwd HQ · Ghadames',
+    lon: 9.5,
+    lat: 30.13,
+    strength: '4,800 · Desert Signals',
+    rangeKm: 150,
+    showRing: false,
+    notes: 'Forward desert command post at Ghadames coordinating Lattice convoys, Rangers, and radio recalls.',
+    isDraft: false,
+    reviewStatus: 'canon',
+  },
+  {
+    side: 'compact',
+    type: 'garrison',
+    echelon: 'X',
+    label: 'Biskra Containment Gar.',
+    lon: 5.73,
+    lat: 34.72,
+    strength: '6,400 · Octagonal Fort',
+    rangeKm: 95,
+    showRing: false,
+    notes: 'Holds the Ziban octagonal road fort with axial bushplane runway and pre-registered counter-mortar rings.',
     isDraft: false,
     reviewStatus: 'canon',
   },
@@ -327,7 +407,21 @@ const ADDITIONAL_UNITS: Omit<MilitaryUnit, 'id'>[] = [
     side: 'compact',
     type: 'mech',
     echelon: 'X',
-    label: 'Zella Mech Group',
+    label: 'Junction 3/38 Corridor MPs',
+    lon: 6.18,
+    lat: 31.62,
+    strength: '5,200 · Convoy Escort',
+    rangeKm: 140,
+    showRing: false,
+    notes: 'Mechanised Corridor MPs staging from Junction 3/38 (pop. 12,444) guarding Hassi Messaoud & Berkine.',
+    isDraft: false,
+    reviewStatus: 'canon',
+  },
+  {
+    side: 'compact',
+    type: 'mech',
+    echelon: 'X',
+    label: 'Zella Oilfield QRF',
     lon: 17.52,
     lat: 28.62,
     strength: '6,200 · oilfield QRF',
@@ -341,16 +435,32 @@ const ADDITIONAL_UNITS: Omit<MilitaryUnit, 'id'>[] = [
     side: 'compact',
     type: 'mech',
     echelon: 'II',
-    label: 'Green Node Rangers',
-    lon: 8.85,
-    lat: 24.25,
-    strength: '2,400 · long-range QRF',
-    rangeKm: 180,
+    label: 'Southern Picket Rangers',
+    lon: 9.45,
+    lat: 24.55,
+    strength: '3,100 · Fort Gardel QRF',
+    rangeKm: 190,
     showRing: false,
-    notes: 'Deep-desert quick-reaction rangers guarding Green Node, FOB 37, and The Vault perimeter.',
+    notes: 'Long-range Ranger patrols holding Fort Gardel, Green Node, and the sealed Tassili–Tadrart picket line.',
     isDraft: false,
     reviewStatus: 'canon',
   },
+  {
+    side: 'compact',
+    type: 'mech',
+    echelon: 'X',
+    label: 'Biskra–Béjaïa Relief Col.',
+    lon: 5.42,
+    lat: 35.85,
+    strength: '7,000 · Contingency Plan',
+    rangeKm: 90,
+    showRing: false,
+    notes: 'Draft contingency armoured column to link the Biskra Octagon north to French Béjaïa if the Aurès breaks.',
+    isDraft: true,
+    reviewStatus: 'unsure',
+    reviewNote: 'Contingency plan — awaiting Moot authorization before committing Strelci.',
+  },
+  // Egypt, Cyprus & Red Sea (Compact)
   {
     side: 'compact',
     type: 'garrison',
@@ -361,7 +471,21 @@ const ADDITIONAL_UNITS: Omit<MilitaryUnit, 'id'>[] = [
     strength: '18,000 · delta & port',
     rangeKm: 0,
     showRing: false,
-    notes: 'Light-touch protectorate garrison safeguarding grain piers, precision shops, and oil docks.',
+    notes: 'Light-touch protectorate garrison safeguarding Nile grain piers, precision shops, and oil docks.',
+    isDraft: false,
+    reviewStatus: 'canon',
+  },
+  {
+    side: 'compact',
+    type: 'garrison',
+    echelon: 'X',
+    label: 'Cyprus Forward Wing',
+    lon: 33.36,
+    lat: 35.16,
+    strength: '9,400 · air & garrison',
+    rangeKm: 170,
+    showRing: false,
+    notes: 'Newly secured Cyprus garrison & jet strip flanking southern Anatolia and Levantine sea lanes.',
     isDraft: false,
     reviewStatus: 'canon',
   },
@@ -382,14 +506,14 @@ const ADDITIONAL_UNITS: Omit<MilitaryUnit, 'id'>[] = [
   {
     side: 'compact',
     type: 'mech',
-    echelon: 'II',
-    label: 'Tabuk Plateau Det.',
-    lon: 36.55,
-    lat: 28.4,
-    strength: '3,200 · mobile scout',
-    rangeKm: 110,
+    echelon: 'X',
+    label: '3rd M-Expeditionary · Al Wajh',
+    lon: 36.45,
+    lat: 26.24,
+    strength: '6,800 · Red Sea Force',
+    rangeKm: 160,
     showRing: false,
-    notes: 'Easternmost Red Sea plateau outpost monitoring overland approaches from the interior.',
+    notes: 'Compact 3rd Motorised Expeditionary force holding the Al Wajh Red Sea bridgehead & plateau routes.',
     isDraft: false,
     reviewStatus: 'canon',
   },
@@ -418,7 +542,7 @@ const ADDITIONAL_UNITS: Omit<MilitaryUnit, 'id'>[] = [
     strength: '34,000 · Aegean guard',
     rangeKm: 0,
     showRing: false,
-    notes: 'Defends the Anatolian Aegean shore against a 3rd Legion amphibious lodgement.',
+    notes: 'Defends the Anatolian Aegean shore against a 3rd Naval Legion amphibious lodgement.',
     isDraft: false,
     reviewStatus: 'canon',
   },
@@ -446,7 +570,7 @@ const ADDITIONAL_UNITS: Omit<MilitaryUnit, 'id'>[] = [
     strength: '22,000 · southern watch',
     rangeKm: 0,
     showRing: false,
-    notes: 'Guards the Cilician Gates and southern rail corridor against Levantine raids.',
+    notes: 'Guards the Cilician Gates and watches Compact jets operating out of Cyprus.',
     isDraft: false,
     reviewStatus: 'canon',
   },
@@ -493,7 +617,7 @@ const ADDITIONAL_UNITS: Omit<MilitaryUnit, 'id'>[] = [
     isDraft: false,
     reviewStatus: 'canon',
   },
-  // France
+  // France (Including Algerian Littoral Dellys–Skikda)
   {
     side: 'france',
     type: 'naval',
@@ -519,6 +643,20 @@ const ADDITIONAL_UNITS: Omit<MilitaryUnit, 'id'>[] = [
     rangeKm: 90,
     showRing: false,
     notes: 'Secures the Fos–Lyon–Rhine refined fuel artery and southern alpine passes.',
+    isDraft: false,
+    reviewStatus: 'canon',
+  },
+  {
+    side: 'france',
+    type: 'inf',
+    echelon: 'XX',
+    label: 'Dellys–Skikda Coastal Corps',
+    lon: 5.08,
+    lat: 36.75,
+    strength: '21,000 · Kabyle coast',
+    rangeKm: 75,
+    showRing: false,
+    notes: 'French Algerian littoral garrison holding Dellys, Béjaïa, and Skikda north of the Biskra ring.',
     isDraft: false,
     reviewStatus: 'canon',
   },
@@ -550,7 +688,7 @@ const ADDITIONAL_UNITS: Omit<MilitaryUnit, 'id'>[] = [
     isDraft: false,
     reviewStatus: 'canon',
   },
-  // Spain
+  // Spain (Sevilla Armour & Ferrol Steel Hulls)
   {
     side: 'spain',
     type: 'mech',
@@ -562,6 +700,20 @@ const ADDITIONAL_UNITS: Omit<MilitaryUnit, 'id'>[] = [
     rangeKm: 95,
     showRing: false,
     notes: 'Spain’s premier armoured spearhead facing Cap de Creus and the Pyrenees corridor.',
+    isDraft: false,
+    reviewStatus: 'canon',
+  },
+  {
+    side: 'spain',
+    type: 'mech',
+    echelon: 'XX',
+    label: 'Sevilla Armour Reserve',
+    lon: -5.98,
+    lat: 37.39,
+    strength: '18,000 · heavy tanks',
+    rangeKm: 90,
+    showRing: false,
+    notes: 'Armoured reserve & tank assembly hub feeding both Catalan formations and the Cádiz–Tangier pipeline.',
     isDraft: false,
     reviewStatus: 'canon',
   },
@@ -586,14 +738,43 @@ const ADDITIONAL_UNITS: Omit<MilitaryUnit, 'id'>[] = [
     label: 'Ferrol Atlantic Flt',
     lon: -8.98,
     lat: 43.65,
-    strength: '2 CA · 6 DD',
+    strength: '2 CA · 6 DD · Steel',
     rangeKm: 220,
     showRing: false,
-    notes: 'Intact Atlantic half of the Spanish navy shadowing French Bayonne–Lisbon convoys.',
+    notes: 'Atlantic half of the Spanish navy built in Ferrol yards, shadowing Bayonne–Lisbon convoys.',
     isDraft: false,
     reviewStatus: 'canon',
   },
-  // Neutral / Partition Partners / Proxies
+  // Dynastic Deep-South, Proxy & Partition Forces
+  {
+    side: 'other',
+    type: 'mech',
+    echelon: 'XX',
+    label: 'Dynastic Ghat Massing',
+    lon: 10.18,
+    lat: 24.96,
+    strength: '11,500 · Militia & Techs',
+    rangeKm: 120,
+    showRing: false,
+    notes: 'Growing dynastic & militia concentration massing around Ghat just across the Southern Sealed Picket.',
+    isDraft: false,
+    reviewStatus: 'canon',
+  },
+  {
+    side: 'other',
+    type: 'air',
+    echelon: 'Sqn',
+    label: 'Dynastic Air · Ghat',
+    lon: 10.28,
+    lat: 24.62,
+    strength: '18 bush & strike craft',
+    rangeKm: 210,
+    showRing: false,
+    notes: 'Improvised dynastic desert air wing staging from gravel strips south of Ghat.',
+    isDraft: false,
+    reviewStatus: 'unsure',
+    reviewNote: 'Count & aircraft range estimated from Gary’s radio intercepts.',
+  },
   {
     side: 'other',
     type: 'mech',
@@ -652,22 +833,373 @@ const ADDITIONAL_UNITS: Omit<MilitaryUnit, 'id'>[] = [
   },
 ];
 
+// Additional World-Bible Nodes (Alpine Institutions, Lattice, Boom Towns, Southern Picket, Tero's Circuit)
+const ADDITIONAL_NODES: Omit<MapNode, 'id'>[] = [
+  // Compact Core Institutions
+  {
+    category: 'site',
+    name: 'Tolmin Records Office',
+    lon: 13.73,
+    lat: 46.18,
+    faction: 'compact',
+    subtype: 'archive',
+    tier: 0,
+    pinned: true,
+    persistent: true,
+    notes: 'Founding seat of the 3,000-person Cell of Year 0. Vaults of write-once optical glass disks holding every Compact contract, census, and treaty.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'site',
+    name: 'Nova Gorica Rotunda & Moot',
+    lon: 13.65,
+    lat: 45.96,
+    faction: 'compact',
+    subtype: 'capital',
+    tier: 0,
+    pinned: true,
+    persistent: true,
+    notes: 'Central Rotunda where the Moot convenes amid the glass towers of the Alpine Core.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'industry',
+    name: 'Steklarna — Glass & Solenoids',
+    lon: 13.94,
+    lat: 45.88,
+    faction: 'compact',
+    subtype: 'chem',
+    tier: 0,
+    anchorYear: 124,
+    baseOutput: 195,
+    localMod: 1.15,
+    persistent: true,
+    notes: 'Institute for Glass, Vacuum & Luminous Chemistry. Produces solenoid chips, write-once glass disks, vacuum valves, and luminous phosphor.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'housePost',
+    name: 'Blackwater Nero · Vlorë',
+    lon: 19.49,
+    lat: 40.47,
+    subtype: 'desk',
+    faction: 'compact',
+    persistent: true,
+    notes: 'Major private oil & maritime brokerage operating across Albania and western Greece.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'housePost',
+    name: 'Eastwater Group · Durrës',
+    lon: 19.45,
+    lat: 41.32,
+    subtype: 'desk',
+    faction: 'compact',
+    persistent: true,
+    notes: 'Shipping & factor syndicate feeding the Balkan corridor through Durrës and Brindisi.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'housePost',
+    name: 'Trans-Trade · Pag',
+    lon: 15.05,
+    lat: 44.44,
+    subtype: 'post',
+    faction: 'compact',
+    persistent: true,
+    notes: 'Adriatic Trans-Trade relay & customs pier — first stop on the Marjetica southbound run.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'housePost',
+    name: 'Trans-Trade · Ithaki',
+    lon: 20.72,
+    lat: 38.37,
+    subtype: 'post',
+    faction: 'compact',
+    persistent: true,
+    notes: 'Ionian Trans-Trade island station connecting Adriatic convoys to Syracuse and Crete.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'housePost',
+    name: 'Trans-Trade · Carloforte',
+    lon: 8.31,
+    lat: 39.14,
+    subtype: 'post',
+    faction: 'compact',
+    persistent: true,
+    notes: 'Western Med Trans-Trade exchange station between Sardinia, Algiers, and Fos.',
+    reviewStatus: 'canon',
+  },
+  // North Africa Lattice & Boom Towns
+  {
+    category: 'fort',
+    name: 'Biskra Containment Fort',
+    lon: 5.73,
+    lat: 34.72,
+    faction: 'compact',
+    isBig: true,
+    pinned: true,
+    persistent: true,
+    localPlanId: 'biskra-fort',
+    notes: 'Ziban octagonal road fort sealing the Aurès mouth. Two earth-and-gabion rings, corner towers, axial highway doubling as a bushplane runway, weak-roof magazines. Double-click to open metre-scale works blueprint!',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'place',
+    name: 'Junction 3/38',
+    lon: 6.05,
+    lat: 31.65,
+    faction: 'compact',
+    tier: 1,
+    pinned: true,
+    persistent: true,
+    anchorYear: 124,
+    basePop: 12.4,
+    localMod: 1.2,
+    notes: 'Lattice staging city (pop. 12,444) — rail/road hub, Corridor MP depot, water cisterns, and pipeline switchyard.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'place',
+    name: 'El Goléa',
+    lon: 2.88,
+    lat: 30.58,
+    faction: 'compact',
+    tier: 1,
+    persistent: true,
+    anchorYear: 124,
+    basePop: 24,
+    localMod: 1.0,
+    notes: 'Western Lattice oasis anchor linking Junction 3/38 toward Adrar and the western desert tracks.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'place',
+    name: 'Sabha',
+    lon: 14.43,
+    lat: 27.04,
+    faction: 'compact',
+    tier: 1,
+    persistent: true,
+    anchorYear: 124,
+    basePop: 42,
+    localMod: 1.0,
+    notes: 'Fezzan administrative crossroads feeding Sharara camp and the southern desert highway.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'place',
+    name: 'Ghadames',
+    lon: 9.5,
+    lat: 30.13,
+    faction: 'compact',
+    tier: 1,
+    pinned: true,
+    persistent: true,
+    anchorYear: 124,
+    basePop: 18,
+    localMod: 1.05,
+    notes: 'Tri-border oasis town housing The Dux’s Forward HQ, radio relay tower, and customs gate.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'site',
+    name: 'Derj — Dry Dock & Survey',
+    lon: 10.45,
+    lat: 30.16,
+    faction: 'compact',
+    subtype: 'survey',
+    tier: 2,
+    persistent: true,
+    notes: 'Oasis survey post east of Ghadames. Home of the Dry Dock bar where travelers whisper about Ern to the southwest.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'oil',
+    name: 'Hassi Messaoud Basin',
+    lon: 6.07,
+    lat: 31.7,
+    faction: 'compact',
+    subtype: 'main',
+    persistent: true,
+    notes: 'Primary Algerian Saharan crude extraction complex tied directly into Junction 3/38.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'oil',
+    name: 'Berkine Boom Camp',
+    lon: 8.62,
+    lat: 30.95,
+    faction: 'compact',
+    subtype: 'main',
+    persistent: true,
+    notes: 'Fast-growing hydrocarbon boom town east of Hassi Messaoud along the Lattice spur.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'oil',
+    name: 'Sharara Camp',
+    lon: 12.18,
+    lat: 26.55,
+    faction: 'compact',
+    subtype: 'main',
+    persistent: true,
+    notes: 'Murzuq basin oil camp and airstrip supplying southern Fezzan patrols.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'fort',
+    name: 'Fort Gardel',
+    lon: 9.45,
+    lat: 24.55,
+    faction: 'compact',
+    isBig: false,
+    pinned: true,
+    persistent: true,
+    notes: 'Southern Picket stone-and-earth bastion established in Year 107 watching the Ghat pass and Tassili escarpment.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'place',
+    name: 'Ghat',
+    lon: 10.18,
+    lat: 24.96,
+    faction: 'other',
+    tier: 1,
+    pinned: true,
+    persistent: true,
+    anchorYear: 124,
+    basePop: 21,
+    localMod: 1.0,
+    notes: 'Caravan crossroads south of the Picket where Dynastic cadres, militias, and bush aircraft are massing.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'site',
+    name: 'Gary’s Neon Bar (DISA)',
+    lon: 11.2,
+    lat: 26.8,
+    faction: 'compact',
+    subtype: 'signals',
+    tier: 2,
+    pinned: true,
+    persistent: true,
+    notes: 'Roadhouse lit with Luminous Pink Steklarna phosphor tubes — open-secret DISA listening post monitoring Fezzan & Ghat radio traffic.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'fourthSeal',
+    name: 'The Dynasty’s Compound',
+    lon: 8.35,
+    lat: 24.15,
+    subtype: 'confirmed',
+    persistent: true,
+    notes: 'Deep sealed zone southwest of Fort Gardel — restricted perimeter tied to the 107 Waves.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'fourthSeal',
+    name: 'Ern (Lost Terraced City)',
+    lon: 9.85,
+    lat: 29.45,
+    subtype: 'rumored',
+    persistent: true,
+    notes: 'Rumored terraced desert city southwest of Derj mentioned at the Dry Dock bar. Unmapped on official Tolmin glass disks.',
+    reviewStatus: 'unsure',
+    reviewNote: 'Verify whether Ern is pre-Fall masonry or a Fourth Stream drift.',
+  },
+  // Tero Lon's Circuit (Story Nodes)
+  {
+    category: 'story',
+    name: 'Tripoli — Oset & Night Book',
+    lon: 13.19,
+    lat: 32.89,
+    year: '124',
+    storyTitle: 'Tero Lon · Tripoli',
+    notes: 'Tero arrives aboard the Marjetica; meets Oset and takes possession of the Night Book in the 17-year rebuilt colonial capital.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'story',
+    name: 'Tin Abunda — Camel Ledger',
+    lon: 8.92,
+    lat: 28.42,
+    year: '124',
+    storyTitle: 'Tero Lon · Tin Abunda',
+    notes: 'Desert watering ledger where Tero cross-checks missing caravan manifests against Tolmin records.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'story',
+    name: 'The Ranger Stone (Soča Song)',
+    lon: 13.62,
+    lat: 46.24,
+    year: '124',
+    storyTitle: 'Tero Lon · Ranger Stone',
+    notes: 'Alpine stone above the Soča valley tied to the river song and Tero’s recurring 3:40 dream.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'story',
+    name: 'Aghrem — Foggara Water Hearing',
+    lon: 8.15,
+    lat: 27.95,
+    year: '124',
+    storyTitle: 'Tero Lon · Aghrem',
+    notes: 'Sealed underground foggara aquifer hearing settling Compact pumping quotas against oasis elders.',
+    reviewStatus: 'canon',
+  },
+  // Spanish Industrial Anchor (Sevilla & Ferrol)
+  {
+    category: 'industry',
+    name: 'Sevilla Tank Works',
+    lon: -5.98,
+    lat: 37.39,
+    faction: 'spain',
+    subtype: 'armour',
+    tier: 1,
+    anchorYear: 124,
+    baseOutput: 135,
+    localMod: 1.1,
+    persistent: true,
+    notes: 'Spain’s primary armoured vehicle foundry turning out heavy tanks for Catalonia and the Cádiz–Tangier ferry.',
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'industry',
+    name: 'Ferrol Steel Yards',
+    lon: -8.23,
+    lat: 43.48,
+    faction: 'spain',
+    subtype: 'yards',
+    tier: 1,
+    anchorYear: 124,
+    baseOutput: 115,
+    localMod: 1.0,
+    persistent: true,
+    notes: 'Atlantic naval steelworks building Spain’s ocean-going cruisers and destroyers.',
+    reviewStatus: 'canon',
+  },
+];
+
 // Re-routed water-accurate sea corridors & cargo lanes (no lines cutting across land!)
 const RECONCILED_SEA_ROUTES: Record<string, LonLat[]> = {
   'Adriatic–Cyrenaica lifeline': [
-    [13.85, 44.87], // Pula
-    [15.85, 42.95], // Central Adriatic
-    [18.85, 40.22], // Strait of Otranto
-    [19.92, 39.62], // Corfu
-    [20.75, 37.35], // Ionian Sea
-    [22.45, 36.02], // West of Kythera
-    [24.02, 35.51], // Chania
-    [22.2, 33.85], // Libyan Sea
-    [20.07, 32.12], // Benghazi
-    [22.6, 33.05], // Off Cyrenaica
-    [24.3, 32.3], // Off Tobruk
-    [27.5, 31.65], // Off Marsa Matruh
-    [29.92, 31.2], // Alexandria
+    [13.85, 44.87],
+    [15.85, 42.95],
+    [18.85, 40.22],
+    [19.92, 39.62],
+    [20.75, 37.35],
+    [22.45, 36.02],
+    [24.02, 35.51],
+    [22.2, 33.85],
+    [20.07, 32.12],
+    [22.6, 33.05],
+    [24.3, 32.3],
+    [27.5, 31.65],
+    [29.92, 31.2],
   ],
   'Malta–Tripoli run': [
     [14.51, 35.9],
@@ -699,9 +1231,9 @@ const RECONCILED_SEA_ROUTES: Record<string, LonLat[]> = {
     [14.51, 35.9],
   ],
   'French oil run': [
-    [4.94, 43.44], // Fos
-    [7.2, 43.55], // Off Monaco
-    [8.93, 44.41], // Genoa
+    [4.94, 43.44],
+    [7.2, 43.55],
+    [8.93, 44.41],
   ],
   'Sardinia–Sicily lane': [
     [9.11, 39.22],
@@ -720,14 +1252,14 @@ const RECONCILED_SEA_ROUTES: Record<string, LonLat[]> = {
     [-0.64, 35.7],
   ],
   'Crude west — Fos refines it': [
-    [20.07, 32.12], // Benghazi
-    [17.3, 33.7], // Gulf of Sidra
-    [14.51, 35.9], // Malta
-    [11.95, 36.85], // Pantelleria
-    [9.11, 39.05], // South Sardinia
-    [7.75, 40.5], // West Sardinia
-    [5.75, 42.45], // Gulf of Lion
-    [4.94, 43.44], // Fos-sur-Mer
+    [20.07, 32.12],
+    [17.3, 33.7],
+    [14.51, 35.9],
+    [11.95, 36.85],
+    [9.11, 39.05],
+    [7.75, 40.5],
+    [5.75, 42.45],
+    [4.94, 43.44],
   ],
   'Workup run — Pula to Taranto': [
     [13.85, 44.87],
@@ -747,21 +1279,21 @@ const RECONCILED_SEA_ROUTES: Record<string, LonLat[]> = {
     [5.08, 36.75],
   ],
   'Portuguese lifeline — Bayonne to Lisbon': [
-    [-1.48, 43.49], // Bayonne
-    [-4.8, 43.95], // Cantabrian Sea
-    [-8.6, 43.8], // Off Ferrol
-    [-9.55, 42.9], // Cape Finisterre
-    [-9.15, 41.15], // Off Porto
-    [-9.14, 38.72], // Lisbon
+    [-1.48, 43.49],
+    [-4.8, 43.95],
+    [-8.6, 43.8],
+    [-9.55, 42.9],
+    [-9.15, 41.15],
+    [-9.14, 38.72],
   ],
   'Red Sea trade — through middlemen, rising': [
-    [32.55, 29.96], // Suez
-    [33.35, 28.4], // Gulf of Suez
-    [34.55, 27.45], // Strait of Tiran
-    [35.4, 26.55], // Mid Red Sea
-    [36.45, 26.24], // Al Wajh
+    [32.55, 29.96],
+    [33.35, 28.4],
+    [34.55, 27.45],
+    [35.4, 26.55],
+    [36.45, 26.24],
     [37.45, 25.0],
-    [38.05, 24.09], // Yanbu
+    [38.05, 24.09],
   ],
 };
 
@@ -818,14 +1350,14 @@ const RECONCILED_CARGO_PATHS: Record<string, LonLat[]> = {
     [26.03, 41.72],
   ],
   'Istrian coal & Elban ore to the yards': [
-    [10.24, 42.77], // Elba
-    [11.65, 41.05], // Tyrrhenian
-    [15.62, 38.22], // Messina Strait
-    [18.25, 39.65], // Ionian
-    [18.9, 40.35], // Otranto
-    [15.8, 42.9], // Mid-Adriatic
-    [13.85, 44.87], // Pula
-    [13.77, 45.65], // Trieste
+    [10.24, 42.77],
+    [11.65, 41.05],
+    [15.62, 38.22],
+    [18.25, 39.65],
+    [18.9, 40.35],
+    [15.8, 42.9],
+    [13.85, 44.87],
+    [13.77, 45.65],
   ],
   'Turkish sea line — İstanbul to Burgas': [
     [28.98, 41.02],
@@ -836,7 +1368,7 @@ const RECONCILED_CARGO_PATHS: Record<string, LonLat[]> = {
   ],
 };
 
-const EXTRA_TRADE_LINES: Omit<MapLine, 'id'>[] = [
+const EXTRA_LINES: Omit<MapLine, 'id'>[] = [
   {
     category: 'cargo',
     label: 'Romanian crude — Ploiești to Varna & Danube',
@@ -869,14 +1401,15 @@ const EXTRA_TRADE_LINES: Omit<MapLine, 'id'>[] = [
   },
   {
     category: 'cargo',
-    label: 'French shuttle — Toulon to Algiers',
+    label: 'French shuttle — Toulon to Algiers & Béjaïa',
     subtype: 'general',
     cadence: 'twice weekly, escorted',
     side: 'france',
     pts: [
       [5.93, 43.1],
-      [4.95, 40.8],
-      [3.9, 38.6],
+      [5.35, 40.6],
+      [4.95, 38.4],
+      [5.08, 36.75],
       [3.06, 36.75],
     ],
     persistent: true,
@@ -884,15 +1417,16 @@ const EXTRA_TRADE_LINES: Omit<MapLine, 'id'>[] = [
   },
   {
     category: 'cargo',
-    label: 'Spanish armour & steel — Bilbao to Cartagena & Cádiz',
+    label: 'Spanish armour — Bilbao & Sevilla to Cádiz–Tangier',
     subtype: 'arms',
-    cadence: 'weekly rail',
+    cadence: 'weekly rail & ferry',
     side: 'spain',
     pts: [
       [-2.93, 43.26],
       [-3.7, 40.42],
       [-5.98, 37.39],
       [-6.29, 36.53],
+      [-5.82, 35.76],
     ],
     persistent: true,
     reviewStatus: 'canon',
@@ -913,6 +1447,136 @@ const EXTRA_TRADE_LINES: Omit<MapLine, 'id'>[] = [
     persistent: true,
     reviewStatus: 'canon',
   },
+  // North Africa Lattice Roads & Pipelines
+  {
+    category: 'supply',
+    label: 'The Lattice — Tripoli · Ghadames · Junction 3/38 · Biskra',
+    side: 'compact',
+    pts: [
+      [13.19, 32.89],
+      [11.4, 31.4],
+      [10.45, 30.16],
+      [9.5, 30.13],
+      [8.62, 30.95],
+      [6.05, 31.65],
+      [5.85, 33.2],
+      [5.73, 34.72],
+    ],
+    persistent: true,
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'supply',
+    label: 'Fezzan Spine — Tripoli · Sabha · Gary’s · Fort Gardel',
+    side: 'compact',
+    pts: [
+      [13.19, 32.89],
+      [14.1, 30.1],
+      [14.43, 27.04],
+      [12.18, 26.55],
+      [11.2, 26.8],
+      [9.45, 24.55],
+    ],
+    persistent: true,
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'route',
+    label: 'Lattice West Spur — Junction 3/38 to El Goléa & Adrar',
+    subtype: 'road',
+    side: 'compact',
+    pts: [
+      [6.05, 31.65],
+      [2.88, 30.58],
+      [-0.28, 27.87],
+    ],
+    persistent: true,
+    reviewStatus: 'canon',
+  },
+  // Southern Sealed Picket Line (Adrar → Tassili → Tadrart → Ghat)
+  {
+    category: 'border',
+    label: 'Southern Sealed Picket (Adrar–Tassili–Tadrart–Ghat)',
+    side: 'compact',
+    pts: [
+      [-0.28, 27.87],
+      [3.4, 26.8],
+      [6.8, 25.4],
+      [8.6, 24.7],
+      [9.45, 24.55],
+      [10.4, 25.1],
+      [12.8, 25.4],
+    ],
+    persistent: true,
+    reviewStatus: 'canon',
+  },
+  // Proposed Biskra–Béjaïa Line (Draft / Unsure!)
+  {
+    category: 'draftLine',
+    label: 'Proposed Biskra–Béjaïa Containment Line',
+    side: 'compact',
+    pts: [
+      [5.73, 34.72],
+      [5.65, 35.38],
+      [5.41, 36.19],
+      [5.08, 36.75],
+    ],
+    isDraft: true,
+    reviewStatus: 'unsure',
+    reviewNote: 'Proposed closure to the French Kabyle littoral — requires Moot budget & French coordination.',
+  },
+  // Tero Lon's Sea & Desert Circuit (Marjetica + Overland)
+  {
+    category: 'route',
+    label: 'Marjetica Voyage — Rijeka · Pag · Ithaki · Syracuse · Malta · Tripoli',
+    subtype: 'sea',
+    side: 'compact',
+    pts: [
+      [14.44, 45.33],
+      [15.05, 44.44],
+      [17.6, 41.5],
+      [20.72, 38.37],
+      [18.1, 37.4],
+      [15.29, 37.07],
+      [14.51, 35.9],
+      [13.19, 32.89],
+    ],
+    persistent: false,
+    reviewStatus: 'canon',
+  },
+  {
+    category: 'route',
+    label: 'Tero Lon Circuit — Tripoli · Derj · Ghadames · Tin Abunda · Aghrem',
+    subtype: 'road',
+    side: 'compact',
+    pts: [
+      [13.19, 32.89],
+      [10.45, 30.16],
+      [9.5, 30.13],
+      [8.92, 28.42],
+      [8.15, 27.95],
+    ],
+    persistent: false,
+    reviewStatus: 'canon',
+  },
+];
+
+// Additional Zones (Dynasty Sealed Perimeter & Algerian Containment Pocket)
+const EXTRA_ZONES: Omit<MapZone, 'id'>[] = [
+  {
+    category: 'fourthZone',
+    label: 'Deep South Sealed Zone (Tassili–Dynasty)',
+    subtype: 'chronic',
+    pts: [
+      [7.4, 24.85],
+      [9.1, 24.65],
+      [9.35, 23.45],
+      [7.55, 23.55],
+    ],
+    persistent: true,
+    notes: 'Restricted desert zone southwest of Fort Gardel enclosing The Dynasty’s Compound.',
+    reviewStatus: 'canon',
+  },
 ];
 
 function buildReconciledPowers(): PowerEntry[] {
@@ -922,16 +1586,16 @@ function buildReconciledPowers(): PowerEntry[] {
       n: 'THE COMPACT',
       side: 'compact',
       p: [14.1, 45.9],
-      pop: 22.4,
+      pop: 26.8,
       out: 100,
-      steel: 9.8,
-      oil: 265,
+      steel: 10.4,
+      oil: 278,
       yards: 11,
-      planes: 640,
-      tanks: 900,
-      hulls: '~900 naval + 3,000 licensed',
-      tech: { signals: 9, air: 9, naval: 9, armour: 8, engines: 9, chemistry: 8 },
-      note: 'Nine fleets, three legion groups, the Comitat and the privateer flag. Pure-steel hulls launch from Pula and Trieste; oil from Libya, Romania, and Egypt feeds the Istrian and Albanian combines. Fortress hinges at Cap de Creus, Malta, and the Straits keep the war away from those plants.',
+      planes: 680,
+      tanks: 920,
+      hulls: '3 Naval Legions (9 Flts) + 45 Comitat + 3,000 licensed',
+      tech: { signals: 9, air: 9, naval: 9, armour: 8, engines: 9, chemistry: 9 },
+      note: 'Core ~5.5M (Julian Alps, Tolmin Records, Nova Gorica Rotunda, Steklarna solenoids, Pula yards) + 5.8M direct hinterlands + member cities (Rome, Split, Palermo) & outer tiers. 3 Naval Legions rule the sea; standing Strelci Army (~200k) is capped at 5× navy+Praetorians+Rangers (F.L. exempt).',
     },
     {
       id: 'france',
@@ -947,7 +1611,7 @@ function buildReconciledPowers(): PowerEntry[] {
       tanks: 270,
       hulls: '118 hulls — Toulon, Algiers, Bayonne',
       tech: { signals: 7, air: 7, naval: 6, armour: 6, engines: 7, chemistry: 7 },
-      note: 'Ally, customer, and refiner. Takes Libyan crude at Fos-sur-Mer, sells refined fuel north to Germany, and keeps Portugal alive via Bayonne convoys.',
+      note: 'Ally, customer, and refiner. Refines Libyan crude at Fos-sur-Mer, holds the Algerian littoral from Dellys to Skikda, sells fuel north to Germany, and feeds Portugal via Bayonne.',
     },
     {
       id: 'germany',
@@ -987,15 +1651,15 @@ function buildReconciledPowers(): PowerEntry[] {
       side: 'spain',
       p: [-3.7, 40.42],
       pop: 11.4,
-      out: 28,
-      steel: 2.8,
+      out: 29,
+      steel: 2.9,
       oil: 6,
       yards: 3,
-      planes: 110,
-      tanks: 340,
-      hulls: '72 hulls — Atlantic & Cartagena',
+      planes: 112,
+      tanks: 365,
+      hulls: '74 steel hulls — Ferrol & Cartagena',
       tech: { signals: 4, air: 5, naval: 5, armour: 7, engines: 5, chemistry: 6 },
-      note: 'Good steel, heavy tanks, weak signals. Poured industrial growth into armour and ships tanks through Cádiz–Tangier to arm proxies in the deep Sahara.',
+      note: 'Builds armour in Sevilla and steel hulls in Ferrol; weak signals. Ships tanks through Cádiz–Tangier to arm proxies pushing toward the Sahara Lattice.',
     },
     {
       id: 'turkey',
@@ -1011,7 +1675,7 @@ function buildReconciledPowers(): PowerEntry[] {
       tanks: 160,
       hulls: '64 hulls — Black Sea & Marmara',
       tech: { signals: 4, air: 4, naval: 4, armour: 4, engines: 4, chemistry: 5 },
-      note: 'Massed west of İstanbul on the Yambol–Strandzha line with interior lines across the Straits and Black Sea supremacy. Does not need to conquer — only to endure past Year 128.',
+      note: 'Massed west of İstanbul on the Yambol–Strandzha line with interior lines across the Straits and Black Sea supremacy. Lost Cyprus; endures to push the war past Year 128.',
     },
     {
       id: 'east',
@@ -1027,14 +1691,14 @@ function buildReconciledPowers(): PowerEntry[] {
       tanks: 120,
       hulls: '24 Persian Gulf sloops',
       tech: { signals: 3, air: 3, naval: 2, armour: 3, engines: 3, chemistry: 5 },
-      note: 'Mesopotamian and Iranian plateau power bloc — immense petroleum reserves outside Compact control and growing trade links reaching the Red Sea and Levant.',
+      note: 'Mesopotamian and Iranian plateau power bloc — immense petroleum reserves outside Compact control and growing trade links reaching the Red Sea and Al Wajh.',
     },
     {
       id: 'egypt',
       n: 'EGYPT',
       side: 'compact',
       p: [31.24, 30.04],
-      pop: 9.6,
+      pop: 9.2,
       out: 16,
       steel: 0.45,
       oil: 48,
@@ -1043,7 +1707,7 @@ function buildReconciledPowers(): PowerEntry[] {
       tanks: 65,
       hulls: '38 coastal & river craft',
       tech: { signals: 4, air: 3, naval: 3, armour: 3, engines: 4, chemistry: 4 },
-      note: 'The Compact’s demographic and agricultural scale layer. Feeds Thrace from the Nile Delta, refines Gulf of Suez crude, and assembles utility trucks in Alexandria.',
+      note: 'Compact demographic and grain scale layer (~9.2M). Feeds Thrace from the Nile Delta, refines Gulf of Suez crude, and assembles utility trucks in Alexandria.',
     },
     {
       id: 'hungary',
@@ -1107,7 +1771,7 @@ function buildReconciledPowers(): PowerEntry[] {
       tanks: 35,
       hulls: '18 patrol & minesweepers',
       tech: { signals: 4, air: 3, naval: 3, armour: 3, engines: 3, chemistry: 3 },
-      note: 'Guaranteed Compact ally controlling the southern jaw of the Sicilian Channel and the Gafsa–Tozeur tracks watching the Algerian border.',
+      note: 'Guaranteed Compact ally controlling the southern jaw of the Sicilian Channel and linking Tripoli to the Biskra–Gafsa frontier.',
     },
     {
       id: 'swiss',
@@ -1155,7 +1819,7 @@ function buildReconciledPowers(): PowerEntry[] {
       tanks: 55,
       hulls: '6 coastal cutters',
       tech: { signals: 2, air: 2, naval: 1, armour: 4, engines: 3, chemistry: 2 },
-      note: 'Spain’s proxy battleground. Receives ~55 Spanish-built tanks annually across the Cádiz–Tangier ferry, pushing down the Marrakesh–Tindouf road.',
+      note: 'Spain’s proxy battleground. Receives Sevilla-built armour across the Cádiz–Tangier ferry, pushing down the Marrakesh–Tindouf track.',
     },
   ];
 }
@@ -1167,30 +1831,30 @@ function buildReconciledRegions(): RegionEntry[] {
       name: 'Compact Core',
       side: 'compact',
       p: [13.9, 45.9],
-      pop: 1.4,
+      pop: 5.5,
       forces: 110,
       econ: 10,
-      note: 'Full citizens — Slovenia, Julian Alps, Istria, Trieste & Pula. Home of the 1st Fleet, Monfalcone/Istrian combines, and Tolmin sealed records.',
+      note: 'Full citizens (~5.5M) — Julian Alps, Tolmin Records, Nova Gorica Rotunda & Moot, Steklarna solenoid/glass works, Trieste & Pula (1st Naval Legion).',
     },
     {
       id: 'inner',
       name: 'Inner Hinterland',
       side: 'compact',
       p: [15.8, 44.9],
-      pop: 4.8,
+      pop: 5.8,
       forces: 75,
       econ: 8,
-      note: 'Po Valley, Venetian plain, Croatian corridor & Bosnian rail spine. Holds Po Reserve Army and Osijek–Brod Danube watch.',
+      note: 'Directly held hinterlands (~5.8M) — Po Valley, Venetian plain, Croatian corridor & Bosnian rail spine. Holds Po Strelci Reserve and Osijek–Brod watch.',
     },
     {
       id: 'outer',
-      name: 'Outer Hinterlands',
+      name: 'Member Cities & Outer Tier',
       side: 'compact',
       p: [14.6, 39.2],
       pop: 14.2,
       forces: 85,
       econ: 6,
-      note: 'Peninsular Italy, Sicily, Sardinia & western Balkans — scrip economy, 2nd Legion HQ at Syracuse, Taranto fleet basin, and Malta fortress hinge.',
+      note: 'Member cities (Rome, Split, Palermo) & outer peninsular tier — 2nd Naval Legion at Syracuse, Taranto yards, Blackwater Nero, Eastwater, and Malta hinge.',
     },
     {
       id: 'thrace',
@@ -1200,27 +1864,37 @@ function buildReconciledRegions(): RegionEntry[] {
       pop: 3.6,
       forces: 155,
       econ: 5,
-      note: 'Theatre administration across Bulgaria & Ploiești oil corridor. ~55k at the contact line, ~155k total in theatre along the Sofia–Svilengrad pink artery.',
+      note: 'Theatre administration across Bulgaria & Ploiești oil corridor. 1st Strelci Army, 2nd Strelci Corps, Contract Regts (F.L.), and Death Corps of Krieg.',
+    },
+    {
+      id: 'lattice',
+      name: 'Algerian Lattice & Biskra',
+      side: 'compact',
+      p: [5.9, 32.8],
+      pop: 1.6,
+      forces: 24,
+      econ: 7,
+      note: 'Biskra octagonal containment fort, Junction 3/38 (12,444), Hassi Messaoud & Berkine boom camps, El Goléa, and proposed Biskra–Béjaïa line.',
     },
     {
       id: 'libya',
-      name: 'Libya & Fezzan',
+      name: 'Tripoli & Deep Fezzan',
       side: 'compact',
-      p: [16.5, 29.8],
+      p: [13.8, 28.4],
       pop: 2.2,
-      forces: 38,
+      forces: 32,
       econ: 7,
-      note: 'Primary petroleum basin (Zillah, Awjila) plus the Tripoli mortar park, Zella mechanised group, and Green Node deep-desert Ranger QRF.',
+      note: 'Tripoli colonial capital (17 yrs rebuilt · The Dux HQ), Ghadames Fwd HQ, Derj, Sabha, Sharara camp, Gary’s Neon Bar (DISA), and Fort Gardel Southern Picket.',
     },
     {
       id: 'egypt',
       name: 'Egypt Protectorate',
       side: 'compact',
       p: [30.8, 29.5],
-      pop: 9.6,
+      pop: 9.2,
       forces: 42,
       econ: 5,
-      note: 'Demographic & grain scale layer under light oversight — Alexandria precision workshops, Nile grain barges, and Suez Canal watch.',
+      note: 'Demographic & grain scale layer (~9.2M) under light oversight — Alexandria precision workshops, Nile grain barges, and Suez Canal watch.',
     },
     {
       id: 'tunisia',
@@ -1230,17 +1904,17 @@ function buildReconciledRegions(): RegionEntry[] {
       pop: 3.4,
       forces: 24,
       econ: 4,
-      note: 'Guaranteed Compact ally anchoring Cap Bon, Bizerte naval anchorage, and the Gafsa–Tozeur southern desert screen.',
+      note: 'Guaranteed Compact ally anchoring Cap Bon, Bizerte naval anchorage, and the Gafsa–Tozeur desert approach.',
     },
     {
       id: 'levant',
-      name: 'Crete, Levant & Red Sea',
+      name: 'Crete, Cyprus & Red Sea',
       side: 'compact',
-      p: [29.8, 34.0],
+      p: [31.0, 32.2],
       pop: 2.8,
-      forces: 34,
-      econ: 4,
-      note: '3rd Legion (Vidmar) jet & amphibious staging on Crete, Nicosia compound, Lebanon stop-line, and Tabuk Red Sea plateau access.',
+      forces: 44,
+      econ: 5,
+      note: '3rd Naval Legion (Vidmar) & 9th Flt carriers (Bora, Jugo, Tramontana), seized Cyprus forward wing, and 3rd M-Expeditionary at Al Wajh.',
     },
     {
       id: 'greece',
@@ -1274,13 +1948,13 @@ function buildReconciledRegions(): RegionEntry[] {
     },
     {
       id: 'france',
-      name: 'France & Rhône',
+      name: 'France & Algerian Littoral',
       side: 'france',
       p: [4.2, 45.2],
       pop: 16.5,
-      forces: 140,
+      forces: 150,
       econ: 8,
-      note: 'Fos-sur-Mer refining hub, Toulon battle fleet, Rhône mechanised corps, Algiers squadron, and Bayonne–Lisbon convoy lifeline.',
+      note: 'Fos-sur-Mer refining hub, Toulon battle fleet, Rhône corps, Dellys–Skikda Algerian littoral garrison, and Bayonne–Lisbon convoys.',
     },
     {
       id: 'spain',
@@ -1288,9 +1962,9 @@ function buildReconciledRegions(): RegionEntry[] {
       side: 'spain',
       p: [-3.4, 40.2],
       pop: 11.4,
-      forces: 125,
+      forces: 140,
       econ: 7,
-      note: 'Bilbao steel, Catalan Armoured Corps facing Cap de Creus, Cartagena & Ferrol fleets, and Cádiz–Tangier proxy arms pipeline.',
+      note: 'Sevilla tank works, Ferrol steel shipyards, Catalan Armoured Corps facing Cap de Creus, and Cádiz–Tangier proxy arms pipeline.',
     },
     {
       id: 'hungary',
@@ -1305,15 +1979,268 @@ function buildReconciledRegions(): RegionEntry[] {
   ];
 }
 
+/**
+ * Metre-Scale Local Works Blueprint for the Biskra Road Fort (Ziban Octagon):
+ * Two concentric earth-and-gabion rings with corner towers, axial road through North/South gates
+ * doubling as a 1,100m bushplane runway, revetted vehicle cells, weak-roof magazines,
+ * and pre-registered counter-mortar firing arcs.
+ */
+export function buildBiskraFortPlan(): LocalPlan {
+  const cx = 1800;
+  const cy = 1250;
+  const octRing = (r: number): [number, number][] => {
+    const pts: [number, number][] = [];
+    for (let i = 0; i < 8; i++) {
+      const ang = (Math.PI / 8) + (i * Math.PI) / 4;
+      pts.push([Math.round(cx + Math.cos(ang) * r), Math.round(cy + Math.sin(ang) * r)]);
+    }
+    return pts;
+  };
+  const outer = octRing(740);
+  const inner = octRing(470);
+
+  return {
+    id: 'biskra-fort',
+    name: 'Biskra Road Fort — Ziban Containment Octagon',
+    sub: 'Two-ring earth & gabion road fort · axial highway / bushplane runway · scale in metres',
+    extent: [3600, 2500],
+    coast: [
+      // Wadi Biskra dry wash east of the fort (visual terrain feature)
+      [
+        [2780, 120],
+        [2920, 620],
+        [2850, 1280],
+        [3010, 1880],
+        [3240, 2380],
+        [3460, 2380],
+        [3220, 1820],
+        [3080, 1240],
+        [3140, 580],
+        [3020, 120],
+      ],
+    ],
+    features: [
+      {
+        id: 'bf-outer-ring',
+        k: 'islandfort',
+        n: 'Outer Earth & Gabion Rampart',
+        t: 'Compacted desert earth & wire-basket gabion ring (1,480m diameter) with anti-vehicle ditch and mine apron.',
+        poly: outer,
+      },
+      {
+        id: 'bf-inner-ring',
+        k: 'islandfort',
+        n: 'Inner Citadel Ring & Barracks',
+        t: 'Second concentric gabion berm enclosing workshops, hospital cisterns, and garrison quarters.',
+        poly: inner,
+      },
+      {
+        id: 'bf-runway-axis',
+        k: 'tunnel',
+        n: 'Axial Highway & Bushplane Runway (1,100m)',
+        t: 'Straight oiled-gravel highway piercing North & South fortified gates — doubles as an all-weather strip for courier bushplanes.',
+        pts: [
+          [cx, 120],
+          [cx, 2380],
+        ],
+      },
+      {
+        id: 'bf-east-west-spur',
+        k: 'tunnel',
+        n: 'Lateral Patrol Ring & Convoy Bypass',
+        t: 'Internal vehicle loop feeding the revetted Corridor MP motor cells and gate sally ports.',
+        pts: [
+          [cx - 660, cy],
+          [cx - 320, cy - 260],
+          [cx + 320, cy - 260],
+          [cx + 660, cy],
+          [cx + 320, cy + 260],
+          [cx - 320, cy + 260],
+          [cx - 660, cy],
+        ],
+      },
+      {
+        id: 'bf-north-gate',
+        k: 'battery',
+        n: 'North Gate Tower (Aurès Approach)',
+        t: 'Twin 20mm autocannons, searchlight & pre-registered 120mm counter-mortar arc covering the Aurès highway.',
+        at: [cx, cy - 710],
+        face: -90,
+        spread: 110,
+        range: 920,
+        retract: 1,
+      },
+      {
+        id: 'bf-south-gate',
+        k: 'battery',
+        n: 'South Gate Tower (Junction 3/38 Road)',
+        t: 'Convoy inspection gate and counter-battery pit guarding the southern Lattice approach.',
+        at: [cx, cy + 710],
+        face: 90,
+        spread: 110,
+        range: 900,
+        retract: 1,
+      },
+      {
+        id: 'bf-west-tower',
+        k: 'battery',
+        n: 'West Flank Mortar Bastion',
+        t: 'Pre-registered indirect fire sector sealing the western dune approaches.',
+        at: [cx - 700, cy],
+        face: 180,
+        spread: 100,
+        range: 880,
+      },
+      {
+        id: 'bf-east-tower',
+        k: 'battery',
+        n: 'East Wadi Watch Tower',
+        t: 'Overlooks Wadi Biskra dry wash with optical rangefinder and heavy machine-gun casemates.',
+        at: [cx + 700, cy],
+        face: 0,
+        spread: 100,
+        range: 880,
+      },
+      {
+        id: 'bf-mag-nw',
+        k: 'magazine',
+        n: 'Weak-Roof Magazine Alpha',
+        t: 'Earth-mounded ordnance vault built with a deliberately light blow-out roof to vent accidental blast upward.',
+        at: [cx - 250, cy - 210],
+      },
+      {
+        id: 'bf-mag-se',
+        k: 'magazine',
+        n: 'Weak-Roof Magazine Bravo',
+        t: 'Separated reserve mortar & bushplane avgas bunker with blast berms.',
+        at: [cx + 250, cy + 210],
+      },
+      {
+        id: 'bf-veh-cells',
+        k: 'islandfort',
+        n: 'Revetted Vehicle & MP Motor Cells',
+        t: 'Earthen U-berms shielding armoured cars and convoy tankers against mortar splinters.',
+        poly: [
+          [cx - 380, cy + 80],
+          [cx - 120, cy + 80],
+          [cx - 120, cy + 270],
+          [cx - 380, cy + 270],
+        ],
+      },
+      {
+        id: 'bf-comms',
+        k: 'marker',
+        n: 'Solenoid Radio Mast & Aqueduct Cistern',
+        t: 'Steklarna solenoid transceiver linking Biskra to Ghadames Fwd HQ, Tripoli, and French Béjaïa observers.',
+        at: [cx + 185, cy - 165],
+      },
+      {
+        id: 'bf-apron',
+        k: 'marker',
+        n: 'Courier Bushplane Tie-Down Apron',
+        t: 'Hardstand beside the axial highway for mail, casualty evac, and Ranger liaison flights.',
+        at: [cx + 95, cy + 45],
+      },
+    ],
+  };
+}
+
+export function buildExpandedTimeline124(): TimelineEvent[] {
+  return [
+    {
+      id: 'tl-0-fall',
+      year: 0,
+      season: 'winter',
+      title: 'Year 0 — The Fall & Tolmin Cell (3,000)',
+      category: 'lore',
+      text: 'In the collapse of the old order, a disciplined cell of ~3,000 people holds Tolmin in the Julian Alps, preserving optical records, machine shops, and civic law — the nucleus of The Compact.',
+      anchor: [13.73, 46.18, 9.5],
+    },
+    {
+      id: 'tl-74-suez',
+      year: 74,
+      season: 'spring',
+      title: 'Suez Re-Opened & Pure-Steel Naval Yards',
+      category: 'economic',
+      text: 'Pula and Trieste launch the first pure-steel Naval Legion hulls as Compact trade treaties reopen Alexandria and the Red Sea canal.',
+      anchor: [13.85, 44.87, 7.5],
+    },
+    {
+      id: 'tl-107-waves',
+      year: 107,
+      season: 'autumn',
+      title: 'Year 107 — Tripoli, The Waves, Fort Gardel & FOB 37',
+      category: 'fourth',
+      text: 'Compact reconstruction of Tripoli begins (now 17 years rebuilt), Fort Gardel is planted on the Southern Sealed Picket, and the 107 Waves compel permanent sealing of FOB 37 and The Dynasty’s Compound.',
+      anchor: [10.62, 24.95, 7.5],
+    },
+    {
+      id: 'tl-114-lattice',
+      year: 114,
+      season: 'summer',
+      title: 'The Sahara Lattice & Biskra Octagon Commissioned',
+      category: 'military',
+      text: 'Junction 3/38, Hassi Messaoud pipelines, and the two-ring Biskra Containment Fort lock down the Algerian–Libyan hydrocarbon Lattice.',
+      anchor: [5.73, 34.72, 8.0],
+    },
+    {
+      id: 'tl-123-birksar',
+      year: 123,
+      season: 'autumn',
+      title: 'Raid on Bir Ksar & Dorn’s 400km Column',
+      category: 'military',
+      text: 'House of Zorn trading post raided by a Spanish-tasked squad; Dorn’s column marches 400 km in 31 hours to answer at al-Rahal’s compound.',
+      anchor: [1.9, 28.8, 7.5],
+    },
+    {
+      id: 'tl-124-marisa',
+      year: 124,
+      season: 'spring',
+      title: 'The Taking of the Sparviere',
+      category: 'lore',
+      text: 'The Marisa found adrift in the Sicilian channel — cargo, chronometer, and boat gone, nobody harmed.',
+      anchor: [11.55, 37.85, 8],
+    },
+    {
+      id: 'tl-124-tero',
+      year: 124,
+      season: 'spring',
+      title: 'Tero Lon’s Circuit — Marjetica to Aghrem',
+      category: 'lore',
+      text: 'Aboard the Marjetica (Rijeka → Pag → Ithaki → Syracuse → Malta → Tripoli), Tero picks up the Night Book from Oset, hears of Ern at Derj’s Dry Dock, checks Tin Abunda’s ledger, and rides into the Aghrem water hearing.',
+      anchor: [9.5, 30.13, 6.5],
+    },
+    {
+      id: 'tl-124-thrace',
+      year: 124,
+      season: 'spring',
+      title: 'Thrace — Before the Thaw',
+      category: 'military',
+      text: '1st Strelci Army and 2nd Strelci Corps poise north of the Maritsa while 3rd Naval Legion (Vidmar) and 9th Flt carriers Bora, Jugo & Tramontana seal the Aegean; Cyprus is already in Compact hands.',
+      anchor: [26.7, 42.1, 9.5],
+    },
+    {
+      id: 'tl-156-vander',
+      year: 156,
+      season: 'winter',
+      title: 'Year 156 — Fixed Horizon: Elak Vander Dissolves the Moot',
+      category: 'political',
+      text: 'Thirty-two years beyond the current Spring campaign, Elak Vander dissolves the Nova Gorica Moot — the fixed historical horizon toward which every Year 124 institution is quietly drifting.',
+      anchor: [13.65, 45.96, 8.5],
+    },
+  ];
+}
+
 export function buildIteration124Age(baseAge: AgeEra): AgeEra {
   const cloned = clone(baseAge);
 
-  // 1) Enrich baseline units + append theatre-wide formations
+  // 1) Reconcile baseline unit names/stats (Naval = Legion, Land = Strelci Army) + append global OOB
   const enrichedUnits: MilitaryUnit[] = cloned.units.map((u) => {
-    const patch = UNIT_ENRICHMENTS[u.label];
+    const patch = UNIT_RECONCILIATION[u.label];
     if (!patch) return u;
     return {
       ...u,
+      label: patch.label ?? u.label,
       strength: patch.strength,
       notes: patch.notes,
       rangeKm: patch.rangeKm ?? u.rangeKm,
@@ -1327,7 +2254,19 @@ export function buildIteration124Age(baseAge: AgeEra): AgeEra {
     });
   });
 
-  // 2) Reconcile maritime routes & cargo lanes so sea corridors follow water channels
+  // 2) Append World-Bible Nodes (avoiding duplicate names)
+  const existingNodeNames = new Set(cloned.nodes.map((n) => n.name.toLowerCase()));
+  const reconciledNodes: MapNode[] = [...cloned.nodes];
+  ADDITIONAL_NODES.forEach((n, idx) => {
+    if (!existingNodeNames.has(n.name.toLowerCase())) {
+      reconciledNodes.push({
+        ...n,
+        id: `node-it2-${idx + 1}`,
+      });
+    }
+  });
+
+  // 3) Reconcile maritime routes & cargo lanes + append Lattice, Southern Picket, Draft Line & Tero's Circuit
   const reconciledLines: MapLine[] = cloned.lines.map((line) => {
     if (line.category === 'route' && RECONCILED_SEA_ROUTES[line.label]) {
       return { ...line, pts: RECONCILED_SEA_ROUTES[line.label] };
@@ -1338,121 +2277,199 @@ export function buildIteration124Age(baseAge: AgeEra): AgeEra {
     return line;
   });
 
-  EXTRA_TRADE_LINES.forEach((l, idx) => {
+  EXTRA_LINES.forEach((l, idx) => {
     reconciledLines.push({
       ...l,
       id: `line-it2-${idx + 1}`,
     });
   });
 
-  // 3) Reconciled Formation Groups
-  const groups: EntityGroup[] = [...(cloned.groups || [])];
+  // 4) Zones
+  const reconciledZones: MapZone[] = [
+    ...cloned.zones,
+    ...EXTRA_ZONES.map((z, idx) => ({ ...z, id: `zone-it2-${idx + 1}` })),
+  ];
+
+  // 5) 3 Shared-Arc Coupled Fronts pushing the Topology Engine across 3 active theaters!
+  const coupledFronts: CoupledFront[] = [
+    ...(cloned.coupledFronts || []),
+    buildCoupledFrontFromArc({
+      id: 'cf-biskra-aures',
+      name: 'Biskra–Aurès Containment Edge',
+      leftLabel: 'Compact Lattice & Ziban Sector',
+      leftSide: 'compact',
+      rightLabel: 'Aurès Insurgent / Unsettled Rim',
+      rightSide: 'other',
+      arcPts: [
+        [4.15, 34.45],
+        [5.1, 34.62],
+        [5.73, 34.72],
+        [6.65, 34.95],
+        [7.75, 35.15],
+      ],
+      depthDeg: 1.05,
+    }),
+    buildCoupledFrontFromArc({
+      id: 'cf-pyrenees-creus',
+      name: 'Cap de Creus – Pyrenees Watch',
+      leftLabel: 'Spanish Catalan Armour',
+      leftSide: 'spain',
+      rightLabel: 'Compact / French Gulf Hinge',
+      rightSide: 'compact',
+      arcPts: [
+        [0.65, 42.72],
+        [1.75, 42.54],
+        [2.65, 42.45],
+        [3.26, 42.38],
+      ],
+      depthDeg: 0.9,
+    }),
+  ];
+
+  // 6) 5 Hierarchical Collapsible Formation Groups
   const findUnitId = (label: string) => enrichedUnits.find((u) => u.label === label)?.id;
+  const findNodeId = (name: string) => reconciledNodes.find((n) => n.name === name)?.id;
 
-  const aegeanFleetIds = ['9 Flt — carriers', '7 Flt · Radič', '8 Flt · Kovač']
-    .map(findUnitId)
-    .filter(Boolean) as string[];
-  if (aegeanFleetIds.length >= 2) {
-    const grpId = 'grp-aegean-taskforce';
+  // Rename baseline Thrace Spearhead group to canon Strelci naming
+  const groups: EntityGroup[] = (cloned.groups || []).map((g) =>
+    g.id === 'grp-thrace-spearhead'
+      ? {
+          ...g,
+          name: '1st Strelci Army — Thrace',
+          notes: 'Compact land spearhead north of the Maritsa. Collapse or zoom out to aggregate into one Army counter.',
+        }
+      : g
+  );
+
+  const registerGroup = (
+    id: string,
+    name: string,
+    side: EntityGroup['side'],
+    unitLabels: string[],
+    notes: string
+  ) => {
+    const ids = unitLabels.map(findUnitId).filter(Boolean) as string[];
+    if (ids.length < 2) return;
     groups.push({
-      id: grpId,
-      name: 'Aegean Naval Command (7th–9th Flts)',
+      id,
+      name,
       kind: 'formation',
-      side: 'compact',
-      members: aegeanFleetIds.map((id) => ({ kind: 'unit', id })),
+      side,
+      members: ids.map((uid) => ({ kind: 'unit', id: uid })),
       collapsed: false,
-      notes: 'Carrier & cruiser blockade cordoning the Dardanelles and Dodecanese.',
+      notes,
       reviewStatus: 'canon',
     });
+    const set = new Set(ids);
     for (const u of enrichedUnits) {
-      if (aegeanFleetIds.includes(u.id)) u.groupId = grpId;
+      if (set.has(u.id)) u.groupId = id;
     }
-  }
+  };
 
-  const turkishFrontIds = ['1st Army', 'III Corps', 'Relief Force']
-    .map(findUnitId)
-    .filter(Boolean) as string[];
-  if (turkishFrontIds.length >= 2) {
-    const grpId = 'grp-turkey-thrace-front';
-    groups.push({
-      id: grpId,
-      name: 'Turkish Western Army Group',
-      kind: 'formation',
-      side: 'turkey',
-      members: turkishFrontIds.map((id) => ({ kind: 'unit', id })),
-      collapsed: false,
-      notes: 'Main Turkish field forces holding the Yambol–Strandzha–Lüleburgaz lines.',
-      reviewStatus: 'canon',
-    });
-    for (const u of enrichedUnits) {
-      if (turkishFrontIds.includes(u.id)) u.groupId = grpId;
-    }
-  }
+  registerGroup(
+    'grp-aegean-taskforce',
+    '3rd Naval Legion — Vidmar',
+    'compact',
+    ['3rd Naval Legion · Vidmar', '9 Flt · Bora / Jugo', '7 Flt · Radič', '8 Flt · Kovač'],
+    'Admiral Vidmar’s Eastern Med Naval Legion: carriers Bora, Jugo & Tramontana plus Aegean surface blockade.'
+  );
+  registerGroup(
+    'grp-turkey-thrace-front',
+    'Turkish 1st Army Group',
+    'turkey',
+    ['1st Army', 'III Corps', 'Relief Force'],
+    'Main Turkish field forces holding the Yambol–Strandzha–Lüleburgaz lines.'
+  );
+  registerGroup(
+    'grp-africa-dux-lattice',
+    'Africa Command — The Dux',
+    'compact',
+    ['The Dux — Africa HQ', 'Dux Fwd HQ · Ghadames', 'Biskra Containment Gar.', 'Junction 3/38 Corridor MPs'],
+    'Tripoli colonial capital command overseeing the Sahara Lattice, Ghadames signals, and Biskra Octagon.'
+  );
+  registerGroup(
+    'grp-southern-picket',
+    'Southern Picket & Fezzan Watch',
+    'compact',
+    ['Southern Picket Rangers', 'Zella Oilfield QRF'],
+    'Deep-desert Ranger & oilfield QRF holding Fort Gardel and the Tassili–Tadrart sealed perimeter.'
+  );
 
-  // 4) Additional Relational Supply & Command Links
+  // 7) Rich Relational Supply, Command, Defense & Monitoring Graph (~18 edges)
   const edges: GraphEdge[] = [...(cloned.edges || [])];
-  const syracuseId = findUnitId('2nd Legion — Syracuse');
-  const maltaId = findUnitId('Malta Fortress Grp');
-  const thraceCmdId = findUnitId('Thrace Cmd');
-  const ploiestiGuardId = findUnitId('Ploiești Oil Guard');
-  const alexGarId = findUnitId('Alexandria Prot. Gar.');
-  const suezId = findUnitId('Suez Canal Watch');
+  let edgeSeq = 1;
+  const link = (
+    relation: GraphEdge['relation'],
+    fromKind: GraphEdge['fromKind'],
+    fromId: string | undefined,
+    toKind: GraphEdge['toKind'],
+    toId: string | undefined,
+    label: string,
+    weight?: number
+  ) => {
+    if (!fromId || !toId) return;
+    edges.push({
+      id: `edge-it2-${edgeSeq++}`,
+      relation,
+      fromKind,
+      fromId,
+      toKind,
+      toId,
+      label,
+      weight,
+    });
+  };
 
-  if (syracuseId && maltaId) {
-    edges.push({
-      id: 'edge-it2-1',
-      relation: 'commands',
-      fromKind: 'unit',
-      fromId: syracuseId,
-      toKind: 'unit',
-      toId: maltaId,
-      label: 'Central Med Hinge Command',
-    });
-  }
-  if (ploiestiGuardId && thraceCmdId) {
-    edges.push({
-      id: 'edge-it2-2',
-      relation: 'supplies',
-      fromKind: 'unit',
-      fromId: ploiestiGuardId,
-      toKind: 'unit',
-      toId: thraceCmdId,
-      label: 'Romanian Fuel Lifeline',
-      weight: 90,
-    });
-  }
-  if (alexGarId && suezId) {
-    edges.push({
-      id: 'edge-it2-3',
-      relation: 'supplies',
-      fromKind: 'unit',
-      fromId: alexGarId,
-      toKind: 'unit',
-      toId: suezId,
-      label: 'Delta–Canal Logistics',
-      weight: 85,
-    });
-  }
+  // Alpine Core → Fleets & Theatre
+  link('produces_for', 'node', findNodeId('Steklarna — Glass & Solenoids'), 'unit', findUnitId('1st Naval Legion · Pula'), 'Solenoid Fire-Control & Radios', 95);
+  link('commands', 'node', findNodeId('Nova Gorica Rotunda & Moot'), 'unit', findUnitId('Thrace Cmd'), 'Moot Theatre Mandate');
+  link('commands', 'unit', findUnitId('1st Naval Legion · Pula'), 'unit', findUnitId('2 Flt · Taranto'), 'Adriatic–Ionian Naval Legion');
+  link('commands', 'unit', findUnitId('2nd Naval Legion · Syracuse'), 'unit', findUnitId('Malta Fortress Grp'), 'Central Med Hinge Command');
+  link('commands', 'unit', findUnitId('3rd Naval Legion · Vidmar'), 'unit', findUnitId('Cyprus Forward Wing'), 'Eastern Med Air-Sea Cover');
+
+  // Thrace & Fuel Lifelines
+  link('supplies', 'unit', findUnitId('Ploiești Oil Guard'), 'unit', findUnitId('Thrace Cmd'), 'Romanian Crude & Rail Fuel', 90);
+  link('supplies', 'unit', findUnitId('Alexandria Prot. Gar.'), 'unit', findUnitId('Suez Canal Watch'), 'Delta–Canal Logistics', 85);
+  link('supplies', 'unit', findUnitId('Suez Canal Watch'), 'unit', findUnitId('3rd M-Expeditionary · Al Wajh'), 'Red Sea Convoys', 75);
+
+  // Africa Lattice & Biskra Chain
+  link('commands', 'unit', findUnitId('The Dux — Africa HQ'), 'unit', findUnitId('Dux Fwd HQ · Ghadames'), 'Tripoli → Ghadames Command');
+  link('commands', 'unit', findUnitId('Dux Fwd HQ · Ghadames'), 'unit', findUnitId('Biskra Containment Gar.'), 'Ziban Containment Authority');
+  link('supplies', 'unit', findUnitId('Junction 3/38 Corridor MPs'), 'unit', findUnitId('Biskra Containment Gar.'), 'Lattice Convoy & Water Feed', 85);
+  link('defends', 'unit', findUnitId('Biskra Containment Gar.'), 'node', findNodeId('Biskra Containment Fort'), 'Octagonal Road Fort Garrison');
+  link('supplies', 'node', findNodeId('Hassi Messaoud Basin'), 'unit', findUnitId('Junction 3/38 Corridor MPs'), 'Saharan Crude Pipeline', 95);
+
+  // Southern Picket & DISA Listening Net
+  link('commands', 'unit', findUnitId('Dux Fwd HQ · Ghadames'), 'unit', findUnitId('Southern Picket Rangers'), 'Picket Line Orders');
+  link('defends', 'unit', findUnitId('Southern Picket Rangers'), 'node', findNodeId('Fort Gardel'), 'Sealed Picket Anchor');
+  link('contested_by', 'node', findNodeId('Gary’s Neon Bar (DISA)'), 'unit', findUnitId('Dynastic Ghat Massing'), 'DISA Radio Intercepts');
+  link('contested_by', 'node', findNodeId('Gary’s Neon Bar (DISA)'), 'unit', findUnitId('Dynastic Air · Ghat'), 'Fezzan Airspace Watch');
+
+  // Spanish–Moroccan Proxy Pipeline
+  link('supplies', 'node', findNodeId('Sevilla Tank Works'), 'unit', findUnitId('Tangier Proxy Force'), 'Cádiz–Tangier Armour Pipeline', 70);
 
   return {
     ...cloned,
     id: 'age-y124-iter2',
     name: 'Spring, Year 124 — Iteration II',
-    eraLabel: 'Y124 · Reconciled Atlas',
+    eraLabel: 'Y124 · Canon Atlas',
     summary:
-      'Expanded & reconciled Spring Year 124 — water-routed sea corridors, complete Mediterranean–European forces (64 counters), and filled numeric stats across all 15 powers and 14 regions.',
+      'Canon-reconciled Spring Year 124 — 3 Naval Legions vs. Strelci Armies, Alpine Core (5.5M · Tolmin/Steklarna/Rotunda), Sahara Lattice & Biskra Octagon Blueprint, Southern Picket, Tero Lon’s Circuit, 3 Coupled Fronts, 5 Formation Groups & 21 Graph Links.',
     meta: {
       ...cloned.meta,
-      title: 'Thrace — Year 124 (Iteration II)',
-      turnLabel: 'Spring, Year 124 — Iteration II (Reconciled)',
+      title: 'The Compact — Year 124 (Canon Atlas)',
+      turnLabel: 'Spring, Year 124 — Before the Thaw',
       year: 124,
       season: 'spring',
       scripTrust: 8,
       notes:
-        'Full cartographic reconciliation: sea lanes follow real maritime straits, all powers & regions carry consistent numeric baselines, and every theatre displays its active formations.',
+        `[${ITERATION_124_REVISION}] Full world-bible reconciliation: Naval Legions vs. Strelci Armies, Core 5.5M + Inner 5.8M, North Africa Lattice, Biskra Road Fort blueprint, Southern Picket (Fort Gardel / Ghat / Gary's), Tero Lon's circuit, and Year 156 fixed horizon.`,
     },
     units: enrichedUnits,
+    nodes: reconciledNodes,
     lines: reconciledLines,
+    zones: reconciledZones,
+    coupledFronts,
     groups,
     edges,
     powers: buildReconciledPowers(),

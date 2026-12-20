@@ -367,6 +367,11 @@ function drawReviewBadge(
   ctx.restore();
 }
 
+function scaleFontSpec(font: string, factor: number): string {
+  if (Math.abs(factor - 1) < 0.01) return font;
+  return font.replace(/(\d+(?:\.\d+)?)px/, (_, px) => `${(Number(px) * factor).toFixed(1)}px`);
+}
+
 function drawNatoCounter(
   ctx: CanvasRenderingContext2D,
   u: MilitaryUnit,
@@ -374,10 +379,13 @@ function drawNatoCounter(
   sy: number,
   selected: boolean,
   dimmed: boolean,
-  showReview: boolean
+  showReview: boolean,
+  markerScale = 1,
+  textScale = 1,
+  isDarkStyle = false
 ) {
-  const w = 26;
-  const h = 18;
+  const w = 26 * markerScale;
+  const h = 18 * markerScale;
   const color = FACTION_COLORS[u.side] || '#6d4f9c';
 
   ctx.save();
@@ -405,10 +413,15 @@ function drawNatoCounter(
   ctx.setLineDash([]);
 
   if (u.echelon) {
-    ctx.fillStyle = '#1b1815';
-    ctx.font = '700 8.5px "JetBrains Mono", monospace';
+    ctx.fillStyle = isDarkStyle ? '#e4ecf5' : '#1b1815';
+    ctx.font = scaleFontSpec('700 8.5px "JetBrains Mono", monospace', Math.max(0.85, textScale));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
+    if (isDarkStyle) {
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = 'rgba(13, 19, 27, 0.9)';
+      ctx.strokeText(u.echelon, 0, -h / 2 - 2);
+    }
     ctx.fillText(u.echelon, 0, -h / 2 - 2);
   }
 
@@ -498,13 +511,13 @@ function drawNatoCounter(
   }
 
   if (u.label) {
-    ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
+    ctx.font = scaleFontSpec('600 10px "Plus Jakarta Sans", sans-serif', textScale);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(242, 234, 218, 0.92)';
+    ctx.strokeStyle = isDarkStyle ? 'rgba(13, 19, 27, 0.92)' : 'rgba(242, 234, 218, 0.92)';
     ctx.strokeText(u.label, 0, h / 2 + 3);
-    ctx.fillStyle = '#1f1a15';
+    ctx.fillStyle = isDarkStyle ? '#e6edf6' : '#1f1a15';
     ctx.fillText(u.label, 0, h / 2 + 3);
   }
 
@@ -1492,6 +1505,12 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           ctx.restore();
         }
 
+        const tScale = cfg.textScale ?? 1.0;
+        const mScale = cfg.markerScale ?? 1.0;
+        const lScale = cfg.lineWidthScale ?? 1.0;
+        const ovAlpha = cfg.overlayOpacity ?? 1.0;
+        const isDarkStyle = style === 'resource' || isDarkTheme;
+
         // 7. Lines
         for (const l of A.lines) {
           if (l.pts.length < 2) continue;
@@ -1514,6 +1533,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
 
           ctx.save();
           if (dimmed) ctx.globalAlpha = 0.2;
+          else ctx.globalAlpha = Math.max(0.3, ovAlpha);
           ctx.lineCap = 'round';
           ctx.lineJoin = 'round';
 
@@ -1528,18 +1548,18 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
 
           if (isSel) {
             ctx.strokeStyle = 'rgba(229, 190, 116, 0.78)';
-            ctx.lineWidth = 7;
+            ctx.lineWidth = 7 * lScale;
             strokePath();
           }
 
           if (l.category === 'front') {
             ctx.strokeStyle = FACTION_COLORS[l.side || 'turkey'] || '#b8502b';
-            ctx.lineWidth = 2.8;
+            ctx.lineWidth = 2.8 * lScale;
             strokePath();
           } else if (l.category === 'axis') {
             const col = FACTION_COLORS[l.side || 'compact'] || '#6d4f9c';
             ctx.strokeStyle = col;
-            ctx.lineWidth = 2.4;
+            ctx.lineWidth = 2.4 * lScale;
             ctx.setLineDash([9, 4]);
             strokePath();
             ctx.setLineDash([]);
@@ -1547,67 +1567,68 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             const [x2, y2] = spts[spts.length - 1];
             const ang = Math.atan2(y2 - y1, x2 - x1);
             ctx.fillStyle = col;
+            const head = 11 * Math.max(0.85, Math.sqrt(lScale));
             ctx.beginPath();
             ctx.moveTo(x2, y2);
-            ctx.lineTo(x2 - 11 * Math.cos(ang - 0.42), y2 - 11 * Math.sin(ang - 0.42));
-            ctx.lineTo(x2 - 11 * Math.cos(ang + 0.42), y2 - 11 * Math.sin(ang + 0.42));
+            ctx.lineTo(x2 - head * Math.cos(ang - 0.42), y2 - head * Math.sin(ang - 0.42));
+            ctx.lineTo(x2 - head * Math.cos(ang + 0.42), y2 - head * Math.sin(ang + 0.42));
             ctx.closePath();
             ctx.fill();
           } else if (l.category === 'supply') {
             ctx.strokeStyle = '#c44b84';
-            ctx.lineWidth = 2.4;
+            ctx.lineWidth = 2.4 * lScale;
             ctx.setLineDash([6, 4]);
             strokePath();
             ctx.setLineDash([]);
           } else if (l.category === 'border') {
-            ctx.strokeStyle = '#473623';
-            ctx.lineWidth = 1.9;
+            ctx.strokeStyle = isDarkStyle ? '#9db0c4' : '#473623';
+            ctx.lineWidth = 1.9 * lScale;
             ctx.setLineDash([8, 4, 2, 4]);
             strokePath();
             ctx.setLineDash([]);
           } else if (l.category === 'rail') {
-            ctx.strokeStyle = '#3b3329';
-            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = isDarkStyle ? '#9aa9ba' : '#3b3329';
+            ctx.lineWidth = 1.5 * lScale;
             strokePath();
-            ctx.lineWidth = 4.2;
+            ctx.lineWidth = 4.2 * lScale;
             ctx.setLineDash([1.2, 6]);
             strokePath();
             ctx.setLineDash([]);
           } else if (l.category === 'route') {
             const isSea = l.subtype === 'sea';
-            ctx.strokeStyle = isSea ? '#285a7a' : '#855a2c';
-            ctx.lineWidth = isSea ? 1.5 : 1.7;
+            ctx.strokeStyle = isSea ? (isDarkStyle ? '#6da9cc' : '#285a7a') : (isDarkStyle ? '#cfa269' : '#855a2c');
+            ctx.lineWidth = (isSea ? 1.5 : 1.7) * lScale;
             ctx.setLineDash(isSea ? [6, 5] : l.subtype === 'build' ? [2, 4] : []);
             strokePath();
             ctx.setLineDash([]);
           } else if (l.category === 'cargo') {
             ctx.strokeStyle = CARGO_COLORS[l.subtype || 'crude'] || '#5b5224';
-            ctx.lineWidth = 2.2;
+            ctx.lineWidth = 2.2 * lScale;
             ctx.setLineDash([10, 4]);
             strokePath();
             ctx.setLineDash([]);
           } else if (l.category === 'oilFlow') {
             ctx.strokeStyle = OIL_COLORS.flow || '#916d22';
-            ctx.lineWidth = 2;
+            ctx.lineWidth = 2 * lScale;
             ctx.setLineDash([7, 4]);
             strokePath();
             ctx.setLineDash([]);
           } else if (l.category === 'fourthPack') {
             ctx.strokeStyle = '#7b2236';
-            ctx.lineWidth = 1.8;
+            ctx.lineWidth = 1.8 * lScale;
             ctx.setLineDash([3, 4]);
             strokePath();
             ctx.setLineDash([]);
           } else if (l.category === 'houseLine') {
             ctx.strokeStyle =
               l.subtype === 'column' ? '#8c3128' : l.subtype === 'quiet' ? '#49526e' : '#9c6c36';
-            ctx.lineWidth = l.subtype === 'guarantee' ? 2.2 : 1.7;
+            ctx.lineWidth = (l.subtype === 'guarantee' ? 2.2 : 1.7) * lScale;
             ctx.setLineDash(l.subtype === 'quiet' ? [2, 5] : [7, 3]);
             strokePath();
             ctx.setLineDash([]);
           } else {
             ctx.strokeStyle = '#c99f57';
-            ctx.lineWidth = 2.4;
+            ctx.lineWidth = 2.4 * lScale;
             ctx.setLineDash([6, 4]);
             strokePath();
             ctx.setLineDash([]);
@@ -1615,13 +1636,13 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
 
           const mid = spts[Math.floor(spts.length / 2)];
           if ((cam.k >= 1.8 || isSel || isFlagged) && l.label) {
-            ctx.font = '600 9.5px "Plus Jakarta Sans", sans-serif';
+            ctx.font = scaleFontSpec('600 9.5px "Plus Jakarta Sans", sans-serif', tScale);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'bottom';
             ctx.lineWidth = 3;
-            ctx.strokeStyle = 'rgba(240, 232, 215, 0.88)';
+            ctx.strokeStyle = isDarkStyle ? 'rgba(13, 19, 27, 0.92)' : 'rgba(240, 232, 215, 0.88)';
             ctx.strokeText(l.label, mid[0], mid[1] - 5);
-            ctx.fillStyle = '#241e18';
+            ctx.fillStyle = isDarkStyle ? '#dde6f0' : '#241e18';
             ctx.fillText(l.label, mid[0], mid[1] - 5);
           }
           ctx.restore();
@@ -1632,10 +1653,9 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
         }
 
         // 8. Sea, Ocean, Desert, Country & Wider-World Capital labels (auto-contrasted for dark Resource style!)
-        const isDarkStyle = style === 'resource' || isDarkTheme;
         if ((L.worldBorders || style === 'gallery' || style === 'resource') && cam.k < 3.6 && cfg.labelDensity !== 'minimal') {
           ctx.save();
-          ctx.font = '500 10px "Fraunces", Georgia, serif';
+          ctx.font = scaleFontSpec('500 10px "Fraunces", Georgia, serif', tScale);
           ctx.fillStyle = isDarkStyle
             ? 'rgba(220, 226, 232, 0.42)'
             : 'rgba(78, 65, 48, 0.5)';
@@ -1657,7 +1677,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           const [sx, sy] = toScr(coord[0], coord[1]);
           if (sx < -140 || sx > width + 140 || sy < -40 || sy > height + 40) continue;
           const isDesert = name === 'SAHARA' || name === 'ARABIAN DESERT';
-          ctx.font = `italic 500 ${Math.max(9, Math.min(16, sz * Math.sqrt(Math.max(0.55, cam.k))))}px "Fraunces", Georgia, serif`;
+          ctx.font = `italic 500 ${(Math.max(9, Math.min(16, sz * Math.sqrt(Math.max(0.55, cam.k)))) * tScale).toFixed(1)}px "Fraunces", Georgia, serif`;
           ctx.fillStyle = isDarkStyle
             ? isDesert
               ? 'rgba(218, 200, 168, 0.3)'
@@ -1670,7 +1690,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           ctx.fillText(name, sx, sy);
         }
 
-        ctx.font = 'italic 500 11px "Fraunces", Georgia, serif';
+        ctx.font = scaleFontSpec('italic 500 11px "Fraunces", Georgia, serif', tScale);
         ctx.fillStyle = isDarkStyle
           ? 'rgba(166, 198, 218, 0.48)'
           : style === 'maritime'
@@ -1692,23 +1712,26 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             const [sx, sy] = toScr(cap.lon, cap.lat);
             if (sx < -60 || sx > width + 60 || sy < -20 || sy > height + 20) continue;
             ctx.beginPath();
-            ctx.arc(sx, sy, cap.major ? 2.5 : 1.8, 0, Math.PI * 2);
+            ctx.arc(sx, sy, (cap.major ? 2.5 : 1.8) * mScale, 0, Math.PI * 2);
             ctx.fillStyle = isDarkStyle ? '#d8dde2' : '#5c5243';
             ctx.fill();
             ctx.strokeStyle = isDarkStyle ? 'rgba(32, 42, 50, 0.85)' : 'rgba(244, 238, 226, 0.85)';
             ctx.lineWidth = 1;
             ctx.stroke();
 
-            ctx.font = cap.major
-              ? '500 10px "Plus Jakarta Sans", sans-serif'
-              : '500 9px "Plus Jakarta Sans", sans-serif';
+            ctx.font = scaleFontSpec(
+              cap.major
+                ? '500 10px "Plus Jakarta Sans", sans-serif'
+                : '500 9px "Plus Jakarta Sans", sans-serif',
+              tScale
+            );
             ctx.textAlign = 'left';
             ctx.textBaseline = 'middle';
             ctx.lineWidth = 2.6;
             ctx.strokeStyle = isDarkStyle ? 'rgba(36, 44, 52, 0.86)' : 'rgba(240, 233, 220, 0.86)';
-            ctx.strokeText(cap.name, sx + 5.5, sy);
+            ctx.strokeText(cap.name, sx + 5.5 * mScale, sy);
             ctx.fillStyle = isDarkStyle ? '#e6eaee' : '#3f382e';
-            ctx.fillText(cap.name, sx + 5.5, sy);
+            ctx.fillText(cap.name, sx + 5.5 * mScale, sy);
           }
           ctx.restore();
         }
@@ -1763,11 +1786,12 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
         // 9. Regions & Refined Cartographic Country Economy Plaques
         if (L.regions) {
           ctx.save();
+          ctx.globalAlpha = ovAlpha;
           for (const r of A.regions) {
             const [sx, sy] = toScr(r.p[0], r.p[1]);
             if (sx < -100 || sx > width + 100 || sy < -40 || sy > height + 40) continue;
             const col = FACTION_COLORS[r.side] || '#6b5c42';
-            ctx.font = '700 11px "Fraunces", Georgia, serif';
+            ctx.font = scaleFontSpec('700 11px "Fraunces", Georgia, serif', tScale);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.lineWidth = 3.2;
@@ -1785,10 +1809,10 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
               .filter(Boolean)
               .join(' · ');
             if (stats) {
-              ctx.font = '600 9px "JetBrains Mono", monospace';
-              ctx.strokeText(stats, sx, sy + 13);
+              ctx.font = scaleFontSpec('600 9px "JetBrains Mono", monospace', tScale);
+              ctx.strokeText(stats, sx, sy + 13 * tScale);
               ctx.fillStyle = isDarkStyle ? '#b4c3d4' : '#332b20';
-              ctx.fillText(stats, sx, sy + 13);
+              ctx.fillText(stats, sx, sy + 13 * tScale);
             }
           }
           ctx.restore();
@@ -1796,12 +1820,12 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
 
         if (L.powers) {
           ctx.save();
+          ctx.globalAlpha = ovAlpha;
           const maxOut = Math.max(1, ...A.powers.map((x) => Number(x.out) || 0));
           for (const pw of A.powers) {
             const [sx, sy] = toScr(pw.p[0], pw.p[1]);
             if (sx < -120 || sx > width + 120 || sy < -45 || sy > height + 45) continue;
             const col = FACTION_COLORS[pw.side] || '#7c8a96';
-            // Clean Title-Case formatting so country names feel engraved rather than shouted
             const titleName = pw.n
               .toLowerCase()
               .replace(/\b\w/g, (ch) => ch.toUpperCase());
@@ -1811,16 +1835,17 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             const steelTxt = typeof pw.steel === 'number' ? `${pw.steel}Mt` : String(pw.steel || '—');
             const sub = `${popTxt} · ${outTxt} · ${steelTxt}`;
 
-            ctx.font = '600 10.5px "Fraunces", Georgia, serif';
-            const w1 = ctx.measureText(titleName).width + 10;
-            ctx.font = '500 8.5px "JetBrains Mono", monospace';
+            const titleFont = scaleFontSpec('600 10.5px "Fraunces", Georgia, serif', tScale);
+            const subFont = scaleFontSpec('500 8.5px "JetBrains Mono", monospace', tScale);
+            ctx.font = titleFont;
+            const w1 = ctx.measureText(titleName).width + 10 * tScale;
+            ctx.font = subFont;
             const w2 = ctx.measureText(sub).width;
-            const bw = Math.max(w1, w2) + 18;
-            const bh = 31;
+            const bw = Math.max(w1, w2) + 18 * tScale;
+            const bh = 31 * tScale;
             const bx = sx - bw / 2;
             const by = sy - bh / 2;
 
-            // Gentle collision skip when zoomed way out so plaques stay airy & readable
             let overlaps = false;
             for (const [ox, oy, ow, oh] of placedBoxes) {
               if (bx < ox + ow + 4 && bx + bw + 4 > ox && by < oy + oh + 4 && by + bh + 4 > oy) {
@@ -1831,7 +1856,6 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             if (overlaps && cam.k < 1.3) continue;
             placedBoxes.push([bx, by, bw, bh]);
 
-            // Soft cartographic engraved plate (frosted vellum in light, calm translucent slate in dark)
             ctx.beginPath();
             ctx.roundRect(bx, by, bw, bh, 7);
             ctx.fillStyle = isDarkStyle
@@ -1844,34 +1868,30 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             ctx.lineWidth = 0.85;
             ctx.stroke();
 
-            // Subtle proportional output hairline bar along bottom edge
             const barW = Math.max(8, (bw - 14) * Math.min(1, outNum / maxOut));
             ctx.fillStyle = col;
-            ctx.globalAlpha = isDarkStyle ? 0.62 : 0.48;
+            ctx.globalAlpha = (isDarkStyle ? 0.62 : 0.48) * ovAlpha;
             ctx.beginPath();
-            ctx.roundRect(bx + 7, by + bh - 4, barW, 2, 1);
+            ctx.roundRect(bx + 7, by + bh - 4 * tScale, barW, 2 * tScale, 1);
             ctx.fill();
-            ctx.globalAlpha = 1;
+            ctx.globalAlpha = ovAlpha;
 
-            // Delicate faction dot + country title
-            const titleTotalW = ctx.measureText(titleName).width;
-            ctx.font = '600 10.5px "Fraunces", Georgia, serif';
+            ctx.font = titleFont;
             const measuredTitle = ctx.measureText(titleName).width;
-            const dotX = sx - measuredTitle / 2 - 5;
+            const dotX = sx - measuredTitle / 2 - 5 * tScale;
             ctx.beginPath();
-            ctx.arc(dotX, by + 9.5, 2.3, 0, Math.PI * 2);
+            ctx.arc(dotX, by + 9.5 * tScale, 2.3 * tScale, 0, Math.PI * 2);
             ctx.fillStyle = col;
             ctx.fill();
 
             ctx.fillStyle = isDarkStyle ? '#e6edf5' : '#26292d';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'top';
-            ctx.fillText(titleName, sx + 3, by + 4);
-            void titleTotalW;
+            ctx.fillText(titleName, sx + 3 * tScale, by + 4 * tScale);
 
             ctx.fillStyle = isDarkStyle ? '#9db2c7' : '#655c4d';
-            ctx.font = '500 8.5px "JetBrains Mono", monospace';
-            ctx.fillText(sub, sx, by + 16.5);
+            ctx.font = subFont;
+            ctx.fillText(sub, sx, by + 16.5 * tScale);
           }
           ctx.restore();
         }
@@ -1886,9 +1906,10 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           align: CanvasTextAlign = 'left',
           force = false
         ) => {
-          ctx.font = font;
-          const tw = ctx.measureText(text).width + 4;
-          const th = 12;
+          const scaledFont = scaleFontSpec(font, tScale);
+          ctx.font = scaledFont;
+          const tw = ctx.measureText(text).width + 4 * tScale;
+          const th = 12 * tScale;
           const bx = align === 'center' ? x - tw / 2 : align === 'right' ? x - tw : x;
           const by = y - th / 2;
           if (!force) {
@@ -1901,7 +1922,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           placedBoxes.push([bx, by, tw, th]);
           ctx.textAlign = align;
           ctx.textBaseline = 'middle';
-          ctx.lineWidth = 2.8;
+          ctx.lineWidth = Math.max(2.6, 2.8 * tScale);
           ctx.strokeStyle = isDarkStyle
             ? 'rgba(15, 21, 29, 0.92)'
             : 'rgba(238, 229, 211, 0.9)';
@@ -2365,7 +2386,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             if (sx < -40 || sx > width + 40 || sy < -40 || sy > height + 40) continue;
             const isSel = (sel?.kind === 'unit' && sel.id === u.id) || multiSet.has(`unit:${u.id}`);
             const dimmed = flagFocus && !isFlagged && !isSel;
-            drawNatoCounter(ctx, u, sx, sy, isSel, dimmed, L.reviewFlags);
+            drawNatoCounter(ctx, u, sx, sy, isSel, dimmed, L.reviewFlags, mScale, tScale, isDarkStyle);
           }
         }
 

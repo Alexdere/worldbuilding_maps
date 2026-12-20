@@ -3,6 +3,7 @@ import {
   Check,
   CheckCheck,
   Code2,
+  Eye,
   Gauge,
   GitBranch,
   Play,
@@ -19,10 +20,12 @@ import {
   auditAgeIntegrity,
   DEFAULT_RUNTIME_CONFIG,
   RUNTIME_PRESETS,
+  VISIBILITY_PRESETS,
   type BaseMapQuality,
   type LabelDensity,
   type PerfTelemetry,
   type RuntimeConfig,
+  type UiTextScale,
 } from '../../engine/config';
 import { analyzeSupplyNetwork } from '../../engine/graph';
 import {
@@ -43,7 +46,7 @@ import type {
 } from '../../types/world';
 
 interface SettingsStudioProps {
-  initialSection?: 'theater' | 'growth' | 'topology' | 'api' | 'debug';
+  initialSection?: 'theater' | 'growth' | 'topology' | 'api' | 'visibility' | 'debug';
   age: AgeEra;
   proposals: PendingProposal[];
   commandLog: CommandLogEntry[];
@@ -88,7 +91,7 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
   onSelectOnMap,
   onFlyToMap,
 }) => {
-  const [section, setSection] = useState<'theater' | 'growth' | 'topology' | 'api' | 'debug'>(
+  const [section, setSection] = useState<'theater' | 'growth' | 'topology' | 'api' | 'visibility' | 'debug'>(
     initialSection
   );
   const [jsonInput, setJsonInput] = useState<string>(() =>
@@ -151,6 +154,7 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
                   label: `Command API${proposals.length ? ` (${proposals.length})` : ''}`,
                   Icon: Code2,
                 },
+                { id: 'visibility', label: 'Visibility & Readability', Icon: Eye },
                 { id: 'debug', label: 'Debug & Optimize', Icon: Gauge },
               ] as const
             ).map(({ id, label, Icon }) => (
@@ -941,6 +945,210 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
                         ? 'Default'
                         : 'Custom'}
                     </div>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {section === 'visibility' && (
+            <>
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <h2 className="font-display text-2xl font-semibold text-[#24272b]">
+                    Visibility &amp; Readability
+                  </h2>
+                  <p className="mt-1 text-sm text-[#64686c]">
+                    Scale map text, NATO counters, line weights, overlay opacity, and UI typography live — no Chrome zoom required.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateRuntimeConfig({
+                      textScale: 1.0,
+                      markerScale: 1.0,
+                      lineWidthScale: 1.0,
+                      overlayOpacity: 1.0,
+                      labelDensity: 'balanced',
+                      uiScale: 'normal',
+                    })
+                  }
+                  className="rounded-xl border border-[#2c2f33]/14 bg-[#fbf9f4] px-3 py-1.5 text-xs font-medium text-[#3c4045] hover:bg-[#ebe6dc] transition-colors"
+                >
+                  Reset Visibility
+                </button>
+              </div>
+
+              {/* 1-Click Readability Presets */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {(Object.keys(VISIBILITY_PRESETS) as Array<keyof typeof VISIBILITY_PRESETS>).map((key) => {
+                  const preset = VISIBILITY_PRESETS[key];
+                  const active =
+                    Math.abs(runtimeConfig.textScale - (preset.patch.textScale ?? 1)) < 0.04 &&
+                    Math.abs(runtimeConfig.markerScale - (preset.patch.markerScale ?? 1)) < 0.04;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => onUpdateRuntimeConfig(preset.patch)}
+                      className={`rounded-2xl border p-4 text-left transition-all ${
+                        active
+                          ? 'border-[#8c7042] bg-[#f4efe3] shadow-sm'
+                          : 'border-[#2c2f33]/10 bg-[#f6f3ec] hover:border-[#2c2f33]/25'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-[#24272b]">{preset.label}</span>
+                        {active && (
+                          <span className="font-mono-num text-[10px] font-semibold text-[#7b6137]">
+                            Active
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 text-[11px] leading-relaxed text-[#64686c]">
+                        {preset.desc}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Fine Visibility Sliders */}
+              <div className="rounded-2xl border border-[#2c2f33]/10 bg-[#f6f3ec] p-6 space-y-5">
+                <div className="text-xs font-semibold text-[#24272b]">
+                  Map Typography &amp; Cartographic Scaling
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#555a5e]">Map Text Size (Cities, Units, Plaques, Seas)</span>
+                      <span className="font-mono-num font-semibold text-[#7b6137]">
+                        {Math.round((runtimeConfig.textScale ?? 1) * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.75}
+                      max={1.85}
+                      step={0.05}
+                      value={runtimeConfig.textScale ?? 1}
+                      onChange={(e) =>
+                        onUpdateRuntimeConfig({ textScale: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#8c7042]"
+                    />
+                    <div className="mt-1 flex justify-between text-[10px] text-[#7b7f82]">
+                      <span>75% Compact</span>
+                      <span>100%</span>
+                      <span>185% Large Print</span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#555a5e]">NATO Counter &amp; Marker Scale</span>
+                      <span className="font-mono-num font-semibold text-[#7b6137]">
+                        {Math.round((runtimeConfig.markerScale ?? 1) * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.75}
+                      max={1.6}
+                      step={0.05}
+                      value={runtimeConfig.markerScale ?? 1}
+                      onChange={(e) =>
+                        onUpdateRuntimeConfig({ markerScale: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#8c7042]"
+                    />
+                    <div className="mt-1 flex justify-between text-[10px] text-[#7b7f82]">
+                      <span>75% Fine</span>
+                      <span>100%</span>
+                      <span>160% Bold</span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#555a5e]">Route, Front &amp; Supply Line Thickness</span>
+                      <span className="font-mono-num font-semibold text-[#7b6137]">
+                        {Math.round((runtimeConfig.lineWidthScale ?? 1) * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.65}
+                      max={2.0}
+                      step={0.05}
+                      value={runtimeConfig.lineWidthScale ?? 1}
+                      onChange={(e) =>
+                        onUpdateRuntimeConfig({ lineWidthScale: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#8c7042]"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#555a5e]">Overlay &amp; Plaque Opacity</span>
+                      <span className="font-mono-num font-semibold text-[#7b6137]">
+                        {Math.round((runtimeConfig.overlayOpacity ?? 1) * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.35}
+                      max={1.0}
+                      step={0.05}
+                      value={runtimeConfig.overlayOpacity ?? 1}
+                      onChange={(e) =>
+                        onUpdateRuntimeConfig({ overlayOpacity: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#8c7042]"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#2c2f33]/8">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[#555a5e]">
+                      Map Label Density
+                    </label>
+                    <select
+                      value={runtimeConfig.labelDensity}
+                      onChange={(e) =>
+                        onUpdateRuntimeConfig({
+                          labelDensity: e.target.value as LabelDensity,
+                        })
+                      }
+                      className={inputCls}
+                    >
+                      <option value="minimal">Minimal (Key Hubs Only)</option>
+                      <option value="balanced">Balanced Atlas</option>
+                      <option value="dense">Dense Gazetteer</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[#555a5e]">
+                      Studio UI Interface Text Size
+                    </label>
+                    <select
+                      value={runtimeConfig.uiScale ?? 'normal'}
+                      onChange={(e) =>
+                        onUpdateRuntimeConfig({
+                          uiScale: e.target.value as UiTextScale,
+                        })
+                      }
+                      className={inputCls}
+                    >
+                      <option value="normal">Normal (100%)</option>
+                      <option value="comfortable">Comfortable (108%)</option>
+                      <option value="large">Large Print (116%)</option>
+                    </select>
                   </div>
                 </div>
               </div>

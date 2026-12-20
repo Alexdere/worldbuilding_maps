@@ -8,7 +8,11 @@ import powersRaw from './powers.json';
 import { DEFAULT_GROWTH_CONFIG } from '../engine/math';
 import { createStarterScenarios } from '../engine/scenarios';
 import { buildCoupledFrontFromArc } from '../engine/topology';
-import { buildIteration124Age } from './iteration124';
+import {
+  buildBiskraFortPlan,
+  buildExpandedTimeline124,
+  buildIteration124Age,
+} from './iteration124';
 import type {
   AgeEra,
   BookmarkView,
@@ -1214,8 +1218,10 @@ export function buildBaselineAge124(): {
 }
 
 export function buildSeedWorld(): WorldState {
-  const { age, localPlans, timeline } = buildBaselineAge124();
+  const { age, localPlans } = buildBaselineAge124();
   const iter2 = buildIteration124Age(age);
+  const biskraPlan = buildBiskraFortPlan();
+  const expandedTimeline = buildExpandedTimeline124();
   const baselineAge: AgeEra = {
     ...age,
     name: 'Spring, Year 124 (Baseline)',
@@ -1230,8 +1236,11 @@ export function buildSeedWorld(): WorldState {
     activeAgeId: iter2.id,
     ages: [iter2, baselineAge],
     catalog: buildDefaultCatalog(),
-    localPlans,
-    timeline,
+    localPlans: {
+      ...localPlans,
+      [biskraPlan.id]: biskraPlan,
+    },
+    timeline: expandedTimeline,
     snapshots: [],
     proposals: [],
     scenarios: createStarterScenarios(iter2.id),

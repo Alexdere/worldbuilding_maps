@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Moon, Sun } from 'lucide-react';
+import { Compass, Moon, Sun, Type } from 'lucide-react';
 import { EarthScoutStudio } from './components/earth/EarthScoutStudio';
 import { AgeSwitcherBar } from './components/map/AgeSwitcherBar';
+import { AtlasTourBar } from './components/map/AtlasTourBar';
 import { CreateAgeModal } from './components/map/CreateAgeModal';
 import { EntityInspector } from './components/map/EntityInspector';
 import { LocalPlanModal } from './components/map/LocalPlanModal';
@@ -16,6 +17,7 @@ import {
 } from './components/map/SituationMapCanvas';
 import { TerrainIntelCard } from './components/map/TerrainIntelCard';
 import { VerdBar } from './components/map/VerdBar';
+import { VisibilityQuickPopover } from './components/map/VisibilityQuickPopover';
 import { Omnibar } from './components/Omnibar';
 import { ScenarioPlayer } from './components/scenario/ScenarioPlayer';
 import { PowersTechStudio } from './components/studios/PowersTechStudio';
@@ -24,6 +26,7 @@ import { SettingsStudio } from './components/studios/SettingsStudio';
 import { TimelineStudio } from './components/studios/TimelineStudio';
 import type { LedgerSheetId } from './components/studios/WorldLedgerSheet';
 import { WorldFileModal } from './components/WorldFileModal';
+import { ATLAS_TOUR_STOPS, type TourActionKind } from './data/atlasTour';
 import {
   createInitialLayers,
   FACTION_LABELS,
@@ -140,7 +143,7 @@ export default function App() {
   const [regionsInitialMode, setRegionsInitialMode] = useState<'regions' | 'oob' | 'ledger'>('regions');
   const [regionsInitialSheet, setRegionsInitialSheet] = useState<LedgerSheetId>('units');
   const [settingsInitialSection, setSettingsInitialSection] = useState<
-    'theater' | 'growth' | 'topology' | 'api' | 'debug'
+    'theater' | 'growth' | 'topology' | 'api' | 'visibility' | 'debug'
   >('theater');
 
   const openSpreadsheet = useCallback((sheet: LedgerSheetId = 'units') => {
@@ -150,7 +153,7 @@ export default function App() {
   }, []);
 
   const openSettingsSection = useCallback(
-    (sec: 'theater' | 'growth' | 'topology' | 'api' | 'debug') => {
+    (sec: 'theater' | 'growth' | 'topology' | 'api' | 'visibility' | 'debug') => {
       setSettingsInitialSection(sec);
       setActiveTab('settings');
     },
@@ -161,6 +164,10 @@ export default function App() {
   const [perfTelemetry, setPerfTelemetry] = useState<PerfTelemetry | null>(null);
   const [cacheEpoch, setCacheEpoch] = useState(0);
   const [verdFocusSignal, setVerdFocusSignal] = useState(0);
+  const [visibilityPopoverOpen, setVisibilityPopoverOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourIndex, setTourIndex] = useState(0);
+  const [tourAutoStyle, setTourAutoStyle] = useState(true);
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
@@ -178,6 +185,11 @@ export default function App() {
       // Ignore storage failures
     }
   }, [darkMode]);
+
+  useEffect(() => {
+    const scaleMap = { normal: '100%', comfortable: '108%', large: '116%' };
+    document.documentElement.style.fontSize = scaleMap[runtimeConfig.uiScale ?? 'normal'];
+  }, [runtimeConfig.uiScale]);
 
   useEffect(() => {
     const onQuotaExceeded = () => setGmpQuotaExceeded(true);
@@ -398,6 +410,31 @@ export default function App() {
           });
           return;
         }
+        if (keyLower === 't' && !scenarioPlayerOpen) {
+          e.preventDefault();
+          setTourOpen((prev) => {
+            const next = !prev;
+            if (next) {
+              setActiveTab('map');
+              setRailCollapsed(true);
+              setSelection(null);
+            }
+            return next;
+          });
+          return;
+        }
+        if (tourOpen && !scenarioPlayerOpen) {
+          if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            setTourIndex((i) => Math.min(ATLAS_TOUR_STOPS.length - 1, i + 1));
+            return;
+          }
+          if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            setTourIndex((i) => Math.max(0, i - 1));
+            return;
+          }
+        }
         if (keyLower === 'g' && multiSelection.length >= 2) {
           e.preventDefault();
           handleGroupMultiSelection();
@@ -407,10 +444,12 @@ export default function App() {
 
       if (e.key === 'Escape') {
         if (contextMenu) setContextMenu(null);
+        else if (visibilityPopoverOpen) setVisibilityPopoverOpen(false);
         else if (commandPaletteOpen) setCommandPaletteOpen(false);
         else if (openPlanId) setOpenPlanId(null);
         else if (createAgeOpen) setCreateAgeOpen(false);
         else if (fileModalOpen) setFileModalOpen(false);
+        else if (tourOpen) setTourOpen(false);
         else if (multiSelection.length > 0 || activeGeoBox) {
           setMultiSelection([]);
           setActiveGeoBox(null);
@@ -434,10 +473,12 @@ export default function App() {
     activeTab,
     scenarioPlayerOpen,
     contextMenu,
+    visibilityPopoverOpen,
     commandPaletteOpen,
     openPlanId,
     createAgeOpen,
     fileModalOpen,
+    tourOpen,
     multiSelection.length,
     activeGeoBox,
     tool,
@@ -450,7 +491,7 @@ export default function App() {
     handleGroupMultiSelection,
   ]);
 
-  const applyLens = (lens: LensId) => {
+  const applyLens = useCallback((lens: LensId) => {
     const activeSet = new Set(LENS_PRESETS[lens]);
     setLayers((prev) => {
       const next = { ...prev };
@@ -460,7 +501,60 @@ export default function App() {
       return next;
     });
     setActiveLens(lens);
-  };
+  }, []);
+
+  // Fly camera & optionally sync style/lens whenever Guided Atlas Tour changes stop
+  useEffect(() => {
+    if (!tourOpen || activeTab !== 'map' || scenarioPlayerOpen) return;
+    const stop = ATLAS_TOUR_STOPS[tourIndex];
+    if (!stop) return;
+    if (tourAutoStyle) {
+      setGalleryClean(false);
+      setMapStyle(stop.mapStyle);
+      applyLens(stop.lens);
+    }
+    const timer = window.setTimeout(() => {
+      mapRef.current?.flyTo(stop.lon, stop.lat, stop.zoom);
+    }, 55);
+    return () => window.clearTimeout(timer);
+  }, [tourOpen, tourIndex, tourAutoStyle, activeTab, scenarioPlayerOpen, applyLens]);
+
+  const handleStartTour = useCallback(() => {
+    setScenarioPlayerOpen(false);
+    setVisibilityPopoverOpen(false);
+    setRailCollapsed(true);
+    setSelection(null);
+    setActiveTab('map');
+    setTourIndex(0);
+    setTourOpen(true);
+  }, []);
+
+  const handleTourAction = useCallback(
+    (action: TourActionKind) => {
+      switch (action.type) {
+        case 'openPlan':
+          setOpenPlanId(action.planId);
+          break;
+        case 'launchScenario':
+          setTourOpen(false);
+          setActiveScenarioId(action.scenarioId);
+          setScenarioPlayerOpen(true);
+          break;
+        case 'openSpreadsheet':
+          setTourOpen(false);
+          openSpreadsheet(action.sheet);
+          break;
+        case 'openTimeline':
+          setTourOpen(false);
+          setActiveTab('timeline');
+          break;
+        case 'openVisibility':
+          setVisibilityPopoverOpen(true);
+          break;
+      }
+    },
+    [openSpreadsheet]
+  );
 
   const toggleLayer = (key: LayerKey) => {
     setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -987,6 +1081,34 @@ export default function App() {
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
+            onClick={() => (tourOpen ? setTourOpen(false) : handleStartTour())}
+            title="Start Guided World Tour (T)"
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              tourOpen
+                ? 'border-[#8c7042] bg-[#8c7042]/16 text-[#7b6137]'
+                : 'border-[#2c2f33]/12 bg-[#fbf9f4]/70 text-[#52575b] hover:text-[#24272b]'
+            }`}
+          >
+            <Compass className="h-3.5 w-3.5" />
+            <span>Tour</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setVisibilityPopoverOpen((v) => !v)}
+            title="Map Text Size & Visibility Controls"
+            className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              visibilityPopoverOpen || Math.abs((runtimeConfig.textScale ?? 1) - 1) > 0.04
+                ? 'border-[#8c7042] bg-[#8c7042]/16 text-[#7b6137]'
+                : 'border-[#2c2f33]/12 bg-[#fbf9f4]/70 text-[#52575b] hover:text-[#24272b]'
+            }`}
+          >
+            <Type className="h-3.5 w-3.5" />
+            <span className="font-mono-num text-[11px]">
+              {Math.round((runtimeConfig.textScale ?? 1) * 100)}%
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={() => setDarkMode((d) => !d)}
             title={darkMode ? 'Switch to Light Studio' : 'Switch to Dark Mode'}
             className="flex items-center justify-center rounded-xl border border-[#2c2f33]/12 bg-[#fbf9f4]/70 p-1.5 text-[#52575b] hover:text-[#24272b] transition-colors"
@@ -1002,6 +1124,15 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {/* Quick Live Visibility & Map Text Size Popover */}
+      <VisibilityQuickPopover
+        open={visibilityPopoverOpen}
+        config={runtimeConfig}
+        onUpdate={handleUpdateRuntimeConfig}
+        onClose={() => setVisibilityPopoverOpen(false)}
+        onOpenFullVisibility={() => openSettingsSection('visibility')}
+      />
 
       {/* Full-Bleed Main Viewport */}
       <main className="relative flex min-h-0 flex-1 overflow-hidden">
@@ -1189,7 +1320,20 @@ export default function App() {
               onToggleCollapse={() => setRailCollapsed((c) => !c)}
             />
 
-            {/* Unified Bottom Verd-Bar: Hybrid Command/AI Input + WoW-Style 1–7 Action Hotbar */}
+            {/* Guided Atlas Tour Context Bar OR Unified Bottom Verd-Bar */}
+            {tourOpen ? (
+              <AtlasTourBar
+                stops={ATLAS_TOUR_STOPS}
+                activeIndex={tourIndex}
+                autoApplyStyle={tourAutoStyle}
+                onToggleAutoApplyStyle={() => setTourAutoStyle((v) => !v)}
+                onJumpToStop={(idx) => setTourIndex(idx)}
+                onPrev={() => setTourIndex((i) => Math.max(0, i - 1))}
+                onNext={() => setTourIndex((i) => Math.min(ATLAS_TOUR_STOPS.length - 1, i + 1))}
+                onExit={() => setTourOpen(false)}
+                onTriggerAction={handleTourAction}
+              />
+            ) : (
             <VerdBar
               world={world}
               activeAge={activeAge}
@@ -1257,6 +1401,7 @@ export default function App() {
                 store.dispatchCommand(command, 'api');
               }}
             />
+            )}
 
             {/* Floating Right Entity Inspector (Only Visible When Selected) */}
             <EntityInspector

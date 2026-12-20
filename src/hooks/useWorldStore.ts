@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ITERATION_124_REVISION } from '../data/iteration124';
 import { buildBlankWorld, buildDefaultCatalog, buildSeedWorld } from '../data/seedWorld';
 import {
   applyAtlasCommand,
@@ -107,18 +108,41 @@ function normalizeWorld(raw: Partial<WorldState>): WorldState {
 
   const isThraceWorld = (raw.baseMap?.preset ?? 'thrace_med') === 'thrace_med';
   const iter2Seed = seed.ages.find((a) => a.id === 'age-y124-iter2');
-  const ages =
-    isThraceWorld && iter2Seed && !baseAges.some((a) => a.id === 'age-y124-iter2')
-      ? [iter2Seed, ...baseAges]
-      : baseAges;
+  let ages = baseAges;
+  if (isThraceWorld && iter2Seed) {
+    const existingIter2 = baseAges.find((a) => a.id === 'age-y124-iter2');
+    if (!existingIter2) {
+      ages = [iter2Seed, ...baseAges];
+    } else if (!(existingIter2.meta.notes || '').includes(ITERATION_124_REVISION)) {
+      ages = baseAges.map((a) => (a.id === 'age-y124-iter2' ? iter2Seed : a));
+    }
+  }
 
   const activeAgeId = ages.some((a) => a.id === raw.activeAgeId) ? raw.activeAgeId! : ages[0].id;
+  const starterScenarios = isThraceWorld ? createStarterScenarios(activeAgeId) : [];
+  const rawScenarios = Array.isArray(raw.scenarios) ? raw.scenarios : [];
+  const existingScenIds = new Set(rawScenarios.map((s) => s.id));
   const scenarios =
-    Array.isArray(raw.scenarios) && raw.scenarios.length > 0
-      ? raw.scenarios
-      : isThraceWorld
-      ? createStarterScenarios(activeAgeId)
-      : [];
+    rawScenarios.length > 0
+      ? [
+          ...rawScenarios,
+          ...starterScenarios.filter((s) => !existingScenIds.has(s.id)),
+        ]
+      : starterScenarios;
+
+  const mergedLocalPlans: Record<string, LocalPlan> = {
+    ...(isThraceWorld ? seed.localPlans : {}),
+    ...(raw.localPlans || {}),
+  };
+
+  const rawTimeline = Array.isArray(raw.timeline) ? raw.timeline : seed.timeline;
+  const existingTlIds = new Set(rawTimeline.map((t) => t.id));
+  const mergedTimeline = isThraceWorld
+    ? [
+        ...rawTimeline,
+        ...seed.timeline.filter((t) => !existingTlIds.has(t.id)),
+      ].sort((a, b) => a.year - b.year)
+    : rawTimeline;
 
   return {
     id: raw.id || makeId('world'),
@@ -130,8 +154,8 @@ function normalizeWorld(raw: Partial<WorldState>): WorldState {
     activeAgeId,
     ages,
     catalog: Array.isArray(raw.catalog) ? raw.catalog : seed.catalog,
-    localPlans: raw.localPlans || seed.localPlans,
-    timeline: Array.isArray(raw.timeline) ? raw.timeline : seed.timeline,
+    localPlans: mergedLocalPlans,
+    timeline: mergedTimeline,
     snapshots: Array.isArray(raw.snapshots) ? raw.snapshots : [],
     proposals: Array.isArray(raw.proposals) ? raw.proposals : [],
     scenarios,
