@@ -531,7 +531,7 @@ export type LensId =
   | 'all'
   | 'bare';
 
-export type WorkspaceTab = 'map' | 'powers' | 'timeline' | 'regions' | 'settings';
+export type WorkspaceTab = 'map' | 'earth' | 'powers' | 'timeline' | 'regions' | 'settings';
 
 export type MapTool =
   | 'select'

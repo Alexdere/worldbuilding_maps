@@ -100,16 +100,23 @@ function normalizeAge(raw: Partial<AgeEra>, fallbackYear = 124): AgeEra {
 
 function normalizeWorld(raw: Partial<WorldState>): WorldState {
   const seed = buildSeedWorld();
-  const ages =
+  const baseAges =
     Array.isArray(raw.ages) && raw.ages.length > 0
       ? raw.ages.map((a) => normalizeAge(a))
       : seed.ages;
+
+  const isThraceWorld = (raw.baseMap?.preset ?? 'thrace_med') === 'thrace_med';
+  const iter2Seed = seed.ages.find((a) => a.id === 'age-y124-iter2');
+  const ages =
+    isThraceWorld && iter2Seed && !baseAges.some((a) => a.id === 'age-y124-iter2')
+      ? [iter2Seed, ...baseAges]
+      : baseAges;
 
   const activeAgeId = ages.some((a) => a.id === raw.activeAgeId) ? raw.activeAgeId! : ages[0].id;
   const scenarios =
     Array.isArray(raw.scenarios) && raw.scenarios.length > 0
       ? raw.scenarios
-      : (raw.baseMap?.preset ?? 'thrace_med') === 'thrace_med'
+      : isThraceWorld
       ? createStarterScenarios(activeAgeId)
       : [];
 
@@ -1201,6 +1208,15 @@ export function useWorldStore(
     [updateActiveAge, onNotify]
   );
 
+  // Atomic batch update for Spreadsheet / Ledger mass-edits & CSV import (single undo checkpoint)
+  const batchUpdateActiveAge = useCallback(
+    (updater: (age: AgeEra) => AgeEra, summary?: string) => {
+      updateActiveAge(updater, true);
+      if (summary) onNotify?.(summary);
+    },
+    [updateActiveAge, onNotify]
+  );
+
   // --- Command Bus & Staged API Proposals ---
   const dispatchCommand = useCallback(
     (cmd: AtlasCommand, source: 'user' | 'api' | 'proposal' = 'api') => {
@@ -1717,6 +1733,7 @@ export function useWorldStore(
     updateCoupledFront,
     deleteCoupledFront,
     bulkUpdateSelection,
+    batchUpdateActiveAge,
     dispatchCommand,
     proposeCommand,
     acceptProposal,

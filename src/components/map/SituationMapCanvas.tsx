@@ -46,6 +46,7 @@ import {
   DEFAULT_GROWTH_CONFIG,
   formatPopulationK,
 } from '../../engine/math';
+import { computeGeoBoxDimensionsKm, type GeoBox } from '../../engine/terrainIntel';
 import { buildCoupledFrontPolygons } from '../../engine/topology';
 import type {
   AgeEra,
@@ -94,15 +95,31 @@ export type CanvasDropPayload =
   | { source: 'catalog'; catalogId: string }
   | { source: 'age'; sourceAgeId: string; kind: 'unit' | 'node' | 'line' | 'zone'; entityId: string };
 
+export interface CanvasContextMenuPayload {
+  clientX: number;
+  clientY: number;
+  lon: number;
+  lat: number;
+  hitTarget: SelectionTarget;
+  hitLabel?: string;
+  hitFlagged?: boolean;
+  inActiveBox: boolean;
+}
+
 interface SituationMapCanvasProps {
   age: AgeEra;
   baseMap: WorldBaseMap;
   mapStyle?: MapStyleId;
   galleryClean?: boolean;
+  darkMode?: boolean;
   scenarioBounds?: [number, number, number, number] | null;
   runtimeConfig?: RuntimeConfig;
   cacheEpoch?: number;
   onPerfSample?: (sample: PerfTelemetry) => void;
+  activeGeoBox?: GeoBox | null;
+  onChangeGeoBox?: (box: GeoBox | null) => void;
+  intelPin?: { lat: number; lon: number; radiusKm: number } | null;
+  onCanvasContextMenu?: (payload: CanvasContextMenuPayload) => void;
   proposals: PendingProposal[];
   layers: Record<LayerKey, boolean>;
   tool: MapTool;
@@ -505,6 +522,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       baseMap,
       mapStyle = 'maritime',
       galleryClean = false,
+      darkMode = false,
       scenarioBounds = null,
       runtimeConfig = DEFAULT_RUNTIME_CONFIG,
       cacheEpoch = 0,
@@ -539,6 +557,10 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       onUpdateCoupledFrontArc,
       onPushHistory,
       onOpenLocalPlan,
+      activeGeoBox = null,
+      onChangeGeoBox,
+      intelPin = null,
+      onCanvasContextMenu,
     },
     ref
   ) {
@@ -564,12 +586,18 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
     mapStyleRef.current = mapStyle;
     const galleryCleanRef = useRef(galleryClean);
     galleryCleanRef.current = galleryClean;
+    const darkModeRef = useRef(darkMode);
+    darkModeRef.current = darkMode;
     const scenarioBoundsRef = useRef(scenarioBounds);
     scenarioBoundsRef.current = scenarioBounds;
     const runtimeConfigRef = useRef<RuntimeConfig>(runtimeConfig);
     runtimeConfigRef.current = runtimeConfig;
     const onPerfSampleRef = useRef(onPerfSample);
     onPerfSampleRef.current = onPerfSample;
+    const activeGeoBoxRef = useRef<GeoBox | null>(activeGeoBox);
+    activeGeoBoxRef.current = activeGeoBox;
+    const intelPinRef = useRef<{ lat: number; lon: number; radiusKm: number } | null>(intelPin);
+    intelPinRef.current = intelPin;
     const proposalsRef = useRef(proposals);
     proposalsRef.current = proposals;
     const layersRef = useRef(layers);
@@ -662,9 +690,12 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       baseMap,
       mapStyle,
       galleryClean,
+      darkMode,
       scenarioBounds,
       runtimeConfig,
       cacheEpoch,
+      activeGeoBox,
+      intelPin,
       proposals,
       layers,
       selection,
@@ -877,11 +908,18 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
         // 1 & 2. HIGH-SPEED OFFSCREEN-CACHED BASE MAP (1 GPU drawImage blit = locked 60 FPS!)
         const bm = baseMapRef.current;
         const style = styleNow;
+        const isDarkTheme = darkModeRef.current;
         const cleanShowcase = style === 'gallery' && galleryCleanRef.current;
         let bakedMeta = { key: 'blank', width: 0, height: 0, bakeMs: 0 };
 
         if (bm.preset === 'blank_canvas') {
-          ctx.fillStyle = style === 'resource' ? '#2c3944' : style === 'maritime' ? '#f2f2ea' : '#ebe4d6';
+          ctx.fillStyle = isDarkTheme
+            ? '#131a23'
+            : style === 'resource'
+            ? '#2c3944'
+            : style === 'maritime'
+            ? '#f2f2ea'
+            : '#ebe4d6';
           ctx.fillRect(0, 0, width, height);
           if (customImgRef.current) {
             ctx.save();
@@ -894,16 +932,25 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           }
         } else {
           // Outer ocean backdrop beyond baked canvas edges so zooming super far out stays seamless
-          ctx.fillStyle =
-            style === 'maritime'
-              ? '#f2f2ea'
+          ctx.fillStyle = isDarkTheme
+            ? style === 'maritime'
+              ? '#0e151e'
               : style === 'resource'
-              ? '#212e39'
+              ? '#0b1118'
               : style === 'biome'
-              ? '#5a849e'
+              ? '#13222e'
               : style === 'gallery'
-              ? '#6e8ea1'
-              : '#9bb0bd';
+              ? '#111a22'
+              : '#151d26'
+            : style === 'maritime'
+            ? '#f2f2ea'
+            : style === 'resource'
+            ? '#212e39'
+            : style === 'biome'
+            ? '#5a849e'
+            : style === 'gallery'
+            ? '#6e8ea1'
+            : '#9bb0bd';
           ctx.fillRect(0, 0, width, height);
 
           const baked = getBakedBaseMap({
@@ -916,6 +963,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             showWorldBorders: L.worldBorders,
             showControl: L.control,
             cleanShowcase,
+            darkMode: isDarkTheme,
           });
           bakedMeta = {
             key: baked.key,
@@ -935,18 +983,23 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           // Native-DPI crisp vector coastlines & rivers ONLY when zoomed deep (cfg.detailVectorZoom)
           if (cam.k >= cfg.detailVectorZoom) {
             const invK = 1 / cam.k;
-            ctx.strokeStyle =
-              style === 'resource'
-                ? '#8ea1b2'
-                : style === 'maritime'
-                ? '#4c5c66'
-                : '#5a4f3f';
+            ctx.strokeStyle = isDarkTheme
+              ? '#7c9ab4'
+              : style === 'resource'
+              ? '#8ea1b2'
+              : style === 'maritime'
+              ? '#4c5c66'
+              : '#5a4f3f';
             ctx.lineWidth = 1.05 * invK;
             for (const p of geo.landFine) {
               ctx.stroke(p);
             }
             if (L.hydro || style === 'biome') {
-              ctx.strokeStyle = style === 'biome' ? '#3f7ea3' : '#5e7e91';
+              ctx.strokeStyle = isDarkTheme
+                ? '#4c7ea0'
+                : style === 'biome'
+                ? '#3f7ea3'
+                : '#5e7e91';
               ctx.lineWidth = 1.0 * invK;
               for (const rv of geo.rivers) ctx.stroke(rv);
             }
@@ -1579,7 +1632,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
         }
 
         // 8. Sea, Ocean, Desert, Country & Wider-World Capital labels (auto-contrasted for dark Resource style!)
-        const isDarkStyle = style === 'resource';
+        const isDarkStyle = style === 'resource' || isDarkTheme;
         if ((L.worldBorders || style === 'gallery' || style === 'resource') && cam.k < 3.6 && cfg.labelDensity !== 'minimal') {
           ctx.save();
           ctx.font = '500 10px "Fraunces", Georgia, serif';
@@ -1672,13 +1725,13 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           const rh = Math.abs(y2 - y1);
 
           ctx.save();
-          ctx.fillStyle = 'rgba(236, 232, 224, 0.54)';
+          ctx.fillStyle = isDarkStyle ? 'rgba(11, 15, 22, 0.62)' : 'rgba(236, 232, 224, 0.54)';
           ctx.beginPath();
           ctx.rect(0, 0, width, height);
           ctx.rect(rx, ry, rw, rh);
           ctx.fill('evenodd');
 
-          ctx.strokeStyle = 'rgba(140, 112, 66, 0.72)';
+          ctx.strokeStyle = isDarkStyle ? 'rgba(204, 178, 126, 0.78)' : 'rgba(140, 112, 66, 0.72)';
           ctx.lineWidth = 1.6;
           ctx.setLineDash([7, 5]);
           ctx.strokeRect(rx, ry, rw, rh);
@@ -1697,14 +1750,17 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             height * 0.5,
             Math.max(width, height) * 0.78
           );
-          vig.addColorStop(0, 'rgba(244, 238, 226, 0)');
-          vig.addColorStop(1, 'rgba(62, 54, 42, 0.16)');
+          vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+          vig.addColorStop(1, isDarkStyle ? 'rgba(6, 10, 16, 0.36)' : 'rgba(62, 54, 42, 0.16)');
           ctx.fillStyle = vig;
           ctx.fillRect(0, 0, width, height);
           ctx.restore();
         }
 
-        // 9. Regions & Powers callouts
+        // Screen-Space Label Decluttering registry (shared by country plaques + cities/nodes)
+        const placedBoxes: [number, number, number, number][] = [];
+
+        // 9. Regions & Refined Cartographic Country Economy Plaques
         if (L.regions) {
           ctx.save();
           for (const r of A.regions) {
@@ -1715,9 +1771,11 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.lineWidth = 3.2;
-            ctx.strokeStyle = 'rgba(238, 229, 211, 0.88)';
+            ctx.strokeStyle = isDarkStyle
+              ? 'rgba(15, 21, 29, 0.92)'
+              : 'rgba(238, 229, 211, 0.88)';
             ctx.strokeText(r.name.toUpperCase(), sx, sy);
-            ctx.fillStyle = col;
+            ctx.fillStyle = isDarkStyle ? '#dbe4ee' : col;
             ctx.fillText(r.name.toUpperCase(), sx, sy);
             const stats = [
               r.pop ? `${r.pop}M` : null,
@@ -1729,7 +1787,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             if (stats) {
               ctx.font = '600 9px "JetBrains Mono", monospace';
               ctx.strokeText(stats, sx, sy + 13);
-              ctx.fillStyle = '#332b20';
+              ctx.fillStyle = isDarkStyle ? '#b4c3d4' : '#332b20';
               ctx.fillText(stats, sx, sy + 13);
             }
           }
@@ -1738,38 +1796,87 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
 
         if (L.powers) {
           ctx.save();
+          const maxOut = Math.max(1, ...A.powers.map((x) => Number(x.out) || 0));
           for (const pw of A.powers) {
             const [sx, sy] = toScr(pw.p[0], pw.p[1]);
-            if (sx < -100 || sx > width + 100 || sy < -40 || sy > height + 40) continue;
-            const col = FACTION_COLORS[pw.side] || '#5a4e3c';
-            ctx.fillStyle = 'rgba(24, 21, 18, 0.86)';
-            const label = `${pw.n}`;
-            const sub = `${pw.pop}M · Out ${pw.out} · ${pw.steel}Mt`;
-            ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
-            const w1 = ctx.measureText(label).width;
-            ctx.font = '500 9px "JetBrains Mono", monospace';
-            const w2 = ctx.measureText(sub).width;
-            const bw = Math.max(w1, w2) + 14;
-            ctx.fillRect(sx - bw / 2, sy - 16, bw, 31);
-            ctx.strokeStyle = col;
-            ctx.lineWidth = 1.4;
-            ctx.strokeRect(sx - bw / 2, sy - 16, bw, 31);
+            if (sx < -120 || sx > width + 120 || sy < -45 || sy > height + 45) continue;
+            const col = FACTION_COLORS[pw.side] || '#7c8a96';
+            // Clean Title-Case formatting so country names feel engraved rather than shouted
+            const titleName = pw.n
+              .toLowerCase()
+              .replace(/\b\w/g, (ch) => ch.toUpperCase());
+            const popTxt = typeof pw.pop === 'number' ? `${pw.pop}M` : String(pw.pop || '—');
+            const outNum = Number(pw.out) || 0;
+            const outTxt = outNum > 0 ? `Idx ${outNum}` : String(pw.out || '—');
+            const steelTxt = typeof pw.steel === 'number' ? `${pw.steel}Mt` : String(pw.steel || '—');
+            const sub = `${popTxt} · ${outTxt} · ${steelTxt}`;
 
-            ctx.fillStyle = '#ebe3d5';
-            ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
+            ctx.font = '600 10.5px "Fraunces", Georgia, serif';
+            const w1 = ctx.measureText(titleName).width + 10;
+            ctx.font = '500 8.5px "JetBrains Mono", monospace';
+            const w2 = ctx.measureText(sub).width;
+            const bw = Math.max(w1, w2) + 18;
+            const bh = 31;
+            const bx = sx - bw / 2;
+            const by = sy - bh / 2;
+
+            // Gentle collision skip when zoomed way out so plaques stay airy & readable
+            let overlaps = false;
+            for (const [ox, oy, ow, oh] of placedBoxes) {
+              if (bx < ox + ow + 4 && bx + bw + 4 > ox && by < oy + oh + 4 && by + bh + 4 > oy) {
+                overlaps = true;
+                break;
+              }
+            }
+            if (overlaps && cam.k < 1.3) continue;
+            placedBoxes.push([bx, by, bw, bh]);
+
+            // Soft cartographic engraved plate (frosted vellum in light, calm translucent slate in dark)
+            ctx.beginPath();
+            ctx.roundRect(bx, by, bw, bh, 7);
+            ctx.fillStyle = isDarkStyle
+              ? 'rgba(20, 27, 36, 0.78)'
+              : 'rgba(248, 244, 236, 0.78)';
+            ctx.fill();
+            ctx.strokeStyle = isDarkStyle
+              ? 'rgba(180, 200, 222, 0.22)'
+              : 'rgba(64, 58, 48, 0.22)';
+            ctx.lineWidth = 0.85;
+            ctx.stroke();
+
+            // Subtle proportional output hairline bar along bottom edge
+            const barW = Math.max(8, (bw - 14) * Math.min(1, outNum / maxOut));
+            ctx.fillStyle = col;
+            ctx.globalAlpha = isDarkStyle ? 0.62 : 0.48;
+            ctx.beginPath();
+            ctx.roundRect(bx + 7, by + bh - 4, barW, 2, 1);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+
+            // Delicate faction dot + country title
+            const titleTotalW = ctx.measureText(titleName).width;
+            ctx.font = '600 10.5px "Fraunces", Georgia, serif';
+            const measuredTitle = ctx.measureText(titleName).width;
+            const dotX = sx - measuredTitle / 2 - 5;
+            ctx.beginPath();
+            ctx.arc(dotX, by + 9.5, 2.3, 0, Math.PI * 2);
+            ctx.fillStyle = col;
+            ctx.fill();
+
+            ctx.fillStyle = isDarkStyle ? '#e6edf5' : '#26292d';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'top';
-            ctx.fillText(label, sx, sy - 13);
+            ctx.fillText(titleName, sx + 3, by + 4);
+            void titleTotalW;
 
-            ctx.fillStyle = '#c99f57';
-            ctx.font = '500 9px "JetBrains Mono", monospace';
-            ctx.fillText(sub, sx, sy + 1);
+            ctx.fillStyle = isDarkStyle ? '#9db2c7' : '#655c4d';
+            ctx.font = '500 8.5px "JetBrains Mono", monospace';
+            ctx.fillText(sub, sx, by + 16.5);
           }
           ctx.restore();
         }
 
         // 10. Map Nodes + Fast Screen-Space Label Decluttering
-        const placedBoxes: [number, number, number, number][] = [];
         const tryPlaceLabel = (
           text: string,
           x: number,
@@ -1795,9 +1902,19 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           ctx.textAlign = align;
           ctx.textBaseline = 'middle';
           ctx.lineWidth = 2.8;
-          ctx.strokeStyle = 'rgba(238, 229, 211, 0.9)';
+          ctx.strokeStyle = isDarkStyle
+            ? 'rgba(15, 21, 29, 0.92)'
+            : 'rgba(238, 229, 211, 0.9)';
           ctx.strokeText(text, x, y);
-          ctx.fillStyle = color;
+          // Automatically lift dark ink labels to soft dark-pastel legibility on dark maps
+          let resolvedColor = color;
+          if (isDarkStyle) {
+            if (color === '#7d221c' || color === '#5c1828') resolvedColor = '#e09a92';
+            else if (color === '#1f3b52') resolvedColor = '#93bdd8';
+            else if (color === '#4f3518' || color === '#4d2b1d') resolvedColor = '#d7bd8e';
+            else resolvedColor = '#dfe7f0';
+          }
+          ctx.fillStyle = resolvedColor;
           ctx.fillText(text, x, y);
           return true;
         };
@@ -2110,10 +2227,18 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             const dotR = tier === 0 ? 3.5 : tier === 1 ? 2.6 : 1.9;
             ctx.beginPath();
             ctx.arc(sx, sy, isSel ? dotR + 2 : dotR, 0, Math.PI * 2);
-            ctx.fillStyle = isSel ? '#c99f57' : tier === 0 ? '#2b2218' : '#4a3e2e';
+            ctx.fillStyle = isSel
+              ? '#d4b472'
+              : isDarkStyle
+              ? tier === 0
+                ? '#e4ecf5'
+                : '#b7c7d8'
+              : tier === 0
+              ? '#2b2218'
+              : '#4a3e2e';
             ctx.fill();
             if (tier === 0 || isSel) {
-              ctx.strokeStyle = '#f5eedf';
+              ctx.strokeStyle = isDarkStyle ? '#111720' : '#f5eedf';
               ctx.lineWidth = 1;
               ctx.stroke();
             }
@@ -2540,7 +2665,90 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           }
         }
 
-        // 16. Marquee Box-Select Rectangle
+        // 16. Active Persistent Geographic Selection Box (stays visible even if 0 items selected!)
+        const gBox = activeGeoBoxRef.current;
+        if (gBox && !marqueeRef.current) {
+          const [wx1, wy1] = lonLatToXY(gBox.minLon, gBox.maxLat);
+          const [wx2, wy2] = lonLatToXY(gBox.maxLon, gBox.minLat);
+          const [sx1, sy1] = worldToScreen(wx1, wy1, width, height, cam);
+          const [sx2, sy2] = worldToScreen(wx2, wy2, width, height, cam);
+          const rx = Math.min(sx1, sx2);
+          const ry = Math.min(sy1, sy2);
+          const rw = Math.abs(sx2 - sx1);
+          const rh = Math.abs(sy2 - sy1);
+          if (rw > 4 && rh > 4) {
+            const dims = computeGeoBoxDimensionsKm(gBox);
+            ctx.save();
+            ctx.fillStyle = 'rgba(201, 159, 87, 0.13)';
+            ctx.strokeStyle = 'rgba(214, 174, 96, 0.92)';
+            ctx.lineWidth = 1.6;
+            ctx.setLineDash([6, 4]);
+            ctx.fillRect(rx, ry, rw, rh);
+            ctx.strokeRect(rx, ry, rw, rh);
+            ctx.setLineDash([]);
+
+            // Crisp corner brackets
+            const br = Math.min(12, rw * 0.25, rh * 0.25);
+            ctx.strokeStyle = '#f2d394';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(rx, ry + br);
+            ctx.lineTo(rx, ry);
+            ctx.lineTo(rx + br, ry);
+            ctx.moveTo(rx + rw - br, ry);
+            ctx.lineTo(rx + rw, ry);
+            ctx.lineTo(rx + rw, ry + br);
+            ctx.moveTo(rx, ry + rh - br);
+            ctx.lineTo(rx, ry + rh);
+            ctx.lineTo(rx + br, ry + rh);
+            ctx.moveTo(rx + rw - br, ry + rh);
+            ctx.lineTo(rx + rw, ry + rh);
+            ctx.lineTo(rx + rw, ry + rh - br);
+            ctx.stroke();
+
+            // Dimension + right-click hint label
+            const badgeText = `${Math.round(dims.widthKm)} × ${Math.round(dims.heightKm)} km · Right-click box`;
+            ctx.font = '600 10.5px "Plus Jakarta Sans", sans-serif';
+            const tw = ctx.measureText(badgeText).width + 14;
+            const bx = rx;
+            const by = Math.max(8, ry - 22);
+            ctx.fillStyle = 'rgba(28, 31, 36, 0.86)';
+            ctx.beginPath();
+            ctx.roundRect(bx, by, tw, 18, 6);
+            ctx.fill();
+            ctx.fillStyle = '#f5e7c9';
+            ctx.fillText(badgeText, bx + 7, by + 12.5);
+            ctx.restore();
+          }
+        }
+
+        // 16b. Active Terrain Intel Scan Radius Ring
+        const ip = intelPinRef.current;
+        if (ip) {
+          const [wx, wy] = lonLatToXY(ip.lon, ip.lat);
+          const [sx, sy] = worldToScreen(wx, wy, width, height, cam);
+          const rPx = Math.max(12, ip.radiusKm * PX_PER_KM * cam.k);
+          ctx.save();
+          ctx.fillStyle = 'rgba(59, 122, 140, 0.12)';
+          ctx.strokeStyle = 'rgba(59, 122, 140, 0.85)';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.arc(sx, sy, rPx, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#d4a042';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 17. Live Marquee Drag Rectangle
         if (marqueeRef.current) {
           const { x1, y1, x2, y2 } = marqueeRef.current;
           const rx = Math.min(x1, x2);
@@ -3227,7 +3435,8 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
         const L = layersRef.current;
 
         const picked: EntityRef[] = [];
-        if (Math.hypot(x2 - x1, y2 - y1) > 6) {
+        const hasRealDrag = Math.abs(x2 - x1) > 8 && Math.abs(y2 - y1) > 8;
+        if (hasRealDrag) {
           if (L.units) {
             for (const u of A.units) {
               if (u.isDraft && !L.drafts) continue;
@@ -3251,6 +3460,19 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
               picked.push({ kind: 'node', id: n.id });
             }
           }
+          // Persist the drawn geographic box even when 0 entities are inside!
+          const [wxA, wyA] = screenToWorld(minX, minY);
+          const [wxB, wyB] = screenToWorld(maxX, maxY);
+          const [lonA, latA] = xyToLonLat(wxA, wyA);
+          const [lonB, latB] = xyToLonLat(wxB, wyB);
+          onChangeGeoBox?.({
+            minLon: Math.min(lonA, lonB),
+            maxLon: Math.max(lonA, lonB),
+            minLat: Math.min(latA, latB),
+            maxLat: Math.max(latA, latB),
+          });
+        } else {
+          onChangeGeoBox?.(null);
         }
         marqueeRef.current = null;
         if (picked.length === 1) {
@@ -3264,11 +3486,71 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       } else if (d?.mode === 'pan' && !d.moved) {
         onSelect(null);
         onMultiSelect([]);
+        onChangeGeoBox?.(null);
       }
       dragRef.current = null;
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
+    };
+
+    const handleContextMenu = (e: React.MouseEvent<HTMLCanvasElement>) => {
+      e.preventDefault();
+      if (!onCanvasContextMenu) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const [wx, wy] = screenToWorld(sx, sy);
+      const [lon, lat] = xyToLonLat(wx, wy);
+
+      const hit = hitTest(sx, sy);
+      let hitTarget: SelectionTarget = null;
+      let hitLabel: string | undefined;
+      let hitFlagged = false;
+
+      if (hit?.type === 'unit') {
+        hitTarget = { kind: 'unit', id: hit.unit.id };
+        hitLabel = `${hit.unit.label} (${hit.unit.echelon})`;
+        hitFlagged = Boolean(hit.unit.reviewStatus && hit.unit.reviewStatus !== 'canon');
+      } else if (hit?.type === 'node') {
+        hitTarget = { kind: 'node', id: hit.node.id };
+        hitLabel = hit.node.name;
+        hitFlagged = Boolean(hit.node.reviewStatus && hit.node.reviewStatus !== 'canon');
+      } else if (hit?.type === 'group') {
+        hitTarget = { kind: 'group', id: hit.group.id };
+        hitLabel = hit.group.name;
+      } else if (hit?.type === 'line') {
+        hitTarget = { kind: 'line', id: hit.line.id };
+        hitLabel = hit.line.label || hit.line.category;
+        hitFlagged = Boolean(hit.line.reviewStatus && hit.line.reviewStatus !== 'canon');
+      } else if (hit?.type === 'zone') {
+        hitTarget = { kind: 'zone', id: hit.zone.id };
+        hitLabel = hit.zone.label || hit.zone.category;
+        hitFlagged = Boolean(hit.zone.reviewStatus && hit.zone.reviewStatus !== 'canon');
+      } else if (hit?.type === 'coupledFront') {
+        hitTarget = { kind: 'coupledFront', id: hit.front.id };
+        hitLabel = hit.front.name;
+      }
+
+      const gBox = activeGeoBoxRef.current;
+      const inActiveBox = Boolean(
+        gBox &&
+          lon >= gBox.minLon &&
+          lon <= gBox.maxLon &&
+          lat >= gBox.minLat &&
+          lat <= gBox.maxLat
+      );
+
+      onCanvasContextMenu({
+        clientX: e.clientX,
+        clientY: e.clientY,
+        lon,
+        lat,
+        hitTarget,
+        hitLabel,
+        hitFlagged,
+        inActiveBox,
+      });
     };
 
     const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -3359,6 +3641,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onDoubleClick={handleDoubleClick}
+          onContextMenu={handleContextMenu}
           onWheel={handleWheel}
           className={`h-full w-full block ${
             tool === 'select' ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'

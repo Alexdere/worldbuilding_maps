@@ -195,15 +195,15 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
     'w-full rounded-xl border border-[#2c2f33]/14 bg-[#fbf9f4]/90 px-3 py-1.5 text-xs text-[#2c2f33] focus:border-[#8c7042] focus:outline-none';
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#dedad1] text-[#2c2f33]">
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#dedad1] dark:bg-[#11161d] text-[#2c2f33]">
       {/* Endless Horizon Room Backdrop */}
       <img
         src={HORIZON_IMAGE}
         alt="Misty valley and winding river receding into an endless horizon"
         referrerPolicy="no-referrer"
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center select-none"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center select-none transition-[filter] duration-300 dark:brightness-[0.30] dark:saturate-[0.68]"
       />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#f3efe7]/58 via-[#f2eee6]/24 to-[#e6e2d8]/74" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#f3efe7]/58 via-[#f2eee6]/24 to-[#e6e2d8]/74 dark:from-[#11161d]/84 dark:via-[#161e28]/70 dark:to-[#0f141b]/90" />
 
       {/* Top Quiet Floating Controls */}
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 px-7 pt-5 pb-2">
@@ -299,11 +299,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
         >
           {/* Main Horizontal Horizon Thread */}
           <div
-            className="pointer-events-none absolute left-0 right-0 top-1/2 h-px"
-            style={{
-              background:
-                'linear-gradient(90deg, transparent 0%, rgba(44,47,51,0.28) 6%, rgba(44,47,51,0.34) 94%, transparent 100%)',
-            }}
+            className="pointer-events-none absolute left-0 right-0 top-1/2 h-px bg-gradient-to-r from-transparent via-[#2c2f33]/32 to-transparent dark:via-[#b6cce2]/30"
           />
 
           {/* Year Ticks along the Horizon */}
@@ -313,7 +309,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
               className="pointer-events-none absolute top-1/2 -translate-x-1/2"
               style={{ left: `${t.x}px` }}
             >
-              <div className="mx-auto h-2.5 w-px -translate-y-1/2 bg-[#2c2f33]/25" />
+              <div className="mx-auto h-2.5 w-px -translate-y-1/2 bg-[#2c2f33]/25 dark:bg-[#b6cce2]/30" />
               <div className="mt-1.5 font-mono-num text-[10px] font-medium text-[#52565a]">
                 Y{t.year}
               </div>
@@ -374,7 +370,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                   className={`group absolute left-1/2 w-[184px] rounded-2xl px-3 py-2 text-left transition-all ${
                     isSel
                       ? 'glass-panel ring-1 ring-[#8c7042]/55 scale-[1.03]'
-                      : 'bg-[#f6f3ec]/62 backdrop-blur-md hover:bg-[#f6f3ec]/88 border border-[#2c2f33]/10'
+                      : 'bg-[#f6f3ec]/62 dark:bg-[#19212c]/82 backdrop-blur-md hover:bg-[#f6f3ec]/88 dark:hover:bg-[#202b38]/94 border border-[#2c2f33]/10 dark:border-[#9eb7d2]/16'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 text-[10px] text-[#666a6e]">

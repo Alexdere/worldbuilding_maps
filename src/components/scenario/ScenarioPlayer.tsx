@@ -55,6 +55,7 @@ interface ScenarioPlayerProps {
   activeAge: AgeEra;
   initialScenarioId?: string | null;
   mapStyle: MapStyleId;
+  darkMode?: boolean;
   runtimeConfig?: RuntimeConfig;
   cacheEpoch?: number;
   onChangeMapStyle: (style: MapStyleId) => void;
@@ -122,6 +123,7 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
   activeAge,
   initialScenarioId,
   mapStyle,
+  darkMode = false,
   runtimeConfig,
   cacheEpoch,
   onChangeMapStyle,
@@ -339,13 +341,14 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
   }, [selection, sliceResult.slicedAge.units]);
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#eae5dc]">
+    <div className="relative h-full w-full overflow-hidden bg-[#eae5dc] dark:bg-[#11161d]">
       {/* Focused Full-Bleed Scenario Map */}
       <SituationMapCanvas
         ref={mapRef}
         age={sliceResult.slicedAge}
         baseMap={world.baseMap}
         mapStyle={mapStyle}
+        darkMode={darkMode}
         scenarioBounds={scenario?.bounds || null}
         runtimeConfig={runtimeConfig}
         cacheEpoch={cacheEpoch}

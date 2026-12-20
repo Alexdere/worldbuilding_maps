@@ -1,0 +1,478 @@
+import React, { useEffect, useRef } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Compass,
+  Copy,
+  Crosshair,
+  GitBranch,
+  Link2,
+  MapPin,
+  Maximize2,
+  Mountain,
+  Pentagon,
+  Play,
+  Plus,
+  Ruler,
+  Spline,
+  Stamp,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react';
+import { FACTION_COLORS, FACTION_LABELS } from '../../data/seedWorld';
+import { computeGeoBoxDimensionsKm, type GeoBox } from '../../engine/terrainIntel';
+import type {
+  EntityRef,
+  FactionId,
+  LineCategory,
+  NodeCategory,
+  SelectionTarget,
+  ZoneCategory,
+} from '../../types/world';
+
+export interface CanvasContextMenuState {
+  clientX: number;
+  clientY: number;
+  lon: number;
+  lat: number;
+  hitTarget: SelectionTarget;
+  hitLabel?: string;
+  hitFlagged?: boolean;
+  inActiveBox: boolean;
+}
+
+interface MapContextMenuProps {
+  menu: CanvasContextMenuState | null;
+  activeGeoBox: GeoBox | null;
+  multiSelection: EntityRef[];
+  onClose: () => void;
+  onScoutTerrain: (lat: number, lon: number, radiusKm?: number) => void;
+  onInspectEarthScout: (lon: number, lat: number) => void;
+  onQuickPlace: (kind: NodeCategory | 'unit', lon: number, lat: number) => void;
+  onStartDrawLine: (cat: LineCategory, coupled?: boolean) => void;
+  onStartDrawZone: (cat: ZoneCategory) => void;
+  onStartMeasure: () => void;
+  onCopyCoords: (lat: number, lon: number) => void;
+  // Box actions
+  onConvertBoxToZone: (box: GeoBox, category: ZoneCategory) => void;
+  onLaunchScenarioFromBox: (box: GeoBox) => void;
+  onZoomToBox: (box: GeoBox) => void;
+  onGroupMultiSelection: () => void;
+  onBulkFactionMultiSelection: (side: FactionId) => void;
+  onBulkFlagMultiSelection: () => void;
+  onClearBox: () => void;
+  // Entity actions
+  onDuplicateEntity: (target: NonNullable<SelectionTarget>) => void;
+  onSaveEntityToCatalog: (target: NonNullable<SelectionTarget>) => void;
+  onToggleEntityFlag: (target: NonNullable<SelectionTarget>, currentlyFlagged: boolean) => void;
+  onStartLinkTool: () => void;
+  onDeleteEntity: (target: NonNullable<SelectionTarget>) => void;
+}
+
+const QUICK_PLACE: { id: NodeCategory | 'unit'; label: string }[] = [
+  { id: 'unit', label: 'Unit' },
+  { id: 'place', label: 'City' },
+  { id: 'fort', label: 'Fortress' },
+  { id: 'base', label: 'Naval Base' },
+  { id: 'airfield', label: 'Airfield' },
+  { id: 'depot', label: 'Depot' },
+  { id: 'crossing', label: 'Crossing' },
+  { id: 'pin', label: 'Lore Pin' },
+];
+
+const BOX_ZONE_KINDS: { id: ZoneCategory; label: string }[] = [
+  { id: 'zone', label: 'Control Zone' },
+  { id: 'legion', label: 'Legion Sector' },
+  { id: 'tier', label: 'Tier Region' },
+  { id: 'agri', label: 'Agriculture' },
+];
+
+const FACTIONS: FactionId[] = ['compact', 'turkey', 'greece', 'spain', 'france', 'other'];
+
+export const MapContextMenu: React.FC<MapContextMenuProps> = ({
+  menu,
+  activeGeoBox,
+  multiSelection,
+  onClose,
+  onScoutTerrain,
+  onInspectEarthScout,
+  onQuickPlace,
+  onStartDrawLine,
+  onStartDrawZone,
+  onStartMeasure,
+  onCopyCoords,
+  onConvertBoxToZone,
+  onLaunchScenarioFromBox,
+  onZoomToBox,
+  onGroupMultiSelection,
+  onBulkFactionMultiSelection,
+  onBulkFlagMultiSelection,
+  onClearBox,
+  onDuplicateEntity,
+  onSaveEntityToCatalog,
+  onToggleEntityFlag,
+  onStartLinkTool,
+  onDeleteEntity,
+}) => {
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menu) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        onClose();
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [menu, onClose]);
+
+  if (!menu) return null;
+
+  const menuWidth = 268;
+  const approxHeight = activeGeoBox ? 430 : menu.hitTarget ? 340 : 380;
+  const left = Math.max(12, Math.min(window.innerWidth - menuWidth - 12, menu.clientX + 4));
+  const top = Math.max(56, Math.min(window.innerHeight - approxHeight - 16, menu.clientY + 4));
+
+  const boxDims = activeGeoBox ? computeGeoBoxDimensionsKm(activeGeoBox) : null;
+  const showBoxSection = Boolean(activeGeoBox && (menu.inActiveBox || !menu.hitTarget));
+
+  const run = (fn: () => void) => {
+    fn();
+    onClose();
+  };
+
+  return (
+    <div
+      ref={menuRef}
+      onContextMenu={(e) => e.preventDefault()}
+      style={{ left, top, width: menuWidth }}
+      className="glass-panel fixed z-50 rounded-2xl p-2 text-xs shadow-2xl space-y-1.5 max-h-[82vh] overflow-y-auto"
+    >
+      {/* Coordinate / Context Header */}
+      <div className="flex items-center justify-between px-2 py-1 border-b border-[#2c2f33]/10">
+        <div className="min-w-0">
+          <div className="truncate font-semibold text-[#24272b]">
+            {menu.hitTarget
+              ? menu.hitLabel || menu.hitTarget.kind
+              : showBoxSection && boxDims
+                ? `Box Region (${Math.round(boxDims.widthKm)} × ${Math.round(boxDims.heightKm)} km)`
+                : 'Map Coordinate'}
+          </div>
+          <div className="font-mono-num text-[10px] text-[#7b6137]">
+            {menu.lat.toFixed(4)}°N, {menu.lon.toFixed(4)}°E
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-lg p-1 text-[#7b7f82] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33]"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      {/* SECTION A: PERSISTENT DRAG BOX ACTIONS */}
+      {showBoxSection && activeGeoBox && boxDims && (
+        <div className="rounded-xl bg-[#8c7042]/10 border border-[#8c7042]/24 p-2 space-y-1.5">
+          <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[#644e2a]">
+            <span>Active Box</span>
+            <span className="font-mono-num">
+              {multiSelection.length > 0 ? `${multiSelection.length} selected` : 'Empty region'}
+            </span>
+          </div>
+
+          {/* Convert Box Into a Space / Zone */}
+          <div className="space-y-1">
+            <div className="text-[10.5px] text-[#5f6367] flex items-center gap-1">
+              <Pentagon className="h-3 w-3 text-[#7b6137]" />
+              <span>Turn Box into Space:</span>
+            </div>
+            <div className="grid grid-cols-2 gap-1">
+              {BOX_ZONE_KINDS.map((zk) => (
+                <button
+                  key={zk.id}
+                  type="button"
+                  onClick={() => run(() => onConvertBoxToZone(activeGeoBox, zk.id))}
+                  className="rounded-lg bg-[#fbf9f4]/85 px-2 py-1 text-left text-[11px] font-medium text-[#24272b] hover:bg-[#2c2f33] hover:text-[#fbf9f4] transition-colors"
+                >
+                  {zk.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              run(() =>
+                onScoutTerrain(
+                  boxDims.centerLat,
+                  boxDims.centerLon,
+                  boxDims.suggestedScanRadiusKm
+                )
+              )
+            }
+            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left font-medium text-[#24272b] hover:bg-[#2c2f33]/8 transition-colors"
+          >
+            <Mountain className="h-3.5 w-3.5 text-[#7b6137]" />
+            <span>Terrain Fact Sheet ({boxDims.suggestedScanRadiusKm}km)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => run(() => onLaunchScenarioFromBox(activeGeoBox))}
+            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left font-medium text-[#2f5b69] hover:bg-[#3b6a7a]/12 transition-colors"
+          >
+            <Play className="h-3.5 w-3.5" />
+            <span>Play Wargame Scenario in Box</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => run(() => onZoomToBox(activeGeoBox))}
+            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[#3c4045] hover:bg-[#2c2f33]/8 transition-colors"
+          >
+            <Maximize2 className="h-3.5 w-3.5 text-[#6c7074]" />
+            <span>Frame &amp; Zoom to Box</span>
+          </button>
+
+          {/* Grouping & Batch Faction Actions when entities are inside */}
+          {multiSelection.length >= 2 && (
+            <button
+              type="button"
+              onClick={() => run(onGroupMultiSelection)}
+              className="flex w-full items-center gap-2 rounded-lg bg-[#2c2f33] px-2 py-1.5 text-left font-medium text-[#fbf9f4] hover:bg-[#3d4146] transition-colors"
+            >
+              <Users className="h-3.5 w-3.5 text-[#e2c288]" />
+              <span>Group {multiSelection.length} Items (G)</span>
+            </button>
+          )}
+
+          {multiSelection.length >= 1 && (
+            <div className="flex items-center justify-between gap-1 pt-1 border-t border-[#8c7042]/20">
+              <div className="flex items-center gap-1">
+                {FACTIONS.map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    title={`Reassign ${multiSelection.length} to ${FACTION_LABELS[f]}`}
+                    onClick={() => run(() => onBulkFactionMultiSelection(f))}
+                    className="h-4 w-4 rounded-full border border-[#2c2f33]/25 hover:scale-110 transition-transform"
+                    style={{ backgroundColor: FACTION_COLORS[f] }}
+                  />
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => run(onBulkFlagMultiSelection)}
+                className="rounded-lg px-1.5 py-0.5 text-[10.5px] font-medium text-[#8c6427] hover:bg-[#8c7042]/18"
+              >
+                Flag Unsure
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => run(onClearBox)}
+            className="flex w-full items-center justify-center rounded-lg py-1 text-[10.5px] text-[#6d7175] hover:bg-[#2c2f33]/6 hover:text-[#2c2f33]"
+          >
+            Dismiss Box
+          </button>
+        </div>
+      )}
+
+      {/* SECTION B: RIGHT-CLICKED ENTITY ACTIONS */}
+      {menu.hitTarget && (
+        <div className="space-y-0.5">
+          <button
+            type="button"
+            onClick={() => run(() => onScoutTerrain(menu.lat, menu.lon))}
+            className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left font-medium text-[#24272b] hover:bg-[#8c7042]/14 transition-colors"
+          >
+            <Mountain className="h-3.5 w-3.5 text-[#7b6137]" />
+            <span>Terrain Fact Sheet Here</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => run(() => onInspectEarthScout(menu.lon, menu.lat))}
+            className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[#2f5b69] hover:bg-[#3b6a7a]/12 transition-colors"
+          >
+            <MapPin className="h-3.5 w-3.5" />
+            <span>Inspect on Earth Scout</span>
+          </button>
+
+          {menu.hitTarget.kind === 'unit' && (
+            <button
+              type="button"
+              onClick={() => run(() => onDuplicateEntity(menu.hitTarget!))}
+              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[#3c4045] hover:bg-[#2c2f33]/8 transition-colors"
+            >
+              <Copy className="h-3.5 w-3.5 text-[#6c7074]" />
+              <span>Clone Unit Counter</span>
+            </button>
+          )}
+
+          {(menu.hitTarget.kind === 'unit' || menu.hitTarget.kind === 'node') && (
+            <button
+              type="button"
+              onClick={() => run(() => onSaveEntityToCatalog(menu.hitTarget!))}
+              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[#3c4045] hover:bg-[#2c2f33]/8 transition-colors"
+            >
+              <Stamp className="h-3.5 w-3.5 text-[#6c7074]" />
+              <span>Save to Stamp Library</span>
+            </button>
+          )}
+
+          {['unit', 'node', 'line', 'zone'].includes(menu.hitTarget.kind) && (
+            <button
+              type="button"
+              onClick={() =>
+                run(() => onToggleEntityFlag(menu.hitTarget!, Boolean(menu.hitFlagged)))
+              }
+              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[#3c4045] hover:bg-[#2c2f33]/8 transition-colors"
+            >
+              {menu.hitFlagged ? (
+                <>
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[#3e7a6d]" />
+                  <span>Mark Confirmed Canon</span>
+                </>
+              ) : (
+                <>
+                  <AlertCircle className="h-3.5 w-3.5 text-[#8c6427]" />
+                  <span>Flag as Unsure / Review</span>
+                </>
+              )}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => run(onStartLinkTool)}
+            className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[#3c4045] hover:bg-[#2c2f33]/8 transition-colors"
+          >
+            <Link2 className="h-3.5 w-3.5 text-[#6c7074]" />
+            <span>Link Supply / Command…</span>
+          </button>
+
+          <div className="my-1 border-t border-[#2c2f33]/10" />
+
+          <button
+            type="button"
+            onClick={() => run(() => onDeleteEntity(menu.hitTarget!))}
+            className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left font-medium text-[#a8493c] hover:bg-[#a8493c]/12 transition-colors"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>Delete {menu.hitTarget.kind}</span>
+          </button>
+        </div>
+      )}
+
+      {/* SECTION C: MAP GROUND ACTIONS */}
+      {!menu.hitTarget && (
+        <div className="space-y-1.5">
+          <div className="space-y-0.5">
+            <button
+              type="button"
+              onClick={() => run(() => onScoutTerrain(menu.lat, menu.lon))}
+              className="flex w-full items-center gap-2 rounded-xl bg-[#2c2f33]/6 px-2.5 py-1.5 text-left font-semibold text-[#24272b] hover:bg-[#8c7042]/18 transition-colors"
+            >
+              <Mountain className="h-3.5 w-3.5 text-[#7b6137]" />
+              <span>Scout Terrain Fact Sheet</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => run(() => onInspectEarthScout(menu.lon, menu.lat))}
+              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left font-medium text-[#2f5b69] hover:bg-[#3b6a7a]/12 transition-colors"
+            >
+              <MapPin className="h-3.5 w-3.5" />
+              <span>Inspect on Earth Scout (Satellite)</span>
+            </button>
+          </div>
+
+          <div className="border-t border-[#2c2f33]/10 pt-1.5 space-y-1">
+            <div className="px-2 text-[10px] font-semibold uppercase tracking-wider text-[#7b7f82] flex items-center gap-1">
+              <Plus className="h-3 w-3" />
+              <span>Quick Place Here</span>
+            </div>
+            <div className="grid grid-cols-2 gap-1 px-0.5">
+              {QUICK_PLACE.map((qp) => (
+                <button
+                  key={qp.id}
+                  type="button"
+                  onClick={() => run(() => onQuickPlace(qp.id, menu.lon, menu.lat))}
+                  className="rounded-lg bg-[#2c2f33]/5 px-2 py-1 text-left text-[11px] font-medium text-[#2c2f33] hover:bg-[#2c2f33] hover:text-[#fbf9f4] transition-colors"
+                >
+                  {qp.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="border-t border-[#2c2f33]/10 pt-1.5 space-y-0.5">
+            <div className="px-2 text-[10px] font-semibold uppercase tracking-wider text-[#7b7f82]">
+              Draw &amp; Measure
+            </div>
+            <div className="grid grid-cols-2 gap-1 px-0.5">
+              <button
+                type="button"
+                onClick={() => run(() => onStartDrawLine('front', true))}
+                className="flex items-center gap-1 rounded-lg bg-[#8c7042]/12 px-2 py-1 text-[11px] font-medium text-[#644e2a] hover:bg-[#8c7042]/22"
+              >
+                <GitBranch className="h-3 w-3" />
+                <span>Coupled Front</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => run(() => onStartDrawLine('supply', false))}
+                className="flex items-center gap-1 rounded-lg bg-[#2c2f33]/5 px-2 py-1 text-[11px] font-medium text-[#2c2f33] hover:bg-[#2c2f33]/12"
+              >
+                <Spline className="h-3 w-3" />
+                <span>Supply Line</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => run(() => onStartDrawZone('zone'))}
+                className="flex items-center gap-1 rounded-lg bg-[#2c2f33]/5 px-2 py-1 text-[11px] font-medium text-[#2c2f33] hover:bg-[#2c2f33]/12"
+              >
+                <Pentagon className="h-3 w-3" />
+                <span>Draw Zone</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => run(onStartMeasure)}
+                className="flex items-center gap-1 rounded-lg bg-[#2c2f33]/5 px-2 py-1 text-[11px] font-medium text-[#2c2f33] hover:bg-[#2c2f33]/12"
+              >
+                <Ruler className="h-3 w-3" />
+                <span>Measure</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="border-t border-[#2c2f33]/10 pt-1">
+            <button
+              type="button"
+              onClick={() => run(() => onCopyCoords(menu.lat, menu.lon))}
+              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1 text-left text-[11px] text-[#5f6367] hover:bg-[#2c2f33]/8 hover:text-[#24272b]"
+            >
+              <Crosshair className="h-3.5 w-3.5" />
+              <span>Copy Coordinates</span>
+              <Compass className="h-3 w-3 ml-auto opacity-50" />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

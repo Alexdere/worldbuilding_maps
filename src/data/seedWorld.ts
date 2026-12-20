@@ -8,6 +8,7 @@ import powersRaw from './powers.json';
 import { DEFAULT_GROWTH_CONFIG } from '../engine/math';
 import { createStarterScenarios } from '../engine/scenarios';
 import { buildCoupledFrontFromArc } from '../engine/topology';
+import { buildIteration124Age } from './iteration124';
 import type {
   AgeEra,
   BookmarkView,
@@ -1214,6 +1215,11 @@ export function buildBaselineAge124(): {
 
 export function buildSeedWorld(): WorldState {
   const { age, localPlans, timeline } = buildBaselineAge124();
+  const iter2 = buildIteration124Age(age);
+  const baselineAge: AgeEra = {
+    ...age,
+    name: 'Spring, Year 124 (Baseline)',
+  };
   return {
     id: 'world-thrace-124',
     version: 8,
@@ -1221,14 +1227,14 @@ export function buildSeedWorld(): WorldState {
     description: 'Europe, Mediterranean, Middle East & Africa operational atlas — Spring, Year 124.',
     updatedAt: new Date().toISOString(),
     baseMap: { preset: 'thrace_med' },
-    activeAgeId: age.id,
-    ages: [age],
+    activeAgeId: iter2.id,
+    ages: [iter2, baselineAge],
     catalog: buildDefaultCatalog(),
     localPlans,
     timeline,
     snapshots: [],
     proposals: [],
-    scenarios: createStarterScenarios(age.id),
+    scenarios: createStarterScenarios(iter2.id),
   };
 }
 

@@ -7,9 +7,13 @@ import {
   Copy,
   Database,
   FolderKanban,
+  Globe2,
   GripVertical,
   Layers,
   Link2,
+  Loader2,
+  MapPin,
+  Plus,
   Search,
   Stamp,
   Trash2,
@@ -23,10 +27,21 @@ import type {
   CatalogItem,
   LayerKey,
   LensId,
+  NodeCategory,
   ReviewStatus,
   SelectionTarget,
 } from '../../types/world';
 import { polygonCentroid } from '../../utils/geo';
+
+interface GazetteerResult {
+  id: string;
+  name: string;
+  displayName: string;
+  lat: number;
+  lon: number;
+  kind: string;
+  source: string;
+}
 
 interface MapLeftRailProps {
   ages: AgeEra[];
@@ -42,6 +57,7 @@ interface MapLeftRailProps {
   onFlyTo: (lon: number, lat: number, zoom: number) => void;
   onSelect: (sel: SelectionTarget) => void;
   onStartStamp: (item: CatalogItem) => void;
+  onStampRealPlace: (name: string, lon: number, lat: number, category: NodeCategory) => void;
   onDeleteCatalogItem: (id: string) => void;
   onPullFromAge: (
     sourceAgeId: string,
@@ -169,6 +185,7 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
   onFlyTo,
   onSelect,
   onStartStamp,
+  onStampRealPlace,
   onDeleteCatalogItem,
   onPullFromAge,
   onResolveReview,
@@ -180,14 +197,45 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
   const [railTab, setRailTab] = useState<'view' | 'catalog' | 'review'>('view');
   const [showFineLayers, setShowFineLayers] = useState(false);
 
-  const [catalogMode, setCatalogMode] = useState<'templates' | 'otherAges'>('templates');
+  const [catalogMode, setCatalogMode] = useState<'templates' | 'otherAges' | 'places'>('templates');
   const [catalogSearch, setCatalogSearch] = useState('');
+  const [gazetteerQuery, setGazetteerQuery] = useState('');
+  const [gazetteerCategory, setGazetteerCategory] = useState<NodeCategory>('place');
+  const [gazetteerResults, setGazetteerResults] = useState<GazetteerResult[]>([]);
+  const [gazetteerLoading, setGazetteerLoading] = useState(false);
+  const [gazetteerError, setGazetteerError] = useState<string | null>(null);
   const [sourceAgeId, setSourceAgeId] = useState<string>(
     ages.find((a) => a.id !== activeAge.id)?.id || activeAge.id
   );
   const [ageFilterKind, setAgeFilterKind] = useState<'all' | 'unit' | 'node' | 'line' | 'zone'>(
     'all'
   );
+
+  const handleSearchGazetteer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = gazetteerQuery.trim();
+    if (q.length < 2) return;
+    setGazetteerLoading(true);
+    setGazetteerError(null);
+    try {
+      const resp = await fetch(`/api/gazetteer/search?q=${encodeURIComponent(q)}`);
+      const data = (await resp.json()) as { results?: GazetteerResult[]; error?: string };
+      if (!resp.ok) {
+        setGazetteerError(data.error || 'Search failed.');
+        setGazetteerResults([]);
+      } else {
+        setGazetteerResults(data.results || []);
+        if (!data.results || data.results.length === 0) {
+          setGazetteerError('No matching real-world locations found.');
+        }
+      }
+    } catch {
+      setGazetteerError('Could not reach open-data gazetteer.');
+      setGazetteerResults([]);
+    } finally {
+      setGazetteerLoading(false);
+    }
+  };
 
   const flaggedItems = useMemo(() => {
     const items: Array<{
@@ -484,21 +532,128 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
                   : 'text-[#5f6367]'
               }`}
             >
-              Other Ages ({otherAges.length})
+              Eras ({otherAges.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setCatalogMode('places')}
+              className={`flex-1 rounded-lg py-1 text-[11px] font-medium transition-colors ${
+                catalogMode === 'places'
+                  ? 'bg-[#fbf9f4] text-[#2c2f33] shadow-xs'
+                  : 'text-[#5f6367]'
+              }`}
+            >
+              Places
             </button>
           </div>
 
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#7b7f82]" />
-            <input
-              value={catalogSearch}
-              onChange={(e) => setCatalogSearch(e.target.value)}
-              placeholder="Search stamps or eras..."
-              className="w-full rounded-xl border border-[#2c2f33]/12 bg-[#fbf9f4]/80 py-1.5 pl-8 pr-2.5 text-xs text-[#2c2f33] focus:border-[#8c7042] focus:outline-none"
-            />
-          </div>
+          {catalogMode !== 'places' && (
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#7b7f82]" />
+              <input
+                value={catalogSearch}
+                onChange={(e) => setCatalogSearch(e.target.value)}
+                placeholder="Search stamps or eras..."
+                className="w-full rounded-xl border border-[#2c2f33]/12 bg-[#fbf9f4]/80 py-1.5 pl-8 pr-2.5 text-xs text-[#2c2f33] focus:border-[#8c7042] focus:outline-none"
+              />
+            </div>
+          )}
 
-          {catalogMode === 'templates' ? (
+          {catalogMode === 'places' ? (
+            <div className="flex flex-1 flex-col min-h-0 space-y-2">
+              <form onSubmit={(e) => void handleSearchGazetteer(e)} className="space-y-1.5">
+                <div className="flex items-center gap-1.5">
+                  <div className="relative flex-1">
+                    <Globe2 className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8c7042]" />
+                    <input
+                      value={gazetteerQuery}
+                      onChange={(e) => setGazetteerQuery(e.target.value)}
+                      placeholder="City, island, pass, strait…"
+                      className="w-full rounded-xl border border-[#2c2f33]/12 bg-[#fbf9f4]/85 py-1.5 pl-8 pr-2 text-xs text-[#2c2f33] focus:border-[#8c7042] focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={gazetteerLoading}
+                    className="rounded-xl bg-[#2c2f33] px-2.5 py-1.5 text-[11px] font-medium text-[#fbf9f4] hover:bg-[#3d4146] disabled:opacity-50"
+                  >
+                    {gazetteerLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Find'}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[10.5px] text-[#6c7074]">
+                  <span>Stamp as:</span>
+                  <select
+                    value={gazetteerCategory}
+                    onChange={(e) => setGazetteerCategory(e.target.value as NodeCategory)}
+                    className="rounded-lg border border-[#2c2f33]/12 bg-[#fbf9f4] px-2 py-0.5 text-[11px] text-[#2c2f33]"
+                  >
+                    <option value="place">City / Town</option>
+                    <option value="fort">Fortress</option>
+                    <option value="base">Naval Base</option>
+                    <option value="airfield">Airfield</option>
+                    <option value="crossing">Crossing / Pass</option>
+                    <option value="pin">Custom Pin</option>
+                  </select>
+                </div>
+              </form>
+
+              {gazetteerError && (
+                <div className="rounded-xl bg-[#a8493c]/10 px-2.5 py-1.5 text-[11px] text-[#8f382d]">
+                  {gazetteerError}
+                </div>
+              )}
+
+              <div className="flex-1 overflow-y-auto space-y-1.5 pr-0.5">
+                {gazetteerResults.map((res) => (
+                  <div
+                    key={res.id}
+                    className="rounded-xl border border-[#2c2f33]/10 bg-[#fbf9f4]/75 p-2 space-y-1"
+                  >
+                    <div className="flex items-start justify-between gap-1.5">
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-semibold text-[#24272b]">
+                          {res.name}
+                        </div>
+                        <div className="line-clamp-2 text-[10px] text-[#6c7074]">
+                          {res.displayName}
+                        </div>
+                        <div className="font-mono-num text-[10px] text-[#7b6137] mt-0.5">
+                          {res.lat.toFixed(3)}°N, {res.lon.toFixed(3)}°E
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => onFlyTo(res.lon, res.lat, 5.2)}
+                        className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#2c2f33]/14 py-1 text-[10.5px] font-medium text-[#2c2f33] hover:bg-[#2c2f33]/6"
+                      >
+                        <MapPin className="h-3 w-3" />
+                        <span>Fly To</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onStampRealPlace(res.name, res.lon, res.lat, gazetteerCategory);
+                          onFlyTo(res.lon, res.lat, 5.2);
+                        }}
+                        className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-[#8c7042] py-1 text-[10.5px] font-medium text-[#faf7f0] hover:bg-[#755c35]"
+                      >
+                        <Plus className="h-3 w-3" />
+                        <span>Stamp</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                {gazetteerResults.length === 0 && !gazetteerError && (
+                  <div className="rounded-xl bg-[#fbf9f4]/60 px-3 py-4 text-center text-[11px] text-[#7b7f82] leading-relaxed">
+                    Search any real-world location via open data (OpenStreetMap ODbL) to fly to its
+                    exact coordinates and stamp it onto your stylized maps.
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : catalogMode === 'templates' ? (
             <div className="flex-1 overflow-y-auto space-y-1.5 pr-0.5">
               {filteredCatalog.map((item) => {
                 const isStamping = activeStampId === item.id;

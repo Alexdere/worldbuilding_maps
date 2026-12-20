@@ -1,22 +1,35 @@
-import React, { useMemo, useState } from 'react';
-import { Crosshair, Plus, Search, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Crosshair, Plus, Search, Table2, Trash2 } from 'lucide-react';
 import { FACTION_COLORS, FACTION_LABELS, UNIT_TYPE_LABELS } from '../../data/seedWorld';
 import type {
+  AgeEra,
   FactionId,
+  MapLine,
+  MapNode,
   MilitaryUnit,
+  PowerEntry,
   RegionEntry,
   SelectionTarget,
   WorldMeta,
 } from '../../types/world';
+import { WorldLedgerSheet, type LedgerSheetId } from './WorldLedgerSheet';
 
 interface RegionsOobStudioProps {
+  age: AgeEra;
   meta: WorldMeta;
   regions: RegionEntry[];
   units: MilitaryUnit[];
+  initialMode?: 'regions' | 'oob' | 'ledger';
+  initialLedgerSheet?: LedgerSheetId;
   onUpdateMeta: (patch: Partial<WorldMeta>) => void;
   onUpdateRegion: (id: string, patch: Partial<RegionEntry>) => void;
   onAddRegion: (reg: Omit<RegionEntry, 'id'>) => void;
   onDeleteRegion: (id: string) => void;
+  onUpdateUnit: (id: string, patch: Partial<MilitaryUnit>) => void;
+  onUpdatePower: (id: string, patch: Partial<PowerEntry>) => void;
+  onUpdateNode: (id: string, patch: Partial<MapNode>) => void;
+  onUpdateLine: (id: string, patch: Partial<MapLine>) => void;
+  onBatchUpdateAge: (updater: (age: AgeEra) => AgeEra, summary?: string) => void;
   onFocusOnMap: (lon: number, lat: number, zoom: number, select?: SelectionTarget) => void;
 }
 
@@ -26,18 +39,30 @@ const inputCls =
   'w-full rounded-xl border border-[#2c2f33]/14 bg-[#fbf9f4]/90 px-3 py-1.5 text-xs text-[#2c2f33] focus:border-[#8c7042] focus:outline-none';
 
 export const RegionsOobStudio: React.FC<RegionsOobStudioProps> = ({
+  age,
   meta,
   regions,
   units,
+  initialMode = 'regions',
+  initialLedgerSheet = 'units',
   onUpdateRegion,
   onAddRegion,
   onDeleteRegion,
+  onUpdateUnit,
+  onUpdatePower,
+  onUpdateNode,
+  onUpdateLine,
+  onBatchUpdateAge,
   onFocusOnMap,
 }) => {
-  const [viewMode, setViewMode] = useState<'regions' | 'oob'>('regions');
+  const [viewMode, setViewMode] = useState<'regions' | 'oob' | 'ledger'>(initialMode);
   const [selectedRegionId, setSelectedRegionId] = useState<string>(regions[0]?.id || '');
   const [unitQuery, setUnitQuery] = useState('');
   const [factionFilter, setFactionFilter] = useState<string>('all');
+
+  useEffect(() => {
+    setViewMode(initialMode);
+  }, [initialMode]);
 
   const selectedRegion =
     regions.find((r) => r.id === selectedRegionId) || regions[0] || null;
@@ -94,15 +119,15 @@ export const RegionsOobStudio: React.FC<RegionsOobStudioProps> = ({
   const totalPop = regions.reduce((s, r) => s + (r.pop || 0), 0);
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#dfe2de] text-[#2c2f33]">
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#dfe2de] dark:bg-[#11161d] text-[#2c2f33]">
       {/* Endless Horizon Vista Backdrop */}
       <img
         src={VISTA_IMAGE}
         alt="Stone observatory overlooking misty olive hills and an endless calm sea horizon"
         referrerPolicy="no-referrer"
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center select-none"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center select-none transition-[filter] duration-300 dark:brightness-[0.30] dark:saturate-[0.68]"
       />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#f3f2ed]/60 via-[#ecefe9]/25 to-[#e5e8e3]/70" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#f3f2ed]/60 via-[#ecefe9]/25 to-[#e5e8e3]/70 dark:from-[#11161d]/84 dark:via-[#161e28]/72 dark:to-[#0f141b]/88" />
 
       {/* Top Quiet Room Header */}
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 px-7 pt-5 pb-3">
@@ -142,11 +167,23 @@ export const RegionsOobStudio: React.FC<RegionsOobStudioProps> = ({
             >
               Order of Battle ({units.length})
             </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('ledger')}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 font-medium transition-colors whitespace-nowrap ${
+                viewMode === 'ledger'
+                  ? 'bg-[#2c2f33] text-[#fbf9f4]'
+                  : 'text-[#555a5e] hover:text-[#2c2f33]'
+              }`}
+            >
+              <Table2 className="h-3.5 w-3.5" />
+              Spreadsheet Ledger
+            </button>
           </div>
         </div>
 
         <div className="flex items-center gap-2.5">
-          {viewMode === 'regions' ? (
+          {viewMode === 'regions' && (
             <button
               type="button"
               onClick={() => {
@@ -165,7 +202,8 @@ export const RegionsOobStudio: React.FC<RegionsOobStudioProps> = ({
               <Plus className="h-3.5 w-3.5" />
               Add Region
             </button>
-          ) : (
+          )}
+          {viewMode === 'oob' && (
             <>
               <select
                 value={factionFilter}
@@ -217,7 +255,7 @@ export const RegionsOobStudio: React.FC<RegionsOobStudioProps> = ({
                     y1={y}
                     x2={820}
                     y2={y}
-                    stroke="rgba(44,47,51,0.08)"
+                    className="stroke-[#2c2f33]/10 dark:stroke-[#c6daf0]/12"
                     strokeDasharray="3 6"
                   />
                 ))}
@@ -228,7 +266,7 @@ export const RegionsOobStudio: React.FC<RegionsOobStudioProps> = ({
                     y1={36}
                     x2={x}
                     y2={444}
-                    stroke="rgba(44,47,51,0.08)"
+                    className="stroke-[#2c2f33]/10 dark:stroke-[#c6daf0]/12"
                     strokeDasharray="3 6"
                   />
                 ))}
@@ -245,7 +283,7 @@ export const RegionsOobStudio: React.FC<RegionsOobStudioProps> = ({
                         y1={a.y}
                         x2={b.x}
                         y2={b.y}
-                        stroke="rgba(44,47,51,0.12)"
+                        className="stroke-[#2c2f33]/12 dark:stroke-[#c6daf0]/16"
                         strokeWidth={1}
                       />
                     );
@@ -495,7 +533,7 @@ export const RegionsOobStudio: React.FC<RegionsOobStudioProps> = ({
             </aside>
           )}
         </div>
-      ) : (
+      ) : viewMode === 'oob' ? (
         /* Order of Battle Clean Visual View */
         <div className="relative z-10 flex min-h-0 flex-1 flex-col px-7 pb-6">
           <div className="glass-panel flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
@@ -565,6 +603,19 @@ export const RegionsOobStudio: React.FC<RegionsOobStudioProps> = ({
             </div>
           </div>
         </div>
+      ) : (
+        <WorldLedgerSheet
+          key={initialLedgerSheet}
+          age={age}
+          initialSheet={initialLedgerSheet}
+          onBatchUpdateAge={onBatchUpdateAge}
+          onUpdateUnit={onUpdateUnit}
+          onUpdateRegion={onUpdateRegion}
+          onUpdatePower={onUpdatePower}
+          onUpdateNode={onUpdateNode}
+          onUpdateLine={onUpdateLine}
+          onFocusOnMap={onFocusOnMap}
+        />
       )}
     </div>
   );

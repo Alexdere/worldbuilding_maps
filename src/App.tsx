@@ -1,15 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Moon, Sun } from 'lucide-react';
+import { EarthScoutStudio } from './components/earth/EarthScoutStudio';
 import { AgeSwitcherBar } from './components/map/AgeSwitcherBar';
 import { CreateAgeModal } from './components/map/CreateAgeModal';
 import { EntityInspector } from './components/map/EntityInspector';
 import { LocalPlanModal } from './components/map/LocalPlanModal';
+import { MapContextMenu, type CanvasContextMenuState } from './components/map/MapContextMenu';
 import { MapLeftRail } from './components/map/MapLeftRail';
 import { MapStyleSwitcher } from './components/map/MapStyleSwitcher';
 import {
   SituationMapCanvas,
+  type CanvasContextMenuPayload,
   type CanvasDropPayload,
   type SituationMapHandle,
 } from './components/map/SituationMapCanvas';
+import { TerrainIntelCard } from './components/map/TerrainIntelCard';
 import { VerdBar } from './components/map/VerdBar';
 import { Omnibar } from './components/Omnibar';
 import { ScenarioPlayer } from './components/scenario/ScenarioPlayer';
@@ -17,6 +22,7 @@ import { PowersTechStudio } from './components/studios/PowersTechStudio';
 import { RegionsOobStudio } from './components/studios/RegionsOobStudio';
 import { SettingsStudio } from './components/studios/SettingsStudio';
 import { TimelineStudio } from './components/studios/TimelineStudio';
+import type { LedgerSheetId } from './components/studios/WorldLedgerSheet';
 import { WorldFileModal } from './components/WorldFileModal';
 import {
   createInitialLayers,
@@ -33,6 +39,12 @@ import {
 } from './engine/config';
 import type { KernelUiAction } from './engine/kernel';
 import { clearBaseMapCache } from './engine/mapRenderer';
+import {
+  computeGeoBoxDimensionsKm,
+  fetchTerrainIntel,
+  type GeoBox,
+  type TerrainIntelReport,
+} from './engine/terrainIntel';
 import { useWorldStore } from './hooks/useWorldStore';
 import type {
   CatalogItem,
@@ -94,6 +106,7 @@ const ZONE_TO_LAYER: Record<ZoneCategory, LayerKey> = {
 
 const NAV_TABS: { id: WorkspaceTab; label: string }[] = [
   { id: 'map', label: 'Map' },
+  { id: 'earth', label: 'Earth Scout' },
   { id: 'powers', label: 'Powers' },
   { id: 'timeline', label: 'Timeline' },
   { id: 'regions', label: 'Regions' },
@@ -124,9 +137,17 @@ export default function App() {
   }, []);
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('map');
+  const [regionsInitialMode, setRegionsInitialMode] = useState<'regions' | 'oob' | 'ledger'>('regions');
+  const [regionsInitialSheet, setRegionsInitialSheet] = useState<LedgerSheetId>('units');
   const [settingsInitialSection, setSettingsInitialSection] = useState<
     'theater' | 'growth' | 'topology' | 'api' | 'debug'
   >('theater');
+
+  const openSpreadsheet = useCallback((sheet: LedgerSheetId = 'units') => {
+    setRegionsInitialSheet(sheet);
+    setRegionsInitialMode('ledger');
+    setActiveTab('regions');
+  }, []);
 
   const openSettingsSection = useCallback(
     (sec: 'theater' | 'growth' | 'topology' | 'api' | 'debug') => {
@@ -140,6 +161,29 @@ export default function App() {
   const [perfTelemetry, setPerfTelemetry] = useState<PerfTelemetry | null>(null);
   const [cacheEpoch, setCacheEpoch] = useState(0);
   const [verdFocusSignal, setVerdFocusSignal] = useState(0);
+  const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('thrace_ui_theme_v1') === 'dark';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+    try {
+      localStorage.setItem('thrace_ui_theme_v1', darkMode ? 'dark' : 'light');
+    } catch {
+      // Ignore storage failures
+    }
+  }, [darkMode]);
+
+  useEffect(() => {
+    const onQuotaExceeded = () => setGmpQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
+  }, []);
 
   const handleUpdateRuntimeConfig = useCallback((patch: Partial<RuntimeConfig>) => {
     setRuntimeConfig((prev) => {
@@ -194,7 +238,26 @@ export default function App() {
 
   const [selection, setSelection] = useState<SelectionTarget>(null);
   const [multiSelection, setMultiSelection] = useState<EntityRef[]>([]);
+  const [activeGeoBox, setActiveGeoBox] = useState<GeoBox | null>(null);
+  const [contextMenu, setContextMenu] = useState<CanvasContextMenuState | null>(null);
   const [highlightFlaggedOnly, setHighlightFlaggedOnly] = useState(false);
+
+  // Regional Terrain Intel Fact Sheet state
+  const [intelOpen, setIntelOpen] = useState(false);
+  const [intelLoading, setIntelLoading] = useState(false);
+  const [intelError, setIntelError] = useState<string | null>(null);
+  const [intelReport, setIntelReport] = useState<TerrainIntelReport | null>(null);
+  const [intelCoord, setIntelCoord] = useState<{ lat: number; lon: number } | null>(null);
+  const [intelRadiusKm, setIntelRadiusKm] = useState(10);
+  const intelReqSeqRef = useRef(0);
+
+  // Earth Scout handoff focus coordinate
+  const [earthFocusCoord, setEarthFocusCoord] = useState<{
+    lat: number;
+    lng: number;
+    zoom?: number;
+    seq: number;
+  } | null>(null);
 
   const [openPlanId, setOpenPlanId] = useState<string | null>(null);
   const [fileModalOpen, setFileModalOpen] = useState(false);
@@ -226,6 +289,8 @@ export default function App() {
   useEffect(() => {
     setSelection(null);
     setMultiSelection([]);
+    setActiveGeoBox(null);
+    setContextMenu(null);
   }, [world.id, world.activeAgeId]);
 
   const ensureLayerOn = useCallback((key: LayerKey) => {
@@ -261,6 +326,7 @@ export default function App() {
     ensureLayerOn('groups');
     setSelection({ kind: 'group', id: created.id });
     setMultiSelection([]);
+    setActiveGeoBox(null);
     setTool('select');
   }, [multiSelection, activeAge.units, activeAge.nodes, store, ensureLayerOn]);
 
@@ -340,17 +406,22 @@ export default function App() {
       }
 
       if (e.key === 'Escape') {
-        if (commandPaletteOpen) setCommandPaletteOpen(false);
+        if (contextMenu) setContextMenu(null);
+        else if (commandPaletteOpen) setCommandPaletteOpen(false);
         else if (openPlanId) setOpenPlanId(null);
         else if (createAgeOpen) setCreateAgeOpen(false);
         else if (fileModalOpen) setFileModalOpen(false);
-        else if (multiSelection.length > 0) setMultiSelection([]);
-        else if (tool !== 'select') {
+        else if (multiSelection.length > 0 || activeGeoBox) {
+          setMultiSelection([]);
+          setActiveGeoBox(null);
+        } else if (tool !== 'select') {
           mapRef.current?.cancelActiveDrawing();
           setTool('select');
           setActiveStampItem(null);
         } else if (selection) {
           setSelection(null);
+        } else if (intelOpen) {
+          setIntelOpen(false);
         } else if (!railCollapsed) {
           setRailCollapsed(true);
         }
@@ -362,13 +433,16 @@ export default function App() {
     store,
     activeTab,
     scenarioPlayerOpen,
+    contextMenu,
     commandPaletteOpen,
     openPlanId,
     createAgeOpen,
     fileModalOpen,
     multiSelection.length,
+    activeGeoBox,
     tool,
     selection,
+    intelOpen,
     railCollapsed,
     world.scenarios,
     ensureLayerOn,
@@ -402,8 +476,9 @@ export default function App() {
     setActiveLens('custom');
   };
 
-  const handlePlaceAt = (lon: number, lat: number) => {
-    if (placeKind === 'unit') {
+  const handlePlaceAt = (lon: number, lat: number, overrideKind?: NodeCategory | 'unit') => {
+    const kindToPlace = overrideKind ?? placeKind;
+    if (kindToPlace === 'unit') {
       ensureLayerOn('units');
       const created = store.addUnit({
         side: drawFaction as FactionId,
@@ -425,7 +500,7 @@ export default function App() {
       return;
     }
 
-    ensureLayerOn(NODE_TO_LAYER[placeKind]);
+    ensureLayerOn(NODE_TO_LAYER[kindToPlace]);
     const defaultName: Record<NodeCategory, string> = {
       place: 'New Settlement',
       base: 'New Base Station',
@@ -444,37 +519,235 @@ export default function App() {
     };
 
     const created = store.addNode({
-      category: placeKind,
-      name: defaultName[placeKind],
+      category: kindToPlace,
+      name: defaultName[kindToPlace],
       lon,
       lat,
       faction: drawFaction as FactionId,
-      tier: placeKind === 'place' ? 1 : 2,
-      pinned: placeKind === 'place' || placeKind === 'pin',
-      persistent: placeKind === 'place' || placeKind === 'fort' || placeKind === 'oil',
-      basePop: placeKind === 'place' ? 120 : undefined,
-      baseOutput: placeKind === 'industry' || placeKind === 'oil' ? 100 : undefined,
-      radiusKm: placeKind === 'airfield' ? 100 : placeKind === 'depot' ? 95 : undefined,
+      tier: kindToPlace === 'place' ? 1 : 2,
+      pinned: kindToPlace === 'place' || kindToPlace === 'pin',
+      persistent: kindToPlace === 'place' || kindToPlace === 'fort' || kindToPlace === 'oil',
+      basePop: kindToPlace === 'place' ? 120 : undefined,
+      baseOutput: kindToPlace === 'industry' || kindToPlace === 'oil' ? 100 : undefined,
+      radiusKm: kindToPlace === 'airfield' ? 100 : kindToPlace === 'depot' ? 95 : undefined,
       subtype:
-        placeKind === 'industry'
+        kindToPlace === 'industry'
           ? 'iron'
-          : placeKind === 'depot'
+          : kindToPlace === 'depot'
             ? 'depot'
-            : placeKind === 'oil'
+            : kindToPlace === 'oil'
               ? 'main'
-              : placeKind === 'fourthSeal'
+              : kindToPlace === 'fourthSeal'
                 ? 'confirmed'
-                : placeKind === 'housePost'
+                : kindToPlace === 'housePost'
                   ? 'post'
                   : undefined,
-      year: placeKind === 'story' ? String(activeAge.meta.year) : undefined,
+      year: kindToPlace === 'story' ? String(activeAge.meta.year) : undefined,
       notes: '',
       reviewStatus: 'canon',
     });
     setSelection({ kind: 'node', id: created.id });
     setTool('select');
-    notify(`Placed ${defaultName[placeKind]}`);
+    notify(`Placed ${defaultName[kindToPlace]}`);
   };
+
+  // --- Regional Terrain Fact Sheet + Context Menu + Persistent Box Handlers ---
+  const runTerrainIntel = useCallback(
+    async (lat: number, lon: number, customRadiusKm?: number) => {
+      const r = customRadiusKm ?? intelRadiusKm;
+      const reqId = ++intelReqSeqRef.current;
+      setRailCollapsed(true);
+      setIntelOpen(true);
+      setIntelCoord({ lat, lon });
+      setIntelRadiusKm(r);
+      setIntelLoading(true);
+      setIntelError(null);
+      try {
+        const report = await fetchTerrainIntel(lat, lon, r);
+        if (reqId !== intelReqSeqRef.current) return;
+        setIntelReport(report);
+      } catch (err) {
+        if (reqId !== intelReqSeqRef.current) return;
+        setIntelError(err instanceof Error ? err.message : 'Terrain scan failed.');
+      } finally {
+        if (reqId === intelReqSeqRef.current) setIntelLoading(false);
+      }
+    },
+    [intelRadiusKm]
+  );
+
+  const inspectOnEarthScout = useCallback((lon: number, lat: number, zoom = 12) => {
+    setContextMenu(null);
+    setScenarioPlayerOpen(false);
+    setEarthFocusCoord({ lat, lng: lon, zoom, seq: Date.now() });
+    setActiveTab('earth');
+  }, []);
+
+  const handleConvertBoxToZone = useCallback(
+    (box: GeoBox, category: ZoneCategory) => {
+      ensureLayerOn(ZONE_TO_LAYER[category]);
+      const dims = computeGeoBoxDimensionsKm(box);
+      const pts: LonLat[] = [
+        [box.minLon, box.maxLat],
+        [box.maxLon, box.maxLat],
+        [box.maxLon, box.minLat],
+        [box.minLon, box.minLat],
+      ];
+      const kindLabels: Record<ZoneCategory, string> = {
+        zone: 'Control Zone',
+        legion: 'Legion Sector',
+        tier: 'Tier Region',
+        agri: 'Agricultural Basin',
+        fourthZone: 'Sealed Sector',
+      };
+      const created = store.addZone({
+        category,
+        label: `${kindLabels[category]} (${Math.round(dims.widthKm)}×${Math.round(dims.heightKm)} km)`,
+        pts,
+        subtype: category === 'tier' ? 'outer' : category === 'fourthZone' ? 'chronic' : undefined,
+        color: category === 'legion' ? '#5a4a86' : undefined,
+        reviewStatus: 'canon',
+      });
+      setSelection({ kind: 'zone', id: created.id });
+      setActiveGeoBox(null);
+      setMultiSelection([]);
+      setTool('select');
+      notify(`Created ${kindLabels[category]} from box`);
+    },
+    [ensureLayerOn, store, notify]
+  );
+
+  const handleZoomToBox = useCallback((box: GeoBox) => {
+    const dims = computeGeoBoxDimensionsKm(box);
+    const spanKm = Math.max(25, Math.max(dims.widthKm, dims.heightKm));
+    const zoom = Math.max(0.55, Math.min(18, 950 / spanKm));
+    mapRef.current?.flyTo(dims.centerLon, dims.centerLat, zoom);
+  }, []);
+
+  const handleLaunchScenarioFromBox = useCallback(
+    (box: GeoBox) => {
+      const dims = computeGeoBoxDimensionsKm(box);
+      const spanKm = Math.max(30, Math.max(dims.widthKm, dims.heightKm));
+      const zoom = Math.max(0.65, Math.min(12, 820 / spanKm));
+      const created = store.addScenario({
+        name: `Box Sector (${Math.round(dims.widthKm)}×${Math.round(dims.heightKm)} km)`,
+        subtitle: `${dims.centerLat.toFixed(2)}°N, ${dims.centerLon.toFixed(2)}°E · Focused Operation`,
+        briefing: `Focused wargame theater clipped to the boxed region (${Math.round(dims.widthKm)} × ${Math.round(dims.heightKm)} km). Only units, sites, and fronts inside this theater are active.`,
+        ageId: activeAge.id,
+        bounds: [box.minLon, box.minLat, box.maxLon, box.maxLat],
+        defaultView: { lon: dims.centerLon, lat: dims.centerLat, zoom },
+        includedFactions: ['compact', 'turkey', 'greece', 'spain', 'france', 'other'],
+        includedUnitIds: [],
+        includedNodeIds: [],
+        includedFrontIds: [],
+        includedLineIds: [],
+        playerFaction: 'gm',
+        fogOfWar: false,
+        reconRadiusKm: 120,
+        turnNumber: 1,
+        phase: 'orders',
+        objectives: [],
+        turnLog: [],
+      });
+      setActiveGeoBox(null);
+      setMultiSelection([]);
+      setActiveScenarioId(created.id);
+      setScenarioPlayerOpen(true);
+    },
+    [activeAge.id, store]
+  );
+
+  const selectedEntityForNotes = useMemo(() => {
+    if (!selection) return null;
+    if (selection.kind === 'unit') {
+      const u = activeAge.units.find((x) => x.id === selection.id);
+      return u ? { kind: 'unit' as const, id: u.id, label: u.label, notes: u.notes || '' } : null;
+    }
+    if (selection.kind === 'node') {
+      const n = activeAge.nodes.find((x) => x.id === selection.id);
+      return n ? { kind: 'node' as const, id: n.id, label: n.name, notes: n.notes || '' } : null;
+    }
+    return null;
+  }, [selection, activeAge.units, activeAge.nodes]);
+
+  const handlePasteTerrainIntoSelected = useCallback(
+    (notesBlock: string) => {
+      if (!selectedEntityForNotes) return;
+      const merged = selectedEntityForNotes.notes.trim()
+        ? `${selectedEntityForNotes.notes.trim()}\n\n${notesBlock}`
+        : notesBlock;
+      if (selectedEntityForNotes.kind === 'unit') {
+        store.updateUnit(selectedEntityForNotes.id, { notes: merged }, true);
+      } else {
+        store.updateNode(selectedEntityForNotes.id, { notes: merged }, true);
+      }
+      notify(`Appended Terrain Fact Sheet to ${selectedEntityForNotes.label}`);
+    },
+    [selectedEntityForNotes, store, notify]
+  );
+
+  const handleDuplicateTarget = useCallback(
+    (target: NonNullable<SelectionTarget>) => {
+      if (target.kind !== 'unit') return;
+      const u = activeAge.units.find((x) => x.id === target.id);
+      if (!u) return;
+      const copy = store.addUnit({
+        ...u,
+        label: `${u.label} (Copy)`,
+        lon: u.lon + 0.25,
+        lat: u.lat - 0.15,
+      });
+      setSelection({ kind: 'unit', id: copy.id });
+      notify('Cloned unit counter');
+    },
+    [activeAge.units, store, notify]
+  );
+
+  const handleSaveTargetToCatalog = useCallback(
+    (target: NonNullable<SelectionTarget>) => {
+      if (target.kind === 'unit') {
+        const u = activeAge.units.find((x) => x.id === target.id);
+        if (u) store.saveUnitToCatalog(u);
+      } else if (target.kind === 'node') {
+        const n = activeAge.nodes.find((x) => x.id === target.id);
+        if (n) store.saveNodeToCatalog(n);
+      }
+    },
+    [activeAge.units, activeAge.nodes, store]
+  );
+
+  const handleToggleTargetFlag = useCallback(
+    (target: NonNullable<SelectionTarget>, currentlyFlagged: boolean) => {
+      const nextStatus = currentlyFlagged ? ('canon' as const) : ('unsure' as const);
+      if (!currentlyFlagged) ensureLayerOn('reviewFlags');
+      const patch = { reviewStatus: nextStatus };
+      if (target.kind === 'unit') store.updateUnit(target.id, patch, true);
+      else if (target.kind === 'node') store.updateNode(target.id, patch, true);
+      else if (target.kind === 'line') store.updateLine(target.id, patch, true);
+      else if (target.kind === 'zone') store.updateZone(target.id, patch, true);
+      notify(currentlyFlagged ? 'Marked confirmed canon' : 'Flagged as unsure / needs review');
+    },
+    [ensureLayerOn, store, notify]
+  );
+
+  const handleDeleteTarget = useCallback(
+    (target: NonNullable<SelectionTarget>) => {
+      if (target.kind === 'unit') store.deleteUnit(target.id);
+      else if (target.kind === 'node') store.deleteNode(target.id);
+      else if (target.kind === 'line') store.deleteLine(target.id);
+      else if (target.kind === 'zone') store.deleteZone(target.id);
+      else if (target.kind === 'group') store.deleteGroup(target.id);
+      else if (target.kind === 'edge') store.deleteEdge(target.id);
+      else if (target.kind === 'coupledFront') store.deleteCoupledFront(target.id);
+      setSelection(null);
+      notify(`Deleted ${target.kind}`);
+    },
+    [store, notify]
+  );
+
+  const handleCanvasContextMenu = useCallback((payload: CanvasContextMenuPayload) => {
+    setContextMenu(payload);
+  }, []);
 
   const handleStampAt = (lon: number, lat: number) => {
     if (!activeStampItem) return;
@@ -665,9 +938,27 @@ export default function App() {
     (world.scenarios || []).find((s) => s.id === activeScenarioId) || world.scenarios?.[0] || null;
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#e9e6de] text-[#2c2f33]">
-      {/* Minimal 3-Zone Top Bar — Soft Frosted Stone Mist */}
-      <header className="z-30 flex h-12 shrink-0 items-center justify-between gap-8 border-b border-[#2c2f33]/10 bg-[#f4f1ea]/88 backdrop-blur-xl px-6">
+    <div className="studio-shell dark-adapt-ui flex h-screen w-screen flex-col overflow-hidden bg-[#e9e6de] text-[#2c2f33]">
+      {/* Non-intrusive Google Maps Platform Demo Quota Banner (only rendered if quota reached) */}
+      {gmpQuotaExceeded && (
+        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+          <span>
+            Google Maps Platform quota reached. If you are the app owner, visit{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold text-amber-950 hover:text-amber-800"
+            >
+              maps developer site
+            </a>{' '}
+            for instructions to update your account.
+          </span>
+        </div>
+      )}
+
+      {/* Minimal 3-Zone Top Bar — Soft Frosted Stone Mist / Warm Obsidian in Dark Mode */}
+      <header className="studio-header z-30 flex h-12 shrink-0 items-center justify-between gap-6 border-b border-[#2c2f33]/10 bg-[#f4f1ea]/88 backdrop-blur-xl px-6">
         <button
           type="button"
           onClick={() => setActiveTab('map')}
@@ -676,7 +967,7 @@ export default function App() {
           {world.title}
         </button>
 
-        <nav className="flex items-center gap-7">
+        <nav className="flex items-center gap-6 overflow-x-auto">
           {NAV_TABS.map((tab) => (
             <button
               key={tab.id}
@@ -693,7 +984,15 @@ export default function App() {
           ))}
         </nav>
 
-        <div className="flex items-center shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setDarkMode((d) => !d)}
+            title={darkMode ? 'Switch to Light Studio' : 'Switch to Dark Mode'}
+            className="flex items-center justify-center rounded-xl border border-[#2c2f33]/12 bg-[#fbf9f4]/70 p-1.5 text-[#52575b] hover:text-[#24272b] transition-colors"
+          >
+            {darkMode ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+          </button>
           <button
             type="button"
             onClick={() => setFileModalOpen(true)}
@@ -712,6 +1011,7 @@ export default function App() {
             activeAge={activeAge}
             initialScenarioId={activeScenarioId}
             mapStyle={mapStyle}
+            darkMode={darkMode}
             runtimeConfig={runtimeConfig}
             cacheEpoch={cacheEpoch}
             onChangeMapStyle={setMapStyle}
@@ -737,10 +1037,19 @@ export default function App() {
               age={activeAge}
               baseMap={world.baseMap}
               mapStyle={mapStyle}
+              darkMode={darkMode}
               galleryClean={galleryClean}
               runtimeConfig={runtimeConfig}
               cacheEpoch={cacheEpoch}
               onPerfSample={setPerfTelemetry}
+              activeGeoBox={activeGeoBox}
+              onChangeGeoBox={setActiveGeoBox}
+              intelPin={
+                intelOpen && intelCoord
+                  ? { lat: intelCoord.lat, lon: intelCoord.lon, radiusKm: intelRadiusKm }
+                  : null
+              }
+              onCanvasContextMenu={handleCanvasContextMenu}
               proposals={world.proposals || []}
               layers={effectiveLayers}
               tool={tool}
@@ -844,6 +1153,24 @@ export default function App() {
                   notify(`Stamping "${item.name}" — click map to place`);
                 }
               }}
+              onStampRealPlace={(name, lon, lat, category) => {
+                ensureLayerOn(NODE_TO_LAYER[category]);
+                const created = store.addNode({
+                  category,
+                  name,
+                  lon,
+                  lat,
+                  faction: drawFaction as FactionId,
+                  tier: category === 'place' ? 1 : 2,
+                  pinned: true,
+                  persistent: true,
+                  basePop: category === 'place' ? 140 : undefined,
+                  notes: 'Stamped via open-data coordinates (OpenStreetMap ODbL).',
+                  reviewStatus: 'canon',
+                });
+                setSelection({ kind: 'node', id: created.id });
+                notify(`Stamped "${name}" onto ${activeAge.name}`);
+              }}
               onDeleteCatalogItem={store.deleteCatalogItem}
               onPullFromAge={(sourceAgeId, kind, entityId) => {
                 const res = store.pullEntityFromAge(sourceAgeId, kind, entityId);
@@ -898,13 +1225,18 @@ export default function App() {
               onBulkFactionMultiSelection={(side) => {
                 store.bulkUpdateSelection(multiSelection, { side });
                 setMultiSelection([]);
+                setActiveGeoBox(null);
               }}
               onBulkFlagMultiSelection={() => {
                 store.bulkUpdateSelection(multiSelection, { reviewStatus: 'unsure' });
                 ensureLayerOn('reviewFlags');
                 setMultiSelection([]);
+                setActiveGeoBox(null);
               }}
-              onClearMultiSelection={() => setMultiSelection([])}
+              onClearMultiSelection={() => {
+                setMultiSelection([]);
+                setActiveGeoBox(null);
+              }}
               canUndo={store.canUndo}
               canRedo={store.canRedo}
               onUndo={store.undo}
@@ -966,6 +1298,144 @@ export default function App() {
               onOpenGrowthTuner={() => openSettingsSection('growth')}
               onFlyTo={(lon, lat, zoom) => mapRef.current?.flyTo(lon, lat, zoom)}
             />
+
+            {/* Floating Regional Terrain Fact Sheet (Point-and-Scout) */}
+            <TerrainIntelCard
+              open={intelOpen}
+              loading={intelLoading}
+              error={intelError}
+              report={intelReport}
+              targetCoord={intelCoord}
+              radiusKm={intelRadiusKm}
+              canPasteToSelected={Boolean(selectedEntityForNotes)}
+              selectedLabel={selectedEntityForNotes?.label}
+              onChangeRadius={(km) => {
+                setIntelRadiusKm(km);
+                if (intelCoord) void runTerrainIntel(intelCoord.lat, intelCoord.lon, km);
+              }}
+              onClose={() => setIntelOpen(false)}
+              onFlyToFeature={(lon, lat) => mapRef.current?.flyTo(lon, lat, 9.5)}
+              onStampHere={(name, lon, lat, notes) => {
+                ensureLayerOn('sites');
+                const created = store.addNode({
+                  category: 'site',
+                  name,
+                  lon,
+                  lat,
+                  faction: drawFaction as FactionId,
+                  tier: 2,
+                  pinned: true,
+                  persistent: true,
+                  notes,
+                  reviewStatus: 'canon',
+                });
+                setSelection({ kind: 'node', id: created.id });
+                notify(`Stamped "${name}" with terrain fact sheet`);
+              }}
+              onPasteIntoSelected={handlePasteTerrainIntoSelected}
+              onInspectEarthScout={(lon, lat) => inspectOnEarthScout(lon, lat, 12)}
+            />
+
+            {/* In-App Smart Right-Click Context Menu */}
+            <MapContextMenu
+              menu={contextMenu}
+              activeGeoBox={activeGeoBox}
+              multiSelection={multiSelection}
+              onClose={() => setContextMenu(null)}
+              onScoutTerrain={(lat, lon, r) => void runTerrainIntel(lat, lon, r)}
+              onInspectEarthScout={(lon, lat) => inspectOnEarthScout(lon, lat, 12)}
+              onQuickPlace={(kind, lon, lat) => handlePlaceAt(lon, lat, kind)}
+              onStartDrawLine={(cat, coupled) => {
+                setDrawLineCategory(cat);
+                setDrawCoupledFrontMode(Boolean(coupled));
+                if (coupled) ensureLayerOn('coupledFronts');
+                setTool('drawLine');
+              }}
+              onStartDrawZone={(cat) => {
+                setDrawZoneCategory(cat);
+                setTool('drawZone');
+              }}
+              onStartMeasure={() => setTool('measure')}
+              onCopyCoords={(lat, lon) => {
+                const txt = `${lat.toFixed(4)}°N, ${lon.toFixed(4)}°E`;
+                navigator.clipboard?.writeText(txt).catch(() => {});
+                notify(`Copied ${txt}`);
+              }}
+              onConvertBoxToZone={handleConvertBoxToZone}
+              onLaunchScenarioFromBox={handleLaunchScenarioFromBox}
+              onZoomToBox={handleZoomToBox}
+              onGroupMultiSelection={handleGroupMultiSelection}
+              onBulkFactionMultiSelection={(side) => {
+                store.bulkUpdateSelection(multiSelection, { side });
+                setMultiSelection([]);
+                setActiveGeoBox(null);
+              }}
+              onBulkFlagMultiSelection={() => {
+                store.bulkUpdateSelection(multiSelection, { reviewStatus: 'unsure' });
+                ensureLayerOn('reviewFlags');
+                setMultiSelection([]);
+                setActiveGeoBox(null);
+              }}
+              onClearBox={() => {
+                setActiveGeoBox(null);
+                setMultiSelection([]);
+              }}
+              onDuplicateEntity={handleDuplicateTarget}
+              onSaveEntityToCatalog={handleSaveTargetToCatalog}
+              onToggleEntityFlag={handleToggleTargetFlag}
+              onStartLinkTool={() => {
+                ensureLayerOn('links');
+                setTool('link');
+              }}
+              onDeleteEntity={handleDeleteTarget}
+            />
+          </div>
+        )}
+
+        {activeTab === 'earth' && (
+          <div className="h-full w-full">
+            <EarthScoutStudio
+              age={activeAge}
+              darkMode={darkMode}
+              focusCoord={earthFocusCoord}
+              onMoveUnit={(id, lon, lat) => store.updateUnit(id, { lon, lat }, true)}
+              onMoveNode={(id, lon, lat) => store.updateNode(id, { lon, lat }, true)}
+              onCreateAuthoredNode={(category, name, lon, lat, faction) => {
+                ensureLayerOn(NODE_TO_LAYER[category]);
+                store.addNode({
+                  category,
+                  name,
+                  lon,
+                  lat,
+                  faction,
+                  tier: category === 'place' ? 1 : 2,
+                  pinned: true,
+                  persistent: true,
+                  notes: '',
+                  reviewStatus: 'canon',
+                });
+                notify(`Authored "${name}" into ${activeAge.name}`);
+              }}
+              onCreateAuthoredUnit={(label, lon, lat, faction) => {
+                ensureLayerOn('units');
+                store.addUnit({
+                  side: faction,
+                  type: 'inf',
+                  echelon: 'XX',
+                  label,
+                  lon,
+                  lat,
+                  strength: '12,000',
+                  rangeKm: 0,
+                  showRing: false,
+                  notes: '',
+                  isDraft: false,
+                  reviewStatus: 'canon',
+                });
+                notify(`Authored unit "${label}" into ${activeAge.name}`);
+              }}
+              onJumpToStylizedAtlas={(lon, lat, zoom) => jumpToMapLocation(lon, lat, zoom)}
+            />
           </div>
         )}
 
@@ -977,6 +1447,7 @@ export default function App() {
               onAddPower={store.addPower}
               onDeletePower={store.deletePower}
               onLocateOnMap={(lon, lat, zoom) => jumpToMapLocation(lon, lat, zoom)}
+              onOpenSpreadsheet={() => openSpreadsheet('powers')}
             />
           </div>
         )}
@@ -998,13 +1469,21 @@ export default function App() {
         {activeTab === 'regions' && (
           <div className="h-full w-full">
             <RegionsOobStudio
+              age={activeAge}
               meta={activeAge.meta}
               regions={activeAge.regions}
               units={activeAge.units}
+              initialMode={regionsInitialMode}
+              initialLedgerSheet={regionsInitialSheet}
               onUpdateMeta={store.updateMeta}
               onUpdateRegion={store.updateRegion}
               onAddRegion={store.addRegion}
               onDeleteRegion={store.deleteRegion}
+              onUpdateUnit={(id, patch) => store.updateUnit(id, patch, false)}
+              onUpdatePower={store.updatePower}
+              onUpdateNode={(id, patch) => store.updateNode(id, patch, false)}
+              onUpdateLine={(id, patch) => store.updateLine(id, patch, false)}
+              onBatchUpdateAge={store.batchUpdateActiveAge}
               onFocusOnMap={(lon, lat, zoom, sel) => jumpToMapLocation(lon, lat, zoom, sel)}
             />
           </div>

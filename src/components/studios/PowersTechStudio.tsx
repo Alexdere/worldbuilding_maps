@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Crosshair, Plus, Trash2 } from 'lucide-react';
+import { Crosshair, Plus, Table2, Trash2 } from 'lucide-react';
 import { FACTION_COLORS, FACTION_LABELS, POWER_TECHS } from '../../data/seedWorld';
 import type { FactionId, PowerEntry, PowerTech } from '../../types/world';
 
@@ -9,6 +9,7 @@ interface PowersTechStudioProps {
   onAddPower: (power: Omit<PowerEntry, 'id'>) => PowerEntry;
   onDeletePower: (id: string) => void;
   onLocateOnMap: (lon: number, lat: number, zoom: number) => void;
+  onOpenSpreadsheet?: () => void;
 }
 
 const HALL_IMAGE = '/src/assets/images/horizon_powers_hall_1797789280311.jpg';
@@ -44,6 +45,7 @@ export const PowersTechStudio: React.FC<PowersTechStudioProps> = ({
   onAddPower,
   onDeletePower,
   onLocateOnMap,
+  onOpenSpreadsheet,
 }) => {
   const [selectedId, setSelectedId] = useState<string>(powers[0]?.id || '');
   const [compareId, setCompareId] = useState<string>(powers[1]?.id || '');
@@ -112,15 +114,15 @@ export const PowersTechStudio: React.FC<PowersTechStudioProps> = ({
   const cmpColor = comparePower ? FACTION_COLORS[comparePower.side] || '#51686a' : '#51686a';
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#e3dfd6] text-[#2c2f33]">
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#e3dfd6] dark:bg-[#11161d] text-[#2c2f33]">
       {/* Endless Horizon Terrace Backdrop */}
       <img
         src={HALL_IMAGE}
         alt="Minimalist stone terrace overlooking a calm misty sea and distant coastal hills at twilight"
         referrerPolicy="no-referrer"
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center select-none"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center select-none transition-[filter] duration-300 dark:brightness-[0.30] dark:saturate-[0.68]"
       />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#f4f1ea]/55 via-[#f2eee6]/24 to-[#e6e1d7]/66" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#f4f1ea]/55 via-[#f2eee6]/24 to-[#e6e1d7]/66 dark:from-[#11161d]/84 dark:via-[#161e28]/72 dark:to-[#0f141b]/88" />
 
       {/* Quiet Header */}
       <div className="relative z-10 flex items-center justify-between gap-4 px-7 pt-5 pb-3">
@@ -133,14 +135,26 @@ export const PowersTechStudio: React.FC<PowersTechStudioProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleCreatePower}
-          className="flex items-center gap-1.5 rounded-2xl bg-[#2c2f33] px-3.5 py-1.5 text-xs font-medium text-[#fbf9f4] hover:bg-[#3c4045] transition-colors whitespace-nowrap"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          Add Power
-        </button>
+        <div className="flex items-center gap-2">
+          {onOpenSpreadsheet && (
+            <button
+              type="button"
+              onClick={onOpenSpreadsheet}
+              className="glass-panel-soft flex items-center gap-1.5 rounded-2xl px-3.5 py-1.5 text-xs font-medium text-[#2c2f33] hover:bg-[#fbf9f4]/90 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Table2 className="h-3.5 w-3.5 text-[#8c7042]" />
+              Spreadsheet
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleCreatePower}
+            className="flex items-center gap-1.5 rounded-2xl bg-[#2c2f33] px-3.5 py-1.5 text-xs font-medium text-[#fbf9f4] hover:bg-[#3c4045] transition-colors whitespace-nowrap shrink-0"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add Power
+          </button>
+        </div>
       </div>
 
       {/* Main 3-Zone Balanced Observatory — Zero Vertical Scrolling Required */}
@@ -237,7 +251,7 @@ export const PowersTechStudio: React.FC<PowersTechStudioProps> = ({
                       key={level}
                       points={pts}
                       fill="none"
-                      stroke="rgba(44,47,51,0.11)"
+                      className="stroke-[#2c2f33]/12 dark:stroke-[#c6daf0]/18"
                       strokeWidth={level === 10 ? 1.2 : 0.8}
                     />
                   );
@@ -255,7 +269,7 @@ export const PowersTechStudio: React.FC<PowersTechStudioProps> = ({
                         y1={cy}
                         x2={outer.x}
                         y2={outer.y}
-                        stroke="rgba(44,47,51,0.14)"
+                        className="stroke-[#2c2f33]/14 dark:stroke-[#c6daf0]/20"
                         strokeWidth={1}
                       />
                       <text
@@ -324,7 +338,7 @@ export const PowersTechStudio: React.FC<PowersTechStudioProps> = ({
                       cx={pt.x}
                       cy={pt.y}
                       r={4.2}
-                      fill="#fbf9f4"
+                      className="fill-[#fbf9f4] dark:fill-[#161e28]"
                       stroke={selColor}
                       strokeWidth={2}
                     />
