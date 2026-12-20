@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowUpDown, Crosshair, Plus, Search, Trash2 } from 'lucide-react';
+import { Crosshair, Plus, Trash2 } from 'lucide-react';
 import { FACTION_COLORS, FACTION_LABELS, POWER_TECHS } from '../../data/seedWorld';
 import type { FactionId, PowerEntry, PowerTech } from '../../types/world';
 
@@ -11,21 +11,32 @@ interface PowersTechStudioProps {
   onLocateOnMap: (lon: number, lat: number, zoom: number) => void;
 }
 
-type SortKey = 'n' | 'pop' | 'out' | 'steel' | 'oil' | 'planes' | 'tanks' | 'avgTech';
+const HALL_IMAGE = '/src/assets/images/horizon_powers_hall_1797789280311.jpg';
 
 const TECH_LABELS: Record<keyof PowerTech, string> = {
-  signals: 'Signals & Radar',
-  air: 'Aviation & Airframes',
-  naval: 'Naval Architecture',
-  armour: 'Armour & Mechanisation',
-  engines: 'Engines & Propulsion',
-  chemistry: 'Chemistry & Refining',
+  signals: 'Signals',
+  air: 'Aviation',
+  naval: 'Naval',
+  armour: 'Armour',
+  engines: 'Engines',
+  chemistry: 'Chemistry',
 };
 
 function avgTech(p: PowerEntry): number {
   const vals = POWER_TECHS.map((k) => p.tech[k] || 0);
   return vals.reduce((a, b) => a + b, 0) / vals.length;
 }
+
+function radarPoint(cx: number, cy: number, r: number, index: number, total: number) {
+  const angle = -Math.PI / 2 + (index * Math.PI * 2) / total;
+  return {
+    x: cx + Math.cos(angle) * r,
+    y: cy + Math.sin(angle) * r,
+  };
+}
+
+const inputCls =
+  'w-full rounded-xl border border-[#2c2f33]/14 bg-[#fbf9f4]/90 px-2.5 py-1.5 text-xs text-[#2c2f33] focus:border-[#8c7042] focus:outline-none';
 
 export const PowersTechStudio: React.FC<PowersTechStudioProps> = ({
   powers,
@@ -35,36 +46,22 @@ export const PowersTechStudio: React.FC<PowersTechStudioProps> = ({
   onLocateOnMap,
 }) => {
   const [selectedId, setSelectedId] = useState<string>(powers[0]?.id || '');
-  const [compareId, setCompareId] = useState<string>('compact');
-  const [query, setQuery] = useState('');
-  const [sortKey, setSortKey] = useState<SortKey>('out');
-  const [sortAsc, setSortAsc] = useState(false);
+  const [compareId, setCompareId] = useState<string>(powers[1]?.id || '');
 
   const selected = powers.find((p) => p.id === selectedId) || powers[0] || null;
-  const comparePower = powers.find((p) => p.id === compareId) || null;
+  const comparePower =
+    powers.find((p) => p.id === compareId && p.id !== selected?.id) || null;
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = powers.filter(
-      (p) => !q || p.n.toLowerCase().includes(q) || p.note.toLowerCase().includes(q)
-    );
-    return [...list].sort((a, b) => {
-      const av = sortKey === 'avgTech' ? avgTech(a) : a[sortKey];
-      const bv = sortKey === 'avgTech' ? avgTech(b) : b[sortKey];
-      if (typeof av === 'string' && typeof bv === 'string') {
-        return sortAsc ? av.localeCompare(bv) : bv.localeCompare(av);
-      }
-      return sortAsc ? Number(av) - Number(bv) : Number(bv) - Number(av);
-    });
-  }, [powers, query, sortKey, sortAsc]);
-
-  const toggleSort = (key: SortKey) => {
-    if (sortKey === key) setSortAsc((prev) => !prev);
-    else {
-      setSortKey(key);
-      setSortAsc(key === 'n');
-    }
-  };
+  const maxStats = useMemo(() => {
+    return {
+      pop: Math.max(1, ...powers.map((p) => p.pop || 0)),
+      out: Math.max(1, ...powers.map((p) => p.out || 0)),
+      steel: Math.max(1, ...powers.map((p) => p.steel || 0)),
+      oil: Math.max(1, ...powers.map((p) => p.oil || 0)),
+      planes: Math.max(1, ...powers.map((p) => p.planes || 0)),
+      tanks: Math.max(1, ...powers.map((p) => p.tanks || 0)),
+    };
+  }, [powers]);
 
   const handleCreatePower = () => {
     const created = onAddPower({
@@ -85,173 +82,298 @@ export const PowersTechStudio: React.FC<PowersTechStudioProps> = ({
     setSelectedId(created.id);
   };
 
-  const totalSteel = powers.reduce((s, p) => s + (Number(p.steel) || 0), 0);
-  const totalOil = powers.reduce((s, p) => s + (Number(p.oil) || 0), 0);
-  const totalPop = powers.reduce((s, p) => s + (Number(p.pop) || 0), 0);
+  const cx = 180;
+  const cy = 165;
+  const maxR = 114;
+
+  const selectedPolygon = useMemo(() => {
+    if (!selected) return '';
+    return POWER_TECHS.map((tk, i) => {
+      const pt = radarPoint(cx, cy, ((selected.tech[tk] || 1) / 10) * maxR, i, POWER_TECHS.length);
+      return `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
+    }).join(' ');
+  }, [selected]);
+
+  const comparePolygon = useMemo(() => {
+    if (!comparePower) return '';
+    return POWER_TECHS.map((tk, i) => {
+      const pt = radarPoint(
+        cx,
+        cy,
+        ((comparePower.tech[tk] || 1) / 10) * maxR,
+        i,
+        POWER_TECHS.length
+      );
+      return `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
+    }).join(' ');
+  }, [comparePower]);
+
+  const selColor = selected ? FACTION_COLORS[selected.side] || '#8c7042' : '#8c7042';
+  const cmpColor = comparePower ? FACTION_COLORS[comparePower.side] || '#51686a' : '#51686a';
 
   return (
-    <div className="flex h-full min-h-0 bg-[#141210] text-[#ebe3d5]">
-      {/* Left Main Balance Sheet */}
-      <div className="flex min-w-0 flex-1 flex-col border-r border-[#c99f57]/20">
-        {/* Toolbar & Theater Totals */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#c99f57]/18 bg-[#1b1815] px-6 py-4">
-          <div>
-            <h1 className="font-display text-xl font-semibold text-[#f3ead9]">
-              Powers, Industry & Technology
-            </h1>
-            <div className="mt-0.5 flex items-center gap-3 text-xs text-[#a69a87]">
-              <span>{powers.length} Powers tracked</span>
-              <span>·</span>
-              <span className="font-mono-num">{totalPop.toFixed(0)}M population</span>
-              <span>·</span>
-              <span className="font-mono-num">{totalSteel.toFixed(1)} Mt/yr steel</span>
-              <span>·</span>
-              <span className="font-mono-num">{totalOil.toLocaleString()} kbbl/d oil</span>
-            </div>
-          </div>
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#e3dfd6] text-[#2c2f33]">
+      {/* Endless Horizon Terrace Backdrop */}
+      <img
+        src={HALL_IMAGE}
+        alt="Minimalist stone terrace overlooking a calm misty sea and distant coastal hills at twilight"
+        referrerPolicy="no-referrer"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center select-none"
+      />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#f4f1ea]/55 via-[#f2eee6]/24 to-[#e6e1d7]/66" />
 
-          <div className="flex items-center gap-2.5">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8d806c]" />
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Filter powers..."
-                className="w-48 border border-[#c99f57]/20 bg-[#141210] py-1.5 pl-8 pr-3 text-xs text-[#ebe3d5] focus:border-[#c99f57] focus:outline-none"
-              />
-            </div>
-            <button
-              type="button"
-              onClick={handleCreatePower}
-              className="flex items-center gap-1.5 bg-[#c99f57] px-3 py-1.5 text-xs font-semibold text-[#141210] hover:bg-[#ddb874] whitespace-nowrap shrink-0"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Add Power
-            </button>
-          </div>
+      {/* Quiet Header */}
+      <div className="relative z-10 flex items-center justify-between gap-4 px-7 pt-5 pb-3">
+        <div>
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-[#2a2e31]">
+            Powers &amp; Technology
+          </h1>
+          <p className="text-xs text-[#575b5e]">
+            {powers.length} powers · Click any spoke on the tech constellation to adjust engineering depth
+          </p>
         </div>
 
-        {/* High-Density Sortable Table */}
-        <div className="flex-1 overflow-auto">
-          <table className="w-full border-collapse text-left text-xs">
-            <thead className="sticky top-0 z-10 border-b border-[#c99f57]/25 bg-[#1b1815] text-[11px] font-medium text-[#a69a87]">
-              <tr>
-                {(
-                  [
-                    ['n', 'Power', 'text-left'],
-                    ['pop', 'Pop (M)', 'text-right'],
-                    ['out', 'Output', 'text-right'],
-                    ['steel', 'Steel Mt', 'text-right'],
-                    ['oil', 'Oil kbbl/d', 'text-right'],
-                    ['planes', 'Air/yr', 'text-right'],
-                    ['tanks', 'Tanks/yr', 'text-right'],
-                    ['avgTech', 'Tech Avg', 'text-right'],
-                  ] as [SortKey, string, string][]
-                ).map(([key, label, align]) => (
-                  <th key={key} className={`px-4 py-2.5 ${align}`}>
-                    <button
-                      type="button"
-                      onClick={() => toggleSort(key)}
-                      className="inline-flex items-center gap-1 hover:text-[#ebe3d5]"
-                    >
-                      {label}
-                      <ArrowUpDown className="h-3 w-3 opacity-60" />
-                    </button>
-                  </th>
-                ))}
-                <th className="px-4 py-2.5">Hulls / Fleet</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#c99f57]/10">
-              {filtered.map((p) => {
-                const isSel = selected?.id === p.id;
-                const avg = avgTech(p);
-                return (
-                  <tr
-                    key={p.id}
-                    onClick={() => setSelectedId(p.id)}
-                    className={`cursor-pointer transition-colors ${
-                      isSel ? 'bg-[#2a241d]' : 'hover:bg-[#1e1a16]'
-                    }`}
-                  >
-                    <td className="px-4 py-2.5 font-medium text-[#f3ead9]">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="h-2.5 w-2.5 shrink-0"
-                          style={{ backgroundColor: FACTION_COLORS[p.side] || '#776c5c' }}
-                        />
-                        <span>{p.n}</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono-num text-[#d4c8b4]">{p.pop}</td>
-                    <td className="px-4 py-2.5 text-right font-mono-num font-semibold text-[#ddb874]">
-                      {p.out}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono-num text-[#d4c8b4]">
-                      {p.steel}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono-num text-[#d4c8b4]">{p.oil}</td>
-                    <td className="px-4 py-2.5 text-right font-mono-num text-[#d4c8b4]">
-                      {p.planes}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono-num text-[#d4c8b4]">
-                      {p.tanks}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono-num text-[#e5be74]">
-                      {avg.toFixed(1)}/10
-                    </td>
-                    <td className="px-4 py-2.5 text-[#a69a87] max-w-[200px] truncate">{p.hulls}</td>
-                  </tr>
-                );
-              })}
-              {filtered.length === 0 && (
-                <tr>
-                  <td colSpan={9} className="px-6 py-10 text-center text-xs text-[#8d806c]">
-                    No powers match your filter.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        <button
+          type="button"
+          onClick={handleCreatePower}
+          className="flex items-center gap-1.5 rounded-2xl bg-[#2c2f33] px-3.5 py-1.5 text-xs font-medium text-[#fbf9f4] hover:bg-[#3c4045] transition-colors whitespace-nowrap"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Add Power
+        </button>
       </div>
 
-      {/* Right Engineering, Capacity & Tech Inspector */}
-      {selected && (
-        <aside className="flex w-[400px] shrink-0 flex-col bg-[#1b1815] overflow-y-auto">
-          <div className="flex items-start justify-between border-b border-[#c99f57]/18 px-5 py-4">
-            <div className="min-w-0 pr-2">
-              <div className="text-[11px] text-[#c99f57]">
-                {FACTION_LABELS[selected.side] || selected.side}
-              </div>
-              <input
-                className="mt-0.5 w-full bg-transparent font-display text-lg font-semibold text-[#f3ead9] focus:outline-none"
-                value={selected.n}
-                onChange={(e) => onUpdatePower(selected.id, { n: e.target.value })}
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => onLocateOnMap(selected.p[0], selected.p[1], 7)}
-              className="flex items-center gap-1 border border-[#c99f57]/30 px-2.5 py-1.5 text-xs text-[#ddb874] hover:bg-[#2a241d] whitespace-nowrap shrink-0"
-            >
-              <Crosshair className="h-3.5 w-3.5" />
-              Map
-            </button>
+      {/* Main 3-Zone Balanced Observatory — Zero Vertical Scrolling Required */}
+      <div className="relative z-10 grid min-h-0 flex-1 grid-cols-1 gap-5 px-7 pb-6 lg:grid-cols-12">
+        {/* Left: Calm Power Selector Strip */}
+        <aside className="glass-panel-soft flex min-h-0 flex-col rounded-2xl p-3 lg:col-span-3 overflow-y-auto">
+          <div className="mb-2 px-2 text-[11px] font-medium text-[#64686c]">Major Powers</div>
+          <div className="space-y-1">
+            {powers.map((p) => {
+              const isSel = selected?.id === p.id;
+              const pct = Math.min(100, (p.out / maxStats.out) * 100);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setSelectedId(p.id)}
+                  className={`w-full rounded-xl px-3 py-2 text-left transition-colors ${
+                    isSel
+                      ? 'bg-[#fbf9f4]/92 shadow-xs ring-1 ring-[#8c7042]/35'
+                      : 'hover:bg-[#fbf9f4]/55'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: FACTION_COLORS[p.side] || '#7c8187' }}
+                      />
+                      <span className="truncate text-xs font-semibold text-[#272a2e]">{p.n}</span>
+                    </span>
+                    <span className="font-mono-num text-[11px] text-[#7b6137]">
+                      {avgTech(p).toFixed(1)}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-[#2c2f33]/10">
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${pct}%`,
+                          backgroundColor: FACTION_COLORS[p.side] || '#8c7042',
+                          opacity: 0.72,
+                        }}
+                      />
+                    </div>
+                    <span className="font-mono-num text-[10px] text-[#6c7074]">{p.out} idx</span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
+        </aside>
 
-          <div className="p-5 space-y-5">
-            {/* Industrial Inputs */}
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] text-[#a69a87] mb-1">Alignment</label>
+        {/* Center: Interactive 6-Axis Tech Constellation + Visual Industrial Gauges */}
+        {selected && (
+          <section className="glass-panel flex min-h-0 flex-col justify-between rounded-2xl p-5 lg:col-span-5 overflow-y-auto">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[11px] text-[#6a6f73]">Technology Constellation</div>
+                <input
+                  value={selected.n}
+                  onChange={(e) => onUpdatePower(selected.id, { n: e.target.value })}
+                  className="w-full bg-transparent font-display text-xl font-semibold text-[#272a2e] focus:outline-none"
+                />
+              </div>
+
+              <select
+                value={compareId}
+                onChange={(e) => setCompareId(e.target.value)}
+                className="rounded-xl border border-[#2c2f33]/14 bg-[#fbf9f4]/85 px-2.5 py-1 text-xs text-[#4a4f54] focus:outline-none"
+              >
+                <option value="">No overlay</option>
+                {powers
+                  .filter((p) => p.id !== selected.id)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      Compare: {p.n}
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            {/* Interactive SVG Spider Constellation */}
+            <div className="my-1 flex items-center justify-center">
+              <svg viewBox="0 0 360 330" className="h-[270px] w-full max-w-[360px]">
+                {/* Concentric polygonal rings */}
+                {[2, 4, 6, 8, 10].map((level) => {
+                  const pts = POWER_TECHS.map((_, i) => {
+                    const p = radarPoint(cx, cy, (level / 10) * maxR, i, POWER_TECHS.length);
+                    return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+                  }).join(' ');
+                  return (
+                    <polygon
+                      key={level}
+                      points={pts}
+                      fill="none"
+                      stroke="rgba(44,47,51,0.11)"
+                      strokeWidth={level === 10 ? 1.2 : 0.8}
+                    />
+                  );
+                })}
+
+                {/* Spokes + clickable level nodes */}
+                {POWER_TECHS.map((tk, i) => {
+                  const outer = radarPoint(cx, cy, maxR, i, POWER_TECHS.length);
+                  const labelPt = radarPoint(cx, cy, maxR + 24, i, POWER_TECHS.length);
+                  const val = selected.tech[tk] || 1;
+                  return (
+                    <g key={tk}>
+                      <line
+                        x1={cx}
+                        y1={cy}
+                        x2={outer.x}
+                        y2={outer.y}
+                        stroke="rgba(44,47,51,0.14)"
+                        strokeWidth={1}
+                      />
+                      <text
+                        x={labelPt.x}
+                        y={labelPt.y + 4}
+                        textAnchor="middle"
+                        className="fill-[#3f4448] text-[11px] font-medium select-none"
+                      >
+                        {TECH_LABELS[tk]} ({val})
+                      </text>
+                      {/* Clickable dots along spoke for direct tactile sculpting */}
+                      {[2, 4, 6, 8, 10].map((lv) => {
+                        const pt = radarPoint(cx, cy, (lv / 10) * maxR, i, POWER_TECHS.length);
+                        return (
+                          <circle
+                            key={lv}
+                            cx={pt.x}
+                            cy={pt.y}
+                            r={6}
+                            fill="transparent"
+                            className="cursor-pointer"
+                            onClick={() =>
+                              onUpdatePower(selected.id, {
+                                tech: { ...selected.tech, [tk]: lv },
+                              })
+                            }
+                          />
+                        );
+                      })}
+                    </g>
+                  );
+                })}
+
+                {/* Benchmark Power Overlay */}
+                {comparePolygon && (
+                  <polygon
+                    points={comparePolygon}
+                    fill={cmpColor}
+                    fillOpacity={0.12}
+                    stroke={cmpColor}
+                    strokeOpacity={0.55}
+                    strokeWidth={1.5}
+                    strokeDasharray="4 4"
+                  />
+                )}
+
+                {/* Selected Power Polygon */}
+                {selectedPolygon && (
+                  <polygon
+                    points={selectedPolygon}
+                    fill={selColor}
+                    fillOpacity={0.24}
+                    stroke={selColor}
+                    strokeOpacity={0.88}
+                    strokeWidth={2}
+                  />
+                )}
+
+                {/* Active Vertex Handles */}
+                {POWER_TECHS.map((tk, i) => {
+                  const val = selected.tech[tk] || 1;
+                  const pt = radarPoint(cx, cy, (val / 10) * maxR, i, POWER_TECHS.length);
+                  return (
+                    <circle
+                      key={`v-${tk}`}
+                      cx={pt.x}
+                      cy={pt.y}
+                      r={4.2}
+                      fill="#fbf9f4"
+                      stroke={selColor}
+                      strokeWidth={2}
+                    />
+                  );
+                })}
+              </svg>
+            </div>
+
+            {/* Compact 2-Column Tactile Tech Sliders */}
+            <div className="grid grid-cols-2 gap-x-5 gap-y-2 border-t border-[#2c2f33]/10 pt-3">
+              {POWER_TECHS.map((tk) => {
+                const val = selected.tech[tk] || 1;
+                return (
+                  <div key={tk}>
+                    <div className="mb-0.5 flex items-center justify-between text-[11px]">
+                      <span className="text-[#555a5e]">{TECH_LABELS[tk]}</span>
+                      <span className="font-mono-num font-semibold text-[#2c2f33]">{val}/10</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={1}
+                      max={10}
+                      step={1}
+                      value={val}
+                      onChange={(e) =>
+                        onUpdatePower(selected.id, {
+                          tech: { ...selected.tech, [tk]: Number(e.target.value) },
+                        })
+                      }
+                      className="brass-slider w-full"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Right: Visual Capacity Gauges + Doctrine & Fleet */}
+        {selected && (
+          <aside className="glass-panel flex min-h-0 flex-col justify-between rounded-2xl p-5 lg:col-span-4 overflow-y-auto">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
                 <select
                   value={selected.side}
                   onChange={(e) =>
                     onUpdatePower(selected.id, { side: e.target.value as FactionId })
                   }
-                  className="w-full border border-[#c99f57]/20 bg-[#141210] px-2.5 py-1.5 text-xs text-[#ebe3d5]"
+                  className="rounded-xl border border-[#2c2f33]/14 bg-[#fbf9f4]/90 px-2.5 py-1.5 text-xs font-medium text-[#2c2f33]"
                 >
                   {Object.entries(FACTION_LABELS).map(([k, v]) => (
                     <option key={k} value={k}>
@@ -259,190 +381,96 @@ export const PowersTechStudio: React.FC<PowersTechStudioProps> = ({
                     </option>
                   ))}
                 </select>
-              </div>
-              <div>
-                <label className="block text-[11px] text-[#a69a87] mb-1">Population (M)</label>
-                <input
-                  type="number"
-                  step="0.5"
-                  value={selected.pop}
-                  onChange={(e) => onUpdatePower(selected.id, { pop: Number(e.target.value) || 0 })}
-                  className="w-full border border-[#c99f57]/20 bg-[#141210] px-2.5 py-1.5 text-xs font-mono-num text-[#ebe3d5]"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-[#a69a87] mb-1">Output Index</label>
-                <input
-                  type="number"
-                  value={selected.out}
-                  onChange={(e) => onUpdatePower(selected.id, { out: Number(e.target.value) || 0 })}
-                  className="w-full border border-[#c99f57]/20 bg-[#141210] px-2.5 py-1.5 text-xs font-mono-num text-[#ebe3d5]"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-[#a69a87] mb-1">Steel (Mt/yr)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  value={selected.steel}
-                  onChange={(e) =>
-                    onUpdatePower(selected.id, { steel: Number(e.target.value) || 0 })
-                  }
-                  className="w-full border border-[#c99f57]/20 bg-[#141210] px-2.5 py-1.5 text-xs font-mono-num text-[#ebe3d5]"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-[#a69a87] mb-1">Oil (kbbl/d)</label>
-                <input
-                  type="number"
-                  value={selected.oil}
-                  onChange={(e) => onUpdatePower(selected.id, { oil: Number(e.target.value) || 0 })}
-                  className="w-full border border-[#c99f57]/20 bg-[#141210] px-2.5 py-1.5 text-xs font-mono-num text-[#ebe3d5]"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-[#a69a87] mb-1">Slips & Yards</label>
-                <input
-                  type="number"
-                  value={selected.yards}
-                  onChange={(e) =>
-                    onUpdatePower(selected.id, { yards: Number(e.target.value) || 0 })
-                  }
-                  className="w-full border border-[#c99f57]/20 bg-[#141210] px-2.5 py-1.5 text-xs font-mono-num text-[#ebe3d5]"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-[#a69a87] mb-1">Aircraft / yr</label>
-                <input
-                  type="number"
-                  value={selected.planes}
-                  onChange={(e) =>
-                    onUpdatePower(selected.id, { planes: Number(e.target.value) || 0 })
-                  }
-                  className="w-full border border-[#c99f57]/20 bg-[#141210] px-2.5 py-1.5 text-xs font-mono-num text-[#ebe3d5]"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-[#a69a87] mb-1">Tanks / yr</label>
-                <input
-                  type="number"
-                  value={selected.tanks}
-                  onChange={(e) =>
-                    onUpdatePower(selected.id, { tanks: Number(e.target.value) || 0 })
-                  }
-                  className="w-full border border-[#c99f57]/20 bg-[#141210] px-2.5 py-1.5 text-xs font-mono-num text-[#ebe3d5]"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[11px] text-[#a69a87] mb-1">Hulls in Service</label>
-              <input
-                value={selected.hulls}
-                onChange={(e) => onUpdatePower(selected.id, { hulls: e.target.value })}
-                className="w-full border border-[#c99f57]/20 bg-[#141210] px-2.5 py-1.5 text-xs text-[#ebe3d5]"
-              />
-            </div>
-
-            {/* Technology & Engineering Tracks */}
-            <div className="border-t border-[#c99f57]/18 pt-4">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-[#f3ead9]">
-                  Technology & Engineering (1–10)
-                </span>
-                <select
-                  value={compareId}
-                  onChange={(e) => setCompareId(e.target.value)}
-                  className="border border-[#c99f57]/20 bg-[#141210] px-2 py-0.5 text-[11px] text-[#b4a690]"
-                  title="Compare benchmark power"
+                <button
+                  type="button"
+                  onClick={() => onLocateOnMap(selected.p[0], selected.p[1], 7)}
+                  className="flex items-center gap-1 rounded-xl bg-[#8c7042] px-3 py-1.5 text-xs font-medium text-[#fbf9f4] hover:bg-[#7b6137] whitespace-nowrap"
                 >
-                  <option value="">No benchmark</option>
-                  {powers
-                    .filter((p) => p.id !== selected.id)
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        vs. {p.n}
-                      </option>
-                    ))}
-                </select>
+                  <Crosshair className="h-3.5 w-3.5" />
+                  Locate
+                </button>
               </div>
 
-              <div className="space-y-3">
-                {POWER_TECHS.map((tk) => {
-                  const val = selected.tech[tk] || 1;
-                  const refVal =
-                    comparePower && comparePower.id !== selected.id ? comparePower.tech[tk] : null;
-                  const delta = refVal !== null ? val - refVal : null;
+              {/* Proportional Industrial Gauges with Direct Inline Inputs */}
+              <div className="space-y-2.5">
+                {(
+                  [
+                    { key: 'pop', label: 'Population (M)', max: maxStats.pop, step: 0.5 },
+                    { key: 'out', label: 'Industrial Output', max: maxStats.out, step: 5 },
+                    { key: 'steel', label: 'Steel (Mt/yr)', max: maxStats.steel, step: 0.2 },
+                    { key: 'oil', label: 'Oil (kbbl/d)', max: maxStats.oil, step: 10 },
+                    { key: 'planes', label: 'Airframes / yr', max: maxStats.planes, step: 20 },
+                    { key: 'tanks', label: 'Armour / yr', max: maxStats.tanks, step: 20 },
+                  ] as const
+                ).map((m) => {
+                  const val = Number(selected[m.key]) || 0;
+                  const pct = Math.min(100, (val / m.max) * 100);
                   return (
-                    <div key={tk}>
-                      <div className="flex items-center justify-between text-xs mb-1">
-                        <span className="text-[#cfc3b0]">{TECH_LABELS[tk]}</span>
-                        <span className="font-mono-num text-[#ddb874]">
-                          {val}/10
-                          {delta !== null && (
-                            <span
-                              className={`ml-1.5 text-[11px] ${
-                                delta > 0
-                                  ? 'text-[#7db87d]'
-                                  : delta < 0
-                                    ? 'text-[#d67a6e]'
-                                    : 'text-[#8d806c]'
-                              }`}
-                            >
-                              ({delta > 0 ? `+${delta}` : delta})
-                            </span>
-                          )}
-                        </span>
+                    <div key={m.key}>
+                      <div className="mb-1 flex items-center justify-between text-[11px]">
+                        <span className="text-[#575b5e]">{m.label}</span>
+                        <input
+                          type="number"
+                          step={m.step}
+                          value={val}
+                          onChange={(e) =>
+                            onUpdatePower(selected.id, {
+                              [m.key]: Number(e.target.value) || 0,
+                            })
+                          }
+                          className="w-20 rounded-lg bg-[#fbf9f4]/75 px-2 py-0.5 text-right font-mono-num text-xs font-semibold text-[#2c2f33] focus:outline-none focus:ring-1 focus:ring-[#8c7042]/50"
+                        />
                       </div>
-                      <input
-                        type="range"
-                        min={1}
-                        max={10}
-                        step={1}
-                        value={val}
-                        onChange={(e) =>
-                          onUpdatePower(selected.id, {
-                            tech: { ...selected.tech, [tk]: Number(e.target.value) },
-                          })
-                        }
-                        className="w-full brass-slider"
-                      />
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#2c2f33]/10">
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{ width: `${pct}%`, backgroundColor: selColor, opacity: 0.72 }}
+                        />
+                      </div>
                     </div>
                   );
                 })}
               </div>
-            </div>
 
-            {/* Strategic Assessment & Doctrine Notes */}
-            <div className="border-t border-[#c99f57]/18 pt-4">
-              <label className="block text-[11px] text-[#a69a87] mb-1">
-                Strategic Doctrine & Industrial Notes
-              </label>
-              <textarea
-                rows={6}
-                value={selected.note}
-                onChange={(e) => onUpdatePower(selected.id, { note: e.target.value })}
-                className="w-full border border-[#c99f57]/20 bg-[#141210] px-2.5 py-2 text-xs leading-relaxed text-[#ebe3d5]"
-              />
+              <div>
+                <label className="mb-1 block text-[11px] text-[#5f6367]">Fleet &amp; Hulls</label>
+                <input
+                  value={selected.hulls}
+                  onChange={(e) => onUpdatePower(selected.id, { hulls: e.target.value })}
+                  className={inputCls}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] text-[#5f6367]">Strategic Doctrine</label>
+                <textarea
+                  rows={3}
+                  value={selected.note}
+                  onChange={(e) => onUpdatePower(selected.id, { note: e.target.value })}
+                  className={`${inputCls} leading-relaxed`}
+                />
+              </div>
             </div>
 
             {powers.length > 1 && (
-              <button
-                type="button"
-                onClick={() => {
-                  const next = powers.find((p) => p.id !== selected.id);
-                  onDeletePower(selected.id);
-                  if (next) setSelectedId(next.id);
-                }}
-                className="flex w-full items-center justify-center gap-1.5 border border-[#a83e32]/50 bg-[#a83e32]/15 py-1.5 text-xs font-medium text-[#e59287] hover:bg-[#a83e32]/30"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Remove Power
-              </button>
+              <div className="mt-3 flex justify-end border-t border-[#2c2f33]/10 pt-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = powers.find((p) => p.id !== selected.id);
+                    onDeletePower(selected.id);
+                    if (next) setSelectedId(next.id);
+                  }}
+                  className="flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs text-[#9c493e] hover:bg-[#9c493e]/10"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove Power
+                </button>
+              </div>
             )}
-          </div>
-        </aside>
-      )}
+          </aside>
+        )}
+      </div>
     </div>
   );
 };

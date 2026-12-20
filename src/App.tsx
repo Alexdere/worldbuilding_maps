@@ -1,23 +1,38 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { SlidersHorizontal } from 'lucide-react';
 import { AgeSwitcherBar } from './components/map/AgeSwitcherBar';
-import { CommandPaletteModal } from './components/map/CommandPaletteModal';
 import { CreateAgeModal } from './components/map/CreateAgeModal';
-import { EngineApiModal } from './components/map/EngineApiModal';
 import { EntityInspector } from './components/map/EntityInspector';
 import { LocalPlanModal } from './components/map/LocalPlanModal';
 import { MapLeftRail } from './components/map/MapLeftRail';
-import { MapToolDock } from './components/map/MapToolDock';
+import { MapStyleSwitcher } from './components/map/MapStyleSwitcher';
 import {
   SituationMapCanvas,
   type CanvasDropPayload,
   type SituationMapHandle,
 } from './components/map/SituationMapCanvas';
+import { VerdBar } from './components/map/VerdBar';
+import { Omnibar } from './components/Omnibar';
+import { ScenarioPlayer } from './components/scenario/ScenarioPlayer';
 import { PowersTechStudio } from './components/studios/PowersTechStudio';
 import { RegionsOobStudio } from './components/studios/RegionsOobStudio';
+import { SettingsStudio } from './components/studios/SettingsStudio';
 import { TimelineStudio } from './components/studios/TimelineStudio';
 import { WorldFileModal } from './components/WorldFileModal';
-import { createInitialLayers, FACTION_LABELS, LENS_PRESETS } from './data/seedWorld';
+import {
+  createInitialLayers,
+  FACTION_LABELS,
+  LENS_PRESETS,
+  MAP_STYLE_META,
+} from './data/seedWorld';
+import {
+  DEFAULT_RUNTIME_CONFIG,
+  loadRuntimeConfig,
+  saveRuntimeConfig,
+  type PerfTelemetry,
+  type RuntimeConfig,
+} from './engine/config';
+import type { KernelUiAction } from './engine/kernel';
+import { clearBaseMapCache } from './engine/mapRenderer';
 import { useWorldStore } from './hooks/useWorldStore';
 import type {
   CatalogItem,
@@ -29,6 +44,7 @@ import type {
   LensId,
   LineCategory,
   LonLat,
+  MapStyleId,
   MapTool,
   NodeCategory,
   RelationType,
@@ -77,11 +93,24 @@ const ZONE_TO_LAYER: Record<ZoneCategory, LayerKey> = {
 };
 
 const NAV_TABS: { id: WorkspaceTab; label: string }[] = [
-  { id: 'map', label: 'Situation Map' },
-  { id: 'powers', label: 'Powers & Tech' },
+  { id: 'map', label: 'Map' },
+  { id: 'powers', label: 'Powers' },
   { id: 'timeline', label: 'Timeline' },
-  { id: 'regions', label: 'Regions & OOB' },
+  { id: 'regions', label: 'Regions' },
+  { id: 'settings', label: 'Settings' },
 ];
+
+const MAP_STYLE_ORDER: MapStyleId[] = ['maritime', 'biome', 'resource', 'gallery', 'tactical'];
+
+const KEY_TO_TOOL: Record<string, MapTool> = {
+  '1': 'select',
+  '2': 'boxSelect',
+  '3': 'place',
+  '4': 'drawLine',
+  '5': 'drawZone',
+  '6': 'link',
+  '7': 'measure',
+};
 
 export default function App() {
   const [toast, setToast] = useState<string | null>(null);
@@ -91,10 +120,48 @@ export default function App() {
   const notify = useCallback((msg: string) => {
     setToast(msg);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 2800);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('map');
+  const [settingsInitialSection, setSettingsInitialSection] = useState<
+    'theater' | 'growth' | 'topology' | 'api' | 'debug'
+  >('theater');
+
+  const openSettingsSection = useCallback(
+    (sec: 'theater' | 'growth' | 'topology' | 'api' | 'debug') => {
+      setSettingsInitialSection(sec);
+      setActiveTab('settings');
+    },
+    []
+  );
+
+  const [runtimeConfig, setRuntimeConfig] = useState<RuntimeConfig>(() => loadRuntimeConfig());
+  const [perfTelemetry, setPerfTelemetry] = useState<PerfTelemetry | null>(null);
+  const [cacheEpoch, setCacheEpoch] = useState(0);
+  const [verdFocusSignal, setVerdFocusSignal] = useState(0);
+
+  const handleUpdateRuntimeConfig = useCallback((patch: Partial<RuntimeConfig>) => {
+    setRuntimeConfig((prev) => {
+      const next = { ...prev, ...patch };
+      saveRuntimeConfig(next);
+      return next;
+    });
+  }, []);
+
+  const handleResetRuntimeConfig = useCallback(() => {
+    saveRuntimeConfig(DEFAULT_RUNTIME_CONFIG);
+    setRuntimeConfig(DEFAULT_RUNTIME_CONFIG);
+    clearBaseMapCache();
+    setCacheEpoch((n) => n + 1);
+    notify('Runtime constants restored to defaults');
+  }, [notify]);
+
+  const handleRebuildMapCache = useCallback(() => {
+    clearBaseMapCache();
+    setCacheEpoch((n) => n + 1);
+    notify('Cleared & rebuilt pre-baked map cache');
+  }, [notify]);
 
   const apiFlyTo = useCallback((lon: number, lat: number, zoom: number) => {
     setActiveTab('map');
@@ -110,7 +177,10 @@ export default function App() {
     createInitialLayers('operational')
   );
   const [activeLens, setActiveLens] = useState<LensId | 'custom'>('operational');
-  const [railCollapsed, setRailCollapsed] = useState(false);
+  const [mapStyle, setMapStyle] = useState<MapStyleId>('maritime');
+  const [galleryClean, setGalleryClean] = useState(false);
+  // Collapsed by default so the entire viewport is pure uninterrupted map!
+  const [railCollapsed, setRailCollapsed] = useState(true);
 
   const [tool, setTool] = useState<MapTool>('select');
   const [placeKind, setPlaceKind] = useState<NodeCategory | 'unit'>('unit');
@@ -130,15 +200,18 @@ export default function App() {
   const [fileModalOpen, setFileModalOpen] = useState(false);
   const [createAgeOpen, setCreateAgeOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-  const [engineModalOpen, setEngineModalOpen] = useState(false);
-  const [engineModalTab, setEngineModalTab] = useState<'growth' | 'topology' | 'api'>('growth');
+  const [scenarioPlayerOpen, setScenarioPlayerOpen] = useState(false);
+  const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
 
-  const openEngineModal = useCallback((tab: 'growth' | 'topology' | 'api') => {
-    setEngineModalTab(tab);
-    setEngineModalOpen(true);
-  }, []);
+  const effectiveLayers = useMemo(() => {
+    if (!(mapStyle === 'gallery' && galleryClean)) return layers;
+    const clean = { ...layers };
+    for (const k of Object.keys(clean) as LayerKey[]) {
+      clean[k] = k === 'relief' || k === 'hydro' || k === 'worldBorders' || k === 'places';
+    }
+    return clean;
+  }, [layers, mapStyle, galleryClean]);
 
-  // Count flagged items in active Age
   const flaggedCount = useMemo(() => {
     let n = 0;
     for (const u of activeAge.units) if (u.reviewStatus && u.reviewStatus !== 'canon') n++;
@@ -150,7 +223,6 @@ export default function App() {
 
   const proposalCount = (world.proposals || []).length;
 
-  // Clear selection when switching Ages or Projects
   useEffect(() => {
     setSelection(null);
     setMultiSelection([]);
@@ -166,7 +238,6 @@ export default function App() {
     const nodeCount = multiSelection.filter((m) => m.kind === 'node').length;
     const kind: GroupKind = unitCount >= nodeCount ? 'formation' : 'district';
 
-    // Infer dominant faction from selected members
     const factionCounts: Record<string, number> = {};
     for (const ref of multiSelection) {
       if (ref.kind === 'unit') {
@@ -193,7 +264,6 @@ export default function App() {
     setTool('select');
   }, [multiSelection, activeAge.units, activeAge.nodes, store, ensureLayerOn]);
 
-  // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -203,9 +273,13 @@ export default function App() {
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT');
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') || (!inField && e.key === '/')) {
         e.preventDefault();
-        setCommandPaletteOpen((prev) => !prev);
+        if (activeTab === 'map' && !scenarioPlayerOpen) {
+          setVerdFocusSignal((n) => n + 1);
+        } else {
+          setCommandPaletteOpen((prev) => !prev);
+        }
         return;
       }
 
@@ -221,14 +295,52 @@ export default function App() {
         !e.ctrlKey &&
         !e.metaKey &&
         !e.altKey &&
-        e.key.toLowerCase() === 'g' &&
-        multiSelection.length >= 2
+        !commandPaletteOpen &&
+        !openPlanId &&
+        !createAgeOpen &&
+        !fileModalOpen
       ) {
-        e.preventDefault();
-        handleGroupMultiSelection();
-      } else if (e.key === 'Escape') {
+        const keyLower = e.key.toLowerCase();
+        if (activeTab === 'map' && !scenarioPlayerOpen && KEY_TO_TOOL[e.key]) {
+          e.preventDefault();
+          const nextTool = KEY_TO_TOOL[e.key];
+          setTool(nextTool);
+          setActiveStampItem(null);
+          if (nextTool === 'link') ensureLayerOn('links');
+          return;
+        }
+        if (activeTab === 'map' && !scenarioPlayerOpen && e.key === '0') {
+          e.preventDefault();
+          mapRef.current?.flyTo(18.0, 36.5, 0.65);
+          return;
+        }
+        if (keyLower === 'm') {
+          e.preventDefault();
+          setMapStyle((prev) => {
+            const idx = MAP_STYLE_ORDER.indexOf(prev);
+            const next = MAP_STYLE_ORDER[(idx + 1) % MAP_STYLE_ORDER.length];
+            notify(`Map style: ${MAP_STYLE_META[next].name}`);
+            return next;
+          });
+          return;
+        }
+        if (keyLower === 'p') {
+          e.preventDefault();
+          setScenarioPlayerOpen((prev) => {
+            if (!prev) setActiveScenarioId(world.scenarios[0]?.id || null);
+            return !prev;
+          });
+          return;
+        }
+        if (keyLower === 'g' && multiSelection.length >= 2) {
+          e.preventDefault();
+          handleGroupMultiSelection();
+          return;
+        }
+      }
+
+      if (e.key === 'Escape') {
         if (commandPaletteOpen) setCommandPaletteOpen(false);
-        else if (engineModalOpen) setEngineModalOpen(false);
         else if (openPlanId) setOpenPlanId(null);
         else if (createAgeOpen) setCreateAgeOpen(false);
         else if (fileModalOpen) setFileModalOpen(false);
@@ -237,8 +349,10 @@ export default function App() {
           mapRef.current?.cancelActiveDrawing();
           setTool('select');
           setActiveStampItem(null);
-        } else {
+        } else if (selection) {
           setSelection(null);
+        } else if (!railCollapsed) {
+          setRailCollapsed(true);
         }
       }
     };
@@ -246,13 +360,19 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     store,
+    activeTab,
+    scenarioPlayerOpen,
     commandPaletteOpen,
-    engineModalOpen,
     openPlanId,
     createAgeOpen,
     fileModalOpen,
     multiSelection.length,
     tool,
+    selection,
+    railCollapsed,
+    world.scenarios,
+    ensureLayerOn,
+    notify,
     handleGroupMultiSelection,
   ]);
 
@@ -301,7 +421,7 @@ export default function App() {
       });
       setSelection({ kind: 'unit', id: created.id });
       setTool('select');
-      notify('Placed new NATO unit counter');
+      notify('Placed new unit counter');
       return;
     }
 
@@ -362,7 +482,7 @@ export default function App() {
     else ensureLayerOn(NODE_TO_LAYER[activeStampItem.template.category]);
     const res = store.placeCatalogItemAt(activeStampItem, lon, lat);
     setSelection(res);
-    notify(`Stamped ${activeStampItem.name} (click again for more, Esc to finish)`);
+    notify(`Stamped ${activeStampItem.name} (Esc to finish)`);
   };
 
   const handleDropPayloadAt = (payload: CanvasDropPayload, lon: number, lat: number) => {
@@ -373,7 +493,7 @@ export default function App() {
       else ensureLayerOn(NODE_TO_LAYER[item.template.category]);
       const res = store.placeCatalogItemAt(item, lon, lat);
       setSelection(res);
-      notify(`Dropped "${item.name}" into ${activeAge.name}`);
+      notify(`Placed "${item.name}" into ${activeAge.name}`);
       return;
     }
 
@@ -470,7 +590,7 @@ export default function App() {
     else if (kind === 'node') store.updateNode(id, patch, true);
     else if (kind === 'line') store.updateLine(id, patch, true);
     else store.updateZone(id, patch, true);
-    notify('Marked as Confirmed Canon');
+    notify('Marked as confirmed canon');
   };
 
   const jumpToMapLocation = (
@@ -479,6 +599,7 @@ export default function App() {
     zoom: number,
     targetSel?: SelectionTarget
   ) => {
+    setScenarioPlayerOpen(false);
     setActiveTab('map');
     if (targetSel) setSelection(targetSel);
     window.setTimeout(() => {
@@ -486,31 +607,85 @@ export default function App() {
     }, 40);
   };
 
+  const handleKernelUiAction = (action: KernelUiAction) => {
+    switch (action.kind) {
+      case 'flyTo':
+        jumpToMapLocation(action.lon, action.lat, action.zoom ?? 2.4);
+        break;
+      case 'setMapStyle':
+        setMapStyle(action.mapStyle);
+        notify(`Map style: ${MAP_STYLE_META[action.mapStyle].name}`);
+        break;
+      case 'setLens':
+        applyLens(action.lens);
+        notify(`Lens: ${action.lens}`);
+        break;
+      case 'openTab':
+        setScenarioPlayerOpen(false);
+        setActiveTab(action.tab);
+        break;
+      case 'launchScenario':
+        setActiveScenarioId(action.scenarioId || world.scenarios[0]?.id || null);
+        setScenarioPlayerOpen(true);
+        break;
+      case 'toggleCleanArt':
+        setMapStyle('gallery');
+        setGalleryClean((prev) =>
+          typeof action.cleanArt === 'boolean' ? action.cleanArt : !prev
+        );
+        break;
+      case 'selectEntity':
+        if (action.target) {
+          setScenarioPlayerOpen(false);
+          setActiveTab('map');
+          setSelection(action.target);
+          if (action.target.kind === 'unit') {
+            const u = activeAge.units.find((x) => x.id === action.target!.id);
+            if (u) jumpToMapLocation(u.lon, u.lat, 5.2, action.target);
+          } else if (action.target.kind === 'node') {
+            const n = activeAge.nodes.find((x) => x.id === action.target!.id);
+            if (n) jumpToMapLocation(n.lon, n.lat, 5.2, action.target);
+          }
+        }
+        break;
+      case 'createTurn':
+        store.createTurn();
+        break;
+      case 'undo':
+        store.undo();
+        break;
+      case 'redo':
+        store.redo();
+        break;
+    }
+  };
+
   const activePlan = openPlanId ? world.localPlans[openPlanId] || null : null;
+  const activeScenarioObj =
+    (world.scenarios || []).find((s) => s.id === activeScenarioId) || world.scenarios?.[0] || null;
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#141210] text-[#ebe3d5]">
-      {/* 3-Zone Top Bar Contract */}
-      <header className="flex h-13 shrink-0 items-center justify-between gap-8 border-b border-[#c99f57]/22 bg-[#181512] px-5 z-30">
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#e9e6de] text-[#2c2f33]">
+      {/* Minimal 3-Zone Top Bar — Soft Frosted Stone Mist */}
+      <header className="z-30 flex h-12 shrink-0 items-center justify-between gap-8 border-b border-[#2c2f33]/10 bg-[#f4f1ea]/88 backdrop-blur-xl px-6">
         <button
           type="button"
           onClick={() => setActiveTab('map')}
-          className="flex items-baseline gap-2 font-display text-lg font-semibold tracking-tight text-[#f3ead9] whitespace-nowrap shrink-0 hover:text-[#ddb874] transition-colors"
+          className="font-display text-base font-semibold tracking-tight text-[#272a2e] whitespace-nowrap shrink-0 hover:text-[#7b6137] transition-colors"
         >
-          <span>{world.title}</span>
-          <span className="font-mono text-[10px] font-normal text-[#8e8271]">v0.2</span>
+          {world.title}
         </button>
 
-        <nav className="flex items-center gap-6">
+        <nav className="flex items-center gap-7">
           {NAV_TABS.map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`border-b-2 py-3.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`border-b-2 py-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === tab.id
-                  ? 'border-[#c99f57] text-[#f3ead9]'
-                  : 'border-transparent text-[#a69a87] hover:text-[#ebe3d5]'
+                  ? 'border-[#8c7042] text-[#232629]'
+                  : 'border-transparent text-[#64686c] hover:text-[#2c2f33]'
               }`}
             >
               {tab.label}
@@ -518,57 +693,134 @@ export default function App() {
           ))}
         </nav>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => openEngineModal(proposalCount > 0 ? 'api' : 'growth')}
-            className="flex items-center gap-1.5 border border-[#c99f57]/28 bg-[#1e1b17] px-3 py-1.5 text-xs font-medium text-[#d4c6b0] hover:border-[#c99f57]/60 hover:text-[#f3ead9] transition-colors whitespace-nowrap shrink-0"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5 text-[#c99f57]" />
-            <span>Engine &amp; API</span>
-            {proposalCount > 0 && (
-              <span className="font-mono text-[10px] text-[#7cc4e8]">({proposalCount})</span>
-            )}
-          </button>
-
+        <div className="flex items-center shrink-0">
           <button
             type="button"
             onClick={() => setFileModalOpen(true)}
-            className="bg-[#c99f57] px-4 py-1.5 text-xs font-semibold text-[#141210] hover:bg-[#ddb874] transition-colors whitespace-nowrap shrink-0"
+            className="rounded-xl bg-[#2c2f33] px-3.5 py-1.5 text-xs font-medium text-[#fbf9f4] hover:bg-[#3c4045] transition-colors whitespace-nowrap shrink-0"
           >
             Worlds
           </button>
         </div>
       </header>
 
-      {/* Age / Era Switcher + Short-Range Turn Scrubber Bar */}
-      <AgeSwitcherBar
-        ages={world.ages}
-        activeAge={activeAge}
-        flaggedCount={flaggedCount}
-        proposalCount={proposalCount}
-        highlightFlaggedOnly={highlightFlaggedOnly}
-        onSelectAge={(id) => {
-          store.setActiveAge(id);
-          const target = world.ages.find((a) => a.id === id);
-          if (target) notify(`Switched to ${target.name}`);
-        }}
-        onOpenCreateAge={() => setCreateAgeOpen(true)}
-        onDeleteAge={store.deleteAge}
-        onSelectTurn={store.setActiveTurnIndex}
-        onCreateTurn={() => store.createTurn()}
-        onDeleteTurn={store.deleteTurn}
-        onOpenEngineModal={openEngineModal}
-        onToggleFlagFocus={() => {
-          setHighlightFlaggedOnly((prev) => !prev);
-          if (!highlightFlaggedOnly) ensureLayerOn('reviewFlags');
-        }}
-      />
-
-      {/* Main Viewport */}
+      {/* Full-Bleed Main Viewport */}
       <main className="relative flex min-h-0 flex-1 overflow-hidden">
-        {activeTab === 'map' && (
+        {scenarioPlayerOpen ? (
+          <ScenarioPlayer
+            world={world}
+            activeAge={activeAge}
+            initialScenarioId={activeScenarioId}
+            mapStyle={mapStyle}
+            runtimeConfig={runtimeConfig}
+            cacheEpoch={cacheEpoch}
+            onChangeMapStyle={setMapStyle}
+            onExit={() => setScenarioPlayerOpen(false)}
+            onOpenOmnibar={() => setCommandPaletteOpen(true)}
+            onAddScenario={store.addScenario}
+            onUpdateScenario={store.updateScenario}
+            onDeleteScenario={store.deleteScenario}
+            onMoveUnit={(id, lon, lat) => store.updateUnit(id, { lon, lat }, false)}
+            onMoveNode={(id, lon, lat) => store.updateNode(id, { lon, lat }, false)}
+            onUpdateCoupledFrontArc={(id, arcPts) =>
+              store.updateCoupledFront(id, { arcPts }, false)
+            }
+            onPushHistory={store.pushHistoryCheckpoint}
+            onOpenLocalPlan={(planId) => setOpenPlanId(planId)}
+          />
+        ) : (
           <>
+        {activeTab === 'map' && (
+          <div className="relative h-full w-full">
+            <SituationMapCanvas
+              ref={mapRef}
+              age={activeAge}
+              baseMap={world.baseMap}
+              mapStyle={mapStyle}
+              galleryClean={galleryClean}
+              runtimeConfig={runtimeConfig}
+              cacheEpoch={cacheEpoch}
+              onPerfSample={setPerfTelemetry}
+              proposals={world.proposals || []}
+              layers={effectiveLayers}
+              tool={tool}
+              placeKind={placeKind}
+              activeStampItem={activeStampItem}
+              drawLineCategory={drawLineCategory}
+              drawZoneCategory={drawZoneCategory}
+              drawCoupledFrontMode={drawCoupledFrontMode}
+              linkRelation={linkRelation}
+              drawFaction={drawFaction}
+              selection={selection}
+              multiSelection={multiSelection}
+              highlightFlaggedOnly={highlightFlaggedOnly}
+              onSelect={setSelection}
+              onMultiSelect={setMultiSelection}
+              onPlaceAt={handlePlaceAt}
+              onStampAt={handleStampAt}
+              onDropPayloadAt={handleDropPayloadAt}
+              onCommitLine={handleCommitLine}
+              onCommitZone={handleCommitZone}
+              onCommitLink={handleCommitLink}
+              onMoveUnit={(id, lon, lat) => store.updateUnit(id, { lon, lat }, false)}
+              onMoveNode={(id, lon, lat) => store.updateNode(id, { lon, lat }, false)}
+              onMoveGroupBy={store.moveGroupBy}
+              onToggleGroupCollapsed={(id) => {
+                const grp = (activeAge.groups || []).find((g) => g.id === id);
+                if (grp) store.updateGroup(id, { collapsed: !grp.collapsed }, true);
+              }}
+              onUpdateLinePts={(id, pts) => store.updateLine(id, { pts }, false)}
+              onUpdateZonePts={(id, pts) => store.updateZone(id, { pts }, false)}
+              onUpdateCoupledFrontArc={(id, arcPts) =>
+                store.updateCoupledFront(id, { arcPts }, false)
+              }
+              onPushHistory={store.pushHistoryCheckpoint}
+              onOpenLocalPlan={(planId) => setOpenPlanId(planId)}
+            />
+
+            {/* Floating Whisper-Quiet Top-Left Age / Turn / Layers / Play Capsule */}
+            <AgeSwitcherBar
+              ages={world.ages}
+              activeAge={activeAge}
+              flaggedCount={flaggedCount}
+              proposalCount={proposalCount}
+              highlightFlaggedOnly={highlightFlaggedOnly}
+              drawerOpen={!railCollapsed}
+              onToggleDrawer={() => setRailCollapsed((c) => !c)}
+              onOpenScenarioPlayer={() => {
+                setActiveScenarioId(world.scenarios[0]?.id || null);
+                setScenarioPlayerOpen(true);
+              }}
+              onSelectAge={(id) => {
+                store.setActiveAge(id);
+                const target = world.ages.find((a) => a.id === id);
+                if (target) notify(`Switched to ${target.name}`);
+              }}
+              onOpenCreateAge={() => setCreateAgeOpen(true)}
+              onDeleteAge={store.deleteAge}
+              onSelectTurn={store.setActiveTurnIndex}
+              onCreateTurn={() => store.createTurn()}
+              onDeleteTurn={store.deleteTurn}
+              onOpenProposals={() => openSettingsSection('api')}
+              onToggleFlagFocus={() => {
+                setHighlightFlaggedOnly((prev) => !prev);
+                if (!highlightFlaggedOnly) ensureLayerOn('reviewFlags');
+              }}
+            />
+
+            {/* Floating 5-Style Cartographic Map Type Switcher */}
+            <MapStyleSwitcher
+              mapStyle={mapStyle}
+              galleryClean={galleryClean}
+              onChangeStyle={(st) => {
+                setMapStyle(st);
+                notify(`Map style: ${MAP_STYLE_META[st].name}`);
+              }}
+              onToggleGalleryClean={() => setGalleryClean((v) => !v)}
+              onJumpWiderWorld={() => mapRef.current?.flyTo(18.0, 36.5, 0.65)}
+            />
+
+            {/* Floating Collapsible Layers / Library / Audit Drawer */}
             <MapLeftRail
               ages={world.ages}
               activeAge={activeAge}
@@ -589,7 +841,7 @@ export default function App() {
                 } else {
                   setActiveStampItem(item);
                   setTool('stamp');
-                  notify(`Stamping "${item.name}" — click map to place copies`);
+                  notify(`Stamping "${item.name}" — click map to place`);
                 }
               }}
               onDeleteCatalogItem={store.deleteCatalogItem}
@@ -605,103 +857,76 @@ export default function App() {
                 setHighlightFlaggedOnly((prev) => !prev);
                 if (!highlightFlaggedOnly) ensureLayerOn('reviewFlags');
               }}
-              onOpenQuickJump={() => setCommandPaletteOpen(true)}
+              onOpenQuickJump={() => setVerdFocusSignal((n) => n + 1)}
               collapsed={railCollapsed}
               onToggleCollapse={() => setRailCollapsed((c) => !c)}
             />
 
-            <div className="relative min-w-0 flex-1 h-full">
-              <SituationMapCanvas
-                ref={mapRef}
-                age={activeAge}
-                baseMap={world.baseMap}
-                proposals={world.proposals || []}
-                layers={layers}
-                tool={tool}
-                placeKind={placeKind}
-                activeStampItem={activeStampItem}
-                drawLineCategory={drawLineCategory}
-                drawZoneCategory={drawZoneCategory}
-                drawCoupledFrontMode={drawCoupledFrontMode}
-                linkRelation={linkRelation}
-                drawFaction={drawFaction}
-                selection={selection}
-                multiSelection={multiSelection}
-                highlightFlaggedOnly={highlightFlaggedOnly}
-                onSelect={setSelection}
-                onMultiSelect={setMultiSelection}
-                onPlaceAt={handlePlaceAt}
-                onStampAt={handleStampAt}
-                onDropPayloadAt={handleDropPayloadAt}
-                onCommitLine={handleCommitLine}
-                onCommitZone={handleCommitZone}
-                onCommitLink={handleCommitLink}
-                onMoveUnit={(id, lon, lat) => store.updateUnit(id, { lon, lat }, false)}
-                onMoveNode={(id, lon, lat) => store.updateNode(id, { lon, lat }, false)}
-                onMoveGroupBy={store.moveGroupBy}
-                onToggleGroupCollapsed={(id) => {
-                  const grp = (activeAge.groups || []).find((g) => g.id === id);
-                  if (grp) store.updateGroup(id, { collapsed: !grp.collapsed }, true);
-                }}
-                onUpdateLinePts={(id, pts) => store.updateLine(id, { pts }, false)}
-                onUpdateZonePts={(id, pts) => store.updateZone(id, { pts }, false)}
-                onUpdateCoupledFrontArc={(id, arcPts) =>
-                  store.updateCoupledFront(id, { arcPts }, false)
-                }
-                onPushHistory={store.pushHistoryCheckpoint}
-                onOpenLocalPlan={(planId) => setOpenPlanId(planId)}
-              />
+            {/* Unified Bottom Verd-Bar: Hybrid Command/AI Input + WoW-Style 1–7 Action Hotbar */}
+            <VerdBar
+              world={world}
+              activeAge={activeAge}
+              mapStyle={mapStyle}
+              activeTab={activeTab}
+              selection={selection}
+              focusSignal={verdFocusSignal}
+              tool={tool}
+              onToolChange={(next) => {
+                setTool(next);
+                if (next !== 'stamp') setActiveStampItem(null);
+                if (next === 'link') ensureLayerOn('links');
+              }}
+              placeKind={placeKind}
+              onPlaceKindChange={setPlaceKind}
+              drawLineCategory={drawLineCategory}
+              onDrawLineCategoryChange={setDrawLineCategory}
+              drawZoneCategory={drawZoneCategory}
+              onDrawZoneCategoryChange={setDrawZoneCategory}
+              drawCoupledFrontMode={drawCoupledFrontMode}
+              onToggleCoupledFrontMode={(v) => {
+                setDrawCoupledFrontMode(v);
+                if (v) ensureLayerOn('coupledFronts');
+              }}
+              drawRightFaction={drawRightFaction}
+              onDrawRightFactionChange={setDrawRightFaction}
+              linkRelation={linkRelation}
+              onLinkRelationChange={setLinkRelation}
+              drawFaction={drawFaction}
+              onDrawFactionChange={setDrawFaction}
+              multiSelection={multiSelection}
+              onGroupMultiSelection={handleGroupMultiSelection}
+              onBulkFactionMultiSelection={(side) => {
+                store.bulkUpdateSelection(multiSelection, { side });
+                setMultiSelection([]);
+              }}
+              onBulkFlagMultiSelection={() => {
+                store.bulkUpdateSelection(multiSelection, { reviewStatus: 'unsure' });
+                ensureLayerOn('reviewFlags');
+                setMultiSelection([]);
+              }}
+              onClearMultiSelection={() => setMultiSelection([])}
+              canUndo={store.canUndo}
+              canRedo={store.canRedo}
+              onUndo={store.undo}
+              onRedo={store.redo}
+              onZoomIn={() => mapRef.current?.zoomBy(1.4)}
+              onZoomOut={() => mapRef.current?.zoomBy(1 / 1.4)}
+              onFitView={() => mapRef.current?.resetView()}
+              onWiderWorld={() => mapRef.current?.flyTo(18.0, 36.5, 0.65)}
+              onExportPng={() => {
+                mapRef.current?.exportPng();
+                notify('Exported map PNG');
+              }}
+              onExecuteUiAction={handleKernelUiAction}
+              onStageProposal={(summary, command) => {
+                store.proposeCommand(command, 'Verd-Bar AI', summary);
+              }}
+              onApplyCommandNow={(command) => {
+                store.dispatchCommand(command, 'api');
+              }}
+            />
 
-              <MapToolDock
-                tool={tool}
-                onToolChange={(next) => {
-                  setTool(next);
-                  if (next !== 'stamp') setActiveStampItem(null);
-                  if (next === 'link') ensureLayerOn('links');
-                }}
-                placeKind={placeKind}
-                onPlaceKindChange={setPlaceKind}
-                drawLineCategory={drawLineCategory}
-                onDrawLineCategoryChange={setDrawLineCategory}
-                drawZoneCategory={drawZoneCategory}
-                onDrawZoneCategoryChange={setDrawZoneCategory}
-                drawCoupledFrontMode={drawCoupledFrontMode}
-                onToggleCoupledFrontMode={(v) => {
-                  setDrawCoupledFrontMode(v);
-                  if (v) ensureLayerOn('coupledFronts');
-                }}
-                drawRightFaction={drawRightFaction}
-                onDrawRightFactionChange={setDrawRightFaction}
-                linkRelation={linkRelation}
-                onLinkRelationChange={setLinkRelation}
-                drawFaction={drawFaction}
-                onDrawFactionChange={setDrawFaction}
-                multiSelection={multiSelection}
-                onGroupMultiSelection={handleGroupMultiSelection}
-                onBulkFactionMultiSelection={(side) => {
-                  store.bulkUpdateSelection(multiSelection, { side });
-                  setMultiSelection([]);
-                }}
-                onBulkFlagMultiSelection={() => {
-                  store.bulkUpdateSelection(multiSelection, { reviewStatus: 'unsure' });
-                  ensureLayerOn('reviewFlags');
-                  setMultiSelection([]);
-                }}
-                onClearMultiSelection={() => setMultiSelection([])}
-                canUndo={store.canUndo}
-                canRedo={store.canRedo}
-                onUndo={store.undo}
-                onRedo={store.redo}
-                onZoomIn={() => mapRef.current?.zoomBy(1.4)}
-                onZoomOut={() => mapRef.current?.zoomBy(1 / 1.4)}
-                onFitView={() => mapRef.current?.resetView()}
-                onExportPng={() => {
-                  mapRef.current?.exportPng();
-                  notify('Exported map PNG');
-                }}
-              />
-            </div>
-
+            {/* Floating Right Entity Inspector (Only Visible When Selected) */}
             <EntityInspector
               age={activeAge}
               selection={selection}
@@ -738,10 +963,10 @@ export default function App() {
                 const created = store.createLocalPlanForNode(nodeId, name);
                 setOpenPlanId(created.id);
               }}
-              onOpenGrowthTuner={() => openEngineModal('growth')}
+              onOpenGrowthTuner={() => openSettingsSection('growth')}
               onFlyTo={(lon, lat, zoom) => mapRef.current?.flyTo(lon, lat, zoom)}
             />
-          </>
+          </div>
         )}
 
         {activeTab === 'powers' && (
@@ -784,43 +1009,57 @@ export default function App() {
             />
           </div>
         )}
+
+        {activeTab === 'settings' && (
+          <div className="h-full w-full">
+            <SettingsStudio
+              key={settingsInitialSection}
+              initialSection={settingsInitialSection}
+              age={activeAge}
+              proposals={world.proposals || []}
+              commandLog={store.commandLog}
+              apiAutoCommit={store.apiAutoCommit}
+              runtimeConfig={runtimeConfig}
+              perfTelemetry={perfTelemetry}
+              onUpdateRuntimeConfig={handleUpdateRuntimeConfig}
+              onResetRuntimeConfig={handleResetRuntimeConfig}
+              onRebuildMapCache={handleRebuildMapCache}
+              onSetApiAutoCommit={store.setApiAutoCommit}
+              onUpdateMeta={store.updateMeta}
+              onUpdateGrowth={store.updateAgeGrowth}
+              onProposeCommand={store.proposeCommand}
+              onAcceptProposal={store.acceptProposal}
+              onAcceptAllProposals={store.acceptAllProposals}
+              onRejectProposal={store.rejectProposal}
+              onSelectOnMap={(sel) => {
+                setActiveTab('map');
+                setSelection(sel);
+              }}
+              onFlyToMap={(lon, lat, zoom) => jumpToMapLocation(lon, lat, zoom)}
+            />
+          </div>
+        )}
+          </>
+        )}
       </main>
 
-      {/* Ctrl+K Command Palette */}
-      <CommandPaletteModal
+      {/* Modal Omnibar & AI Interaction Kernel (used inside Scenario Player & non-Map studios) */}
+      <Omnibar
         open={commandPaletteOpen}
-        age={activeAge}
-        ages={world.ages}
+        world={world}
+        activeAge={activeAge}
+        mapStyle={mapStyle}
+        activeTab={activeTab}
+        selection={selection}
+        activeScenario={scenarioPlayerOpen ? activeScenarioObj : null}
         onClose={() => setCommandPaletteOpen(false)}
-        onFlyTo={(lon, lat, zoom) => jumpToMapLocation(lon, lat, zoom)}
-        onSelect={setSelection}
-        onSelectAge={(id) => {
-          store.setActiveAge(id);
-          const target = world.ages.find((a) => a.id === id);
-          if (target) notify(`Switched to ${target.name}`);
+        onExecuteUiAction={handleKernelUiAction}
+        onStageProposal={(summary, command) => {
+          store.proposeCommand(command, 'AI Co-Pilot', summary);
         }}
-      />
-
-      {/* Engine & API Studio Modal (Growth Math, Fronts/Graph, Command API & Proposals) */}
-      <EngineApiModal
-        open={engineModalOpen}
-        initialTab={engineModalTab}
-        age={activeAge}
-        proposals={world.proposals || []}
-        commandLog={store.commandLog}
-        apiAutoCommit={store.apiAutoCommit}
-        onSetApiAutoCommit={store.setApiAutoCommit}
-        onClose={() => setEngineModalOpen(false)}
-        onUpdateGrowth={store.updateAgeGrowth}
-        onProposeCommand={store.proposeCommand}
-        onAcceptProposal={store.acceptProposal}
-        onAcceptAllProposals={store.acceptAllProposals}
-        onRejectProposal={store.rejectProposal}
-        onSelect={(sel) => {
-          setActiveTab('map');
-          setSelection(sel);
+        onApplyCommandNow={(command) => {
+          store.dispatchCommand(command, 'api');
         }}
-        onFlyTo={(lon, lat, zoom) => jumpToMapLocation(lon, lat, zoom)}
       />
 
       {/* Create Age Modal */}
@@ -865,9 +1104,9 @@ export default function App() {
         onResetBaseline={store.resetToBaseline}
       />
 
-      {/* Quiet Toast / Storage Warning */}
+      {/* Soft Quiet Toast */}
       {(toast || store.saveError) && (
-        <div className="pointer-events-none fixed bottom-4 right-4 z-50 border border-[#c99f57]/45 bg-[#181512]/95 px-4 py-2 text-xs text-[#f0d399] shadow-xl">
+        <div className="glass-panel pointer-events-none fixed bottom-24 right-4 z-50 rounded-2xl px-4 py-2 text-xs font-medium text-[#2c2f33]">
           {store.saveError || toast}
         </div>
       )}

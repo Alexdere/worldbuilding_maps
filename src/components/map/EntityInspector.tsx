@@ -73,8 +73,8 @@ interface EntityInspectorProps {
 }
 
 const inputCls =
-  'w-full border border-[#c99f57]/20 bg-[#141210] px-2.5 py-1.5 text-xs text-[#ebe3d5] focus:border-[#c99f57] focus:outline-none';
-const labelCls = 'block text-[11px] font-medium text-[#a69a87] mb-1';
+  'w-full rounded-xl border border-[#2c2f33]/12 bg-[#fbf9f4]/90 px-2.5 py-1.5 text-xs text-[#2c2f33] focus:border-[#8c7042] focus:outline-none';
+const labelCls = 'block text-[11px] font-medium text-[#5f6367] mb-1';
 
 const REVIEW_OPTIONS: ReviewStatus[] = ['canon', 'unsure', 'out_of_place', 'rework'];
 
@@ -157,11 +157,11 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
     : null;
 
   return (
-    <aside className="flex h-full w-[318px] shrink-0 flex-col border-l border-[#c99f57]/20 bg-[#1b1815] text-[#ebe3d5] z-20">
+    <aside className="glass-panel absolute top-16 right-3 bottom-4 z-20 flex w-[312px] flex-col overflow-hidden rounded-2xl text-[#2c2f33]">
       {/* Header */}
-      <div className="flex items-start justify-between border-b border-[#c99f57]/18 px-4 py-3">
+      <div className="flex items-start justify-between border-b border-[#2c2f33]/10 px-4 py-3">
         <div className="min-w-0 pr-2">
-          <div className="flex items-center gap-1.5 text-[11px] text-[#c99f57] capitalize">
+          <div className="flex items-center gap-1.5 text-[11px] text-[#8c7042] capitalize">
             <span>
               {unit
                 ? `NATO Unit · ${FACTION_LABELS[unit.side] || unit.side}`
@@ -178,7 +178,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                           : `Relational Link · ${edge?.relation}`}
             </span>
           </div>
-          <h3 className="font-display text-base font-semibold text-[#f3ead9] truncate">
+          <h3 className="font-display text-base font-semibold text-[#272a2e] truncate">
             {unit?.label ||
               node?.name ||
               line?.label ||
@@ -192,7 +192,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
         <button
           type="button"
           onClick={onClose}
-          className="p-1 text-[#a69a87] hover:text-[#ebe3d5]"
+          className="p-1 text-[#5f6367] hover:text-[#2c2f33]"
           title="Close Inspector"
         >
           <X className="h-4 w-4" />
@@ -200,14 +200,14 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
       </div>
 
       {/* Progressive Disclosure 3-Tab Switcher */}
-      <div className="grid grid-cols-3 border-b border-[#c99f57]/15 bg-[#161311] px-2 pt-2">
+      <div className="grid grid-cols-3 border-b border-[#2c2f33]/10 bg-[#ece8df] px-2 pt-2">
         <button
           type="button"
           onClick={() => setInspectorTab('details')}
           className={`border-b-2 pb-2 text-[11px] font-medium transition-colors ${
             inspectorTab === 'details'
-              ? 'border-[#c99f57] text-[#f3ead9]'
-              : 'border-transparent text-[#9b8e7a] hover:text-[#ebe3d5]'
+              ? 'border-[#8c7042] text-[#272a2e]'
+              : 'border-transparent text-[#6c7074] hover:text-[#2c2f33]'
           }`}
         >
           Details
@@ -217,8 +217,8 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
           onClick={() => setInspectorTab('engine')}
           className={`border-b-2 pb-2 text-[11px] font-medium transition-colors ${
             inspectorTab === 'engine'
-              ? 'border-[#c99f57] text-[#f3ead9]'
-              : 'border-transparent text-[#9b8e7a] hover:text-[#ebe3d5]'
+              ? 'border-[#8c7042] text-[#272a2e]'
+              : 'border-transparent text-[#6c7074] hover:text-[#2c2f33]'
           }`}
         >
           Scale & Links
@@ -228,8 +228,8 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
           onClick={() => setInspectorTab('review')}
           className={`flex items-center justify-center gap-1 border-b-2 pb-2 text-[11px] font-medium transition-colors ${
             inspectorTab === 'review'
-              ? 'border-[#c99f57] text-[#f3ead9]'
-              : 'border-transparent text-[#9b8e7a] hover:text-[#ebe3d5]'
+              ? 'border-[#8c7042] text-[#272a2e]'
+              : 'border-transparent text-[#6c7074] hover:text-[#2c2f33]'
           }`}
         >
           {currentStatus !== 'canon' && (
@@ -248,30 +248,30 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
           <div className="space-y-4">
             {/* Parametric Age Scaling for Nodes */}
             {node && nodeMetrics && (
-              <div className="border border-[#c99f57]/20 bg-[#141210] p-3 space-y-3">
+              <div className="border border-[#2c2f33]/12 bg-[#fbf9f4] p-3 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-[#f3ead9]">
+                  <span className="text-xs font-semibold text-[#272a2e]">
                     Age Growth Scaling
                   </span>
                   <button
                     type="button"
                     onClick={onOpenGrowthTuner}
-                    className="text-[10px] text-[#c99f57] hover:underline"
+                    className="text-[10px] text-[#8c7042] hover:underline"
                   >
                     Tune Age Formula
                   </button>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="border border-[#c99f57]/15 bg-[#1b1815] p-2">
-                    <div className="text-[10px] text-[#8d806c]">Effective Pop (Y{age.meta.year})</div>
-                    <div className="font-mono-num text-sm font-semibold text-[#f0d399]">
+                  <div className="border border-[#2c2f33]/10 bg-[#f4f1ea] p-2">
+                    <div className="text-[10px] text-[#6c7074]">Effective Pop (Y{age.meta.year})</div>
+                    <div className="font-mono-num text-sm font-semibold text-[#7b6137]">
                       {formatPopulationK(nodeMetrics.effectivePop)}
                     </div>
                   </div>
-                  <div className="border border-[#c99f57]/15 bg-[#1b1815] p-2">
-                    <div className="text-[10px] text-[#8d806c]">Combined Factor</div>
-                    <div className="font-mono-num text-sm font-semibold text-[#ebe3d5]">
+                  <div className="border border-[#2c2f33]/10 bg-[#f4f1ea] p-2">
+                    <div className="text-[10px] text-[#6c7074]">Combined Factor</div>
+                    <div className="font-mono-num text-sm font-semibold text-[#2c2f33]">
                       ×{nodeMetrics.combinedFactor.toFixed(2)}
                     </div>
                   </div>
@@ -342,13 +342,13 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
 
             {/* Relational Graph Links for Selected Entity */}
             <div className="space-y-2">
-              <div className="text-xs font-semibold text-[#f3ead9]">
+              <div className="text-xs font-semibold text-[#272a2e]">
                 Connected Graph Links (
                 {graphEdgesForSelection.incoming.length + graphEdgesForSelection.outgoing.length})
               </div>
               {graphEdgesForSelection.incoming.length + graphEdgesForSelection.outgoing.length ===
               0 ? (
-                <p className="border border-[#c99f57]/12 bg-[#141210] p-2.5 text-[11px] text-[#8d806c]">
+                <p className="border border-[#2c2f33]/8 bg-[#fbf9f4] p-2.5 text-[11px] text-[#6c7074]">
                   No links yet. Pick the <strong>Link</strong> tool on the bottom dock to connect
                   supply depots, HQs, units, and cities directly on the map.
                 </p>
@@ -360,7 +360,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                       return (
                         <div
                           key={ed.id}
-                          className="flex items-center justify-between gap-2 border border-[#c99f57]/16 bg-[#141210] px-2.5 py-2 text-xs"
+                          className="flex items-center justify-between gap-2 border border-[#8c7042]/16 bg-[#fbf9f4] px-2.5 py-2 text-xs"
                         >
                           <button
                             type="button"
@@ -370,7 +370,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                             <div className="text-[10px] font-semibold" style={{ color: meta.color }}>
                               {meta.label}
                             </div>
-                            <div className="truncate text-[11px] text-[#ebe3d5]">
+                            <div className="truncate text-[11px] text-[#2c2f33]">
                               {resolveEntityLabel(age, ed.fromKind, ed.fromId)} →{' '}
                               {resolveEntityLabel(age, ed.toKind, ed.toId)}
                             </div>
@@ -378,7 +378,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                           <button
                             type="button"
                             onClick={() => onDeleteEdge(ed.id)}
-                            className="p-1 text-[#8d806c] hover:text-[#e59287]"
+                            className="p-1 text-[#6c7074] hover:text-[#9c493e]"
                             title="Remove link"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -412,8 +412,8 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                       }
                       className={`flex w-full items-center justify-between border px-3 py-2 text-left text-xs transition-colors ${
                         active
-                          ? 'border-[#c99f57] bg-[#24201b] text-[#f3ead9]'
-                          : 'border-[#c99f57]/15 bg-[#141210] text-[#b4a690] hover:border-[#c99f57]/35'
+                          ? 'border-[#8c7042] bg-[#ebe7dd] text-[#272a2e]'
+                          : 'border-[#2c2f33]/10 bg-[#fbf9f4] text-[#5f6367] hover:border-[#2c2f33]/16'
                       }`}
                     >
                       <span className="font-medium">{meta.label}</span>
@@ -444,8 +444,8 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                         onClick={() => patchReview({ reviewBy: opt.id })}
                         className={`border py-1.5 text-xs font-medium ${
                           (activeEntity.reviewBy || 'user') === opt.id
-                            ? 'border-[#c99f57] bg-[#24201b] text-[#ddb874]'
-                            : 'border-[#c99f57]/18 bg-[#141210] text-[#9b8e7a]'
+                            ? 'border-[#8c7042] bg-[#ebe7dd] text-[#7b6137]'
+                            : 'border-[#2c2f33]/10 bg-[#fbf9f4] text-[#6c7074]'
                         }`}
                       >
                         {opt.label}
@@ -468,11 +468,11 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
             )}
 
             {/* Persistence across Ages */}
-            <div className="border-t border-[#c99f57]/15 pt-4 space-y-2">
+            <div className="border-t border-[#2c2f33]/10 pt-4 space-y-2">
               <label className="flex items-start justify-between gap-3 cursor-pointer">
                 <div>
-                  <div className="text-xs font-medium text-[#f3ead9]">Persists Across Ages</div>
-                  <p className="mt-0.5 text-[11px] text-[#8d806c] leading-relaxed">
+                  <div className="text-xs font-medium text-[#272a2e]">Persists Across Ages</div>
+                  <p className="mt-0.5 text-[11px] text-[#6c7074] leading-relaxed">
                     Carry this item over automatically when creating a new future or past Age tab.
                   </p>
                 </div>
@@ -487,9 +487,9 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
 
             {/* Save as reusable template in World Catalog */}
             {(unit || node) && (
-              <div className="border-t border-[#c99f57]/15 pt-4 space-y-2">
-                <div className="text-xs font-medium text-[#f3ead9]">World Entity Catalog</div>
-                <p className="text-[11px] text-[#8d806c] leading-relaxed">
+              <div className="border-t border-[#2c2f33]/10 pt-4 space-y-2">
+                <div className="text-xs font-medium text-[#272a2e]">World Entity Catalog</div>
+                <p className="text-[11px] text-[#6c7074] leading-relaxed">
                   Save this {unit ? 'unit' : 'node'} as a reusable blueprint so you can search,
                   drag, or stamp multiple copies in any Age.
                 </p>
@@ -499,7 +499,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                     if (unit) onSaveUnitToCatalog(unit);
                     else if (node) onSaveNodeToCatalog(node);
                   }}
-                  className="flex w-full items-center justify-center gap-1.5 border border-[#c99f57]/45 bg-[#24201b] py-2 text-xs font-medium text-[#ddb874] hover:bg-[#2c2720]"
+                  className="flex w-full items-center justify-center gap-1.5 border border-[#2c2f33]/18 bg-[#ebe7dd] py-2 text-xs font-medium text-[#7b6137] hover:bg-[#2c2720]"
                 >
                   <BookmarkPlus className="h-3.5 w-3.5" />
                   Save Blueprint to Catalog
@@ -591,12 +591,12 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                   </div>
                 </div>
 
-                <div className="border-t border-[#c99f57]/15 pt-3">
+                <div className="border-t border-[#2c2f33]/10 pt-3">
                   <div className="flex items-center justify-between mb-2">
-                    <label className="text-[11px] font-medium text-[#a69a87]">
+                    <label className="text-[11px] font-medium text-[#5f6367]">
                       Operational Range Ring (km)
                     </label>
-                    <label className="flex items-center gap-1.5 text-xs text-[#cfc3b0] cursor-pointer">
+                    <label className="flex items-center gap-1.5 text-xs text-[#4a4f54] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={Boolean(unit.showRing)}
@@ -624,7 +624,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                         key={km}
                         type="button"
                         onClick={() => onUpdateUnit(unit.id, { rangeKm: km, showRing: true }, true)}
-                        className="flex-1 border border-[#c99f57]/20 bg-[#141210] py-1 text-[11px] font-mono-num text-[#b8ab96] hover:border-[#c99f57]/50 hover:text-white"
+                        className="flex-1 border border-[#2c2f33]/12 bg-[#fbf9f4] py-1 text-[11px] font-mono-num text-[#b8ab96] hover:border-[#8c7042]/50 hover:text-white"
                       >
                         {km}km
                       </button>
@@ -632,7 +632,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                   </div>
                 </div>
 
-                <label className="flex items-center justify-between border-t border-[#c99f57]/15 pt-3 text-xs text-[#cfc3b0] cursor-pointer">
+                <label className="flex items-center justify-between border-t border-[#2c2f33]/10 pt-3 text-xs text-[#4a4f54] cursor-pointer">
                   <span>Mark as Draft Order (Ghost Counter)</span>
                   <input
                     type="checkbox"
@@ -653,7 +653,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                   />
                 </div>
 
-                <div className="text-[11px] font-mono-num text-[#8d806c]">
+                <div className="text-[11px] font-mono-num text-[#6c7074]">
                   {formatCoord(unit.lon, unit.lat)} · Drag on chart to move
                 </div>
               </>
@@ -663,11 +663,11 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
             {node && (
               <>
                 {(node.category === 'fort' || node.category === 'base') && (
-                  <div className="border border-[#c99f57]/35 bg-[#24201b] p-3">
-                    <div className="text-xs font-medium text-[#f0d399] mb-1">
+                  <div className="border border-[#2c2f33]/16 bg-[#ebe7dd] p-3">
+                    <div className="text-xs font-medium text-[#7b6137] mb-1">
                       Nested Local Works Plan
                     </div>
-                    <p className="text-[11px] text-[#b4a690] mb-2.5 leading-relaxed">
+                    <p className="text-[11px] text-[#5f6367] mb-2.5 leading-relaxed">
                       {node.localPlanId
                         ? 'Inspect and edit metre-scale batteries, firing arcs, tunnels, magazines, and shoreline works.'
                         : 'Attach a custom metre-scale tactical works plan to this fortress or station.'}
@@ -676,7 +676,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenLocalPlan(node.localPlanId!)}
-                        className="flex w-full items-center justify-center gap-1.5 bg-[#c99f57] px-3 py-2 text-xs font-semibold text-[#141210] hover:bg-[#ddb874]"
+                        className="flex w-full items-center justify-center gap-1.5 bg-[#2c2f33] px-3 py-2 text-xs font-semibold text-[#fbf9f4] hover:bg-[#3c4045]"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                         Open Local Plan Studio
@@ -685,7 +685,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                       <button
                         type="button"
                         onClick={() => onCreateLocalPlan(node.id, node.name)}
-                        className="flex w-full items-center justify-center gap-1.5 border border-[#c99f57]/50 bg-[#141210] px-3 py-2 text-xs font-medium text-[#e5be74] hover:bg-[#2a241d]"
+                        className="flex w-full items-center justify-center gap-1.5 border border-[#8c7042]/50 bg-[#fbf9f4] px-3 py-2 text-xs font-medium text-[#e5be74] hover:bg-[#e5e0d4]"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         Create Local Plan
@@ -801,7 +801,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                       </select>
                     </div>
                     <div className="flex items-end pb-1">
-                      <label className="flex items-center gap-2 text-xs text-[#cfc3b0] cursor-pointer">
+                      <label className="flex items-center gap-2 text-xs text-[#4a4f54] cursor-pointer">
                         <input
                           type="checkbox"
                           checked={Boolean(node.pinned)}
@@ -883,7 +883,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                   </div>
                   <div>
                     <label className={labelCls}>Length</label>
-                    <div className="border border-[#c99f57]/15 bg-[#141210] px-2.5 py-1.5 text-xs font-mono-num text-[#ddb874]">
+                    <div className="border border-[#2c2f33]/10 bg-[#fbf9f4] px-2.5 py-1.5 text-xs font-mono-num text-[#7b6137]">
                       {Math.round(polylineKm(line.pts)).toLocaleString()} km · {line.pts.length} pts
                     </div>
                   </div>
@@ -910,7 +910,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                   />
                 </div>
 
-                <p className="text-[11px] text-[#8d806c] leading-relaxed">
+                <p className="text-[11px] text-[#6c7074] leading-relaxed">
                   Drag any brass vertex handle on the chart to reshape. Click a midpoint dot to add
                   a vertex, or Alt-click a vertex to remove it.
                 </p>
@@ -1020,7 +1020,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                   </div>
                 </div>
 
-                <label className="flex cursor-pointer items-center justify-between border border-[#c99f57]/20 bg-[#141210] px-3 py-2 text-xs">
+                <label className="flex cursor-pointer items-center justify-between border border-[#2c2f33]/12 bg-[#fbf9f4] px-3 py-2 text-xs">
                   <span>Collapse into High-Level Counter</span>
                   <input
                     type="checkbox"
@@ -1032,22 +1032,22 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                   />
                 </label>
 
-                <div className="grid grid-cols-3 gap-2 text-center border border-[#c99f57]/18 bg-[#141210] p-2.5">
+                <div className="grid grid-cols-3 gap-2 text-center border border-[#2c2f33]/10 bg-[#fbf9f4] p-2.5">
                   <div>
-                    <div className="text-[10px] text-[#8d806c]">Units</div>
-                    <div className="font-mono-num text-sm font-semibold text-[#f3ead9]">
+                    <div className="text-[10px] text-[#6c7074]">Units</div>
+                    <div className="font-mono-num text-sm font-semibold text-[#272a2e]">
                       {groupSummary.unitCount}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-[#8d806c]">Est. Strength</div>
-                    <div className="font-mono-num text-sm font-semibold text-[#ddb874]">
+                    <div className="text-[10px] text-[#6c7074]">Est. Strength</div>
+                    <div className="font-mono-num text-sm font-semibold text-[#7b6137]">
                       ~{groupSummary.totalStrengthK}k
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-[#8d806c]">Nodes Pop</div>
-                    <div className="font-mono-num text-sm font-semibold text-[#f3ead9]">
+                    <div className="text-[10px] text-[#6c7074]">Nodes Pop</div>
+                    <div className="font-mono-num text-sm font-semibold text-[#272a2e]">
                       {formatPopulationK(groupSummary.totalPopK || null)}
                     </div>
                   </div>
@@ -1055,18 +1055,18 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
 
                 <div className="space-y-1">
                   <div className={labelCls}>Members ({group.members.length})</div>
-                  <div className="max-h-40 overflow-y-auto divide-y divide-[#c99f57]/12 border border-[#c99f57]/18 bg-[#141210]">
+                  <div className="max-h-40 overflow-y-auto divide-y divide-[#2c2f33]/8 border border-[#2c2f33]/10 bg-[#fbf9f4]">
                     {group.members.map((m) => (
                       <button
                         key={`${m.kind}-${m.id}`}
                         type="button"
                         onClick={() => onSelect({ kind: m.kind, id: m.id })}
-                        className="flex w-full items-center justify-between px-2.5 py-1.5 text-left text-xs hover:bg-[#24201b]"
+                        className="flex w-full items-center justify-between px-2.5 py-1.5 text-left text-xs hover:bg-[#ebe7dd]"
                       >
-                        <span className="truncate text-[#ebe3d5]">
+                        <span className="truncate text-[#2c2f33]">
                           {resolveEntityLabel(age, m.kind, m.id)}
                         </span>
-                        <span className="text-[10px] text-[#8d806c] capitalize">{m.kind}</span>
+                        <span className="text-[10px] text-[#6c7074] capitalize">{m.kind}</span>
                       </button>
                     ))}
                   </div>
@@ -1097,8 +1097,8 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="border border-[#c99f57]/18 bg-[#141210] p-2.5 space-y-1.5">
-                    <div className="text-[10px] text-[#8d806c]">Left Sector</div>
+                  <div className="border border-[#2c2f33]/10 bg-[#fbf9f4] p-2.5 space-y-1.5">
+                    <div className="text-[10px] text-[#6c7074]">Left Sector</div>
                     <input
                       className={inputCls}
                       value={coupledFront.leftLabel}
@@ -1123,13 +1123,13 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                         </option>
                       ))}
                     </select>
-                    <div className="font-mono-num text-[11px] text-[#ddb874]">
+                    <div className="font-mono-num text-[11px] text-[#7b6137]">
                       {frontAnalysis.leftAreaKm2.toLocaleString()} km² · {frontAnalysis.leftNodes.length} nodes
                     </div>
                   </div>
 
-                  <div className="border border-[#c99f57]/18 bg-[#141210] p-2.5 space-y-1.5">
-                    <div className="text-[10px] text-[#8d806c]">Right Sector</div>
+                  <div className="border border-[#2c2f33]/10 bg-[#fbf9f4] p-2.5 space-y-1.5">
+                    <div className="text-[10px] text-[#6c7074]">Right Sector</div>
                     <input
                       className={inputCls}
                       value={coupledFront.rightLabel}
@@ -1154,13 +1154,13 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                         </option>
                       ))}
                     </select>
-                    <div className="font-mono-num text-[11px] text-[#ddb874]">
+                    <div className="font-mono-num text-[11px] text-[#7b6137]">
                       {frontAnalysis.rightAreaKm2.toLocaleString()} km² · {frontAnalysis.rightNodes.length} nodes
                     </div>
                   </div>
                 </div>
 
-                <div className="border border-[#c99f57]/15 bg-[#141210] px-3 py-2 text-[11px] text-[#a69a87] leading-relaxed">
+                <div className="border border-[#2c2f33]/10 bg-[#fbf9f4] px-3 py-2 text-[11px] text-[#5f6367] leading-relaxed">
                   Drag any gold knot on the seam to push one sector forward and pull the opposite
                   sector back in one action. Click a midpoint dot to add a vertex; Alt+Click to
                   remove.
@@ -1183,12 +1183,12 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
             {/* RELATIONAL GRAPH EDGE INSPECTOR */}
             {edge && (
               <>
-                <div className="border border-[#c99f57]/20 bg-[#141210] p-3 text-xs space-y-1">
-                  <div className="text-[10px] text-[#8d806c]">Directed Relation</div>
-                  <div className="flex items-center gap-1.5 font-medium text-[#f3ead9]">
+                <div className="border border-[#2c2f33]/12 bg-[#fbf9f4] p-3 text-xs space-y-1">
+                  <div className="text-[10px] text-[#6c7074]">Directed Relation</div>
+                  <div className="flex items-center gap-1.5 font-medium text-[#272a2e]">
                     <Link2 className="h-3.5 w-3.5 text-[#58b88a]" />
                     <span>{resolveEntityLabel(age, edge.fromKind, edge.fromId)}</span>
-                    <span className="text-[#c99f57]">→</span>
+                    <span className="text-[#8c7042]">→</span>
                     <span>{resolveEntityLabel(age, edge.toKind, edge.toId)}</span>
                   </div>
                 </div>
@@ -1236,7 +1236,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
       </div>
 
       {/* Footer Actions */}
-      <div className="flex items-center justify-between border-t border-[#c99f57]/18 px-4 py-2.5">
+      <div className="flex items-center justify-between border-t border-[#2c2f33]/10 px-4 py-2.5">
         <div className="flex items-center gap-1.5">
           {(unit || node || (group && groupSummary?.centroid)) && (
             <button
@@ -1248,7 +1248,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                   onFlyTo(groupSummary.centroid[0], groupSummary.centroid[1], 10);
                 }
               }}
-              className="flex items-center gap-1 border border-[#c99f57]/25 px-2.5 py-1.5 text-xs text-[#cfc3b0] hover:bg-[#24201b] hover:text-white"
+              className="flex items-center gap-1 border border-[#2c2f33]/14 px-2.5 py-1.5 text-xs text-[#4a4f54] hover:bg-[#ebe7dd] hover:text-white"
             >
               <Crosshair className="h-3.5 w-3.5" />
               Focus
@@ -1258,7 +1258,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
             <button
               type="button"
               onClick={() => onDuplicateUnit(unit)}
-              className="flex items-center gap-1 border border-[#c99f57]/25 px-2.5 py-1.5 text-xs text-[#cfc3b0] hover:bg-[#24201b] hover:text-white"
+              className="flex items-center gap-1 border border-[#2c2f33]/14 px-2.5 py-1.5 text-xs text-[#4a4f54] hover:bg-[#ebe7dd] hover:text-white"
             >
               <Copy className="h-3.5 w-3.5" />
               Clone
@@ -1278,7 +1278,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
             else if (coupledFront) onDeleteCoupledFront(coupledFront.id);
             onClose();
           }}
-          className="flex items-center gap-1 border border-[#a83e32]/50 bg-[#a83e32]/15 px-2.5 py-1.5 text-xs font-medium text-[#e59287] hover:bg-[#a83e32]/30"
+          className="flex items-center gap-1 border border-[#a83e32]/50 bg-[#a83e32]/15 px-2.5 py-1.5 text-xs font-medium text-[#9c493e] hover:bg-[#a83e32]/30"
         >
           <Trash2 className="h-3.5 w-3.5" />
           {group ? 'Ungroup' : 'Delete'}

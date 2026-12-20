@@ -115,6 +115,9 @@ const ZONE_OPTIONS: { value: ZoneCategory; label: string }[] = [
   { value: 'fourthZone', label: 'Fourth Stream Zone' },
 ];
 
+const selectCls =
+  'rounded-xl border border-[#2c2f33]/12 bg-[#fbf9f4]/90 px-2.5 py-1 text-xs text-[#2c2f33] focus:border-[#8c7042] focus:outline-none';
+
 export const MapToolDock: React.FC<MapToolDockProps> = ({
   tool,
   onToolChange,
@@ -159,10 +162,10 @@ export const MapToolDock: React.FC<MapToolDockProps> = ({
       type="button"
       onClick={() => onToolChange(id)}
       title={title || label}
-      className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+      className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
         tool === id
-          ? 'bg-[#c99f57] text-[#141210]'
-          : 'text-[#cfc3b0] hover:bg-[#2a241d] hover:text-[#f6efe2]'
+          ? 'bg-[#2c2f33] text-[#f7f4ee]'
+          : 'text-[#44484d] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33]'
       }`}
     >
       <Icon className="h-3.5 w-3.5" />
@@ -171,18 +174,18 @@ export const MapToolDock: React.FC<MapToolDockProps> = ({
   );
 
   return (
-    <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2">
-      {/* Multi-Select Action Bar (when marquee box selects 2+ items!) */}
+    <div className="pointer-events-none absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2">
+      {/* Multi-Select Floating Bar */}
       {multiSelection.length >= 2 && (
-        <div className="pointer-events-auto flex items-center gap-2 border border-[#c99f57]/60 bg-[#1b1815]/95 px-3 py-1.5 text-xs shadow-xl">
-          <span className="font-mono-num font-semibold text-[#ddb874] whitespace-nowrap">
+        <div className="pointer-events-auto glass-panel flex items-center gap-2 rounded-2xl px-3 py-1.5 text-xs">
+          <span className="font-mono-num font-semibold text-[#7b6137] whitespace-nowrap">
             {multiSelection.length} selected
           </span>
-          <div className="h-3.5 w-px bg-[#c99f57]/25" />
+          <div className="h-3.5 w-px bg-[#2c2f33]/12" />
           <button
             type="button"
             onClick={onGroupMultiSelection}
-            className="flex items-center gap-1 bg-[#c99f57] px-2.5 py-1 text-[11px] font-semibold text-[#141210] hover:bg-[#ddb874] whitespace-nowrap"
+            className="flex items-center gap-1 rounded-xl bg-[#8c7042] px-2.5 py-1 text-[11px] font-semibold text-[#fbf9f4] hover:bg-[#7b6137] transition-colors whitespace-nowrap"
           >
             <FolderPlus className="h-3.5 w-3.5" />
             Group (G)
@@ -191,7 +194,7 @@ export const MapToolDock: React.FC<MapToolDockProps> = ({
             <select
               value={bulkSide}
               onChange={(e) => setBulkSide(e.target.value as FactionId)}
-              className="border border-[#c99f57]/25 bg-[#141210] px-1.5 py-0.5 text-[11px] text-[#ebe3d5]"
+              className={selectCls}
             >
               {Object.entries(FACTION_LABELS).map(([k, v]) => (
                 <option key={k} value={k}>
@@ -202,7 +205,7 @@ export const MapToolDock: React.FC<MapToolDockProps> = ({
             <button
               type="button"
               onClick={() => onBulkFactionMultiSelection(bulkSide)}
-              className="border border-[#c99f57]/30 px-2 py-0.5 text-[11px] text-[#ebe3d5] hover:bg-[#2a241d] whitespace-nowrap"
+              className="rounded-xl border border-[#2c2f33]/15 px-2.5 py-1 text-[11px] font-medium text-[#2c2f33] hover:bg-[#2c2f33]/6 whitespace-nowrap"
             >
               Set Side
             </button>
@@ -210,15 +213,15 @@ export const MapToolDock: React.FC<MapToolDockProps> = ({
           <button
             type="button"
             onClick={onBulkFlagMultiSelection}
-            className="flex items-center gap-1 border border-[#e5a84b]/40 px-2 py-0.5 text-[11px] text-[#e5a84b] hover:bg-[#e5a84b]/15 whitespace-nowrap"
+            className="flex items-center gap-1 rounded-xl border border-[#8c7042]/30 px-2 py-1 text-[11px] font-medium text-[#7b6137] hover:bg-[#8c7042]/12 whitespace-nowrap"
           >
             <AlertCircle className="h-3 w-3" />
-            Flag ?
+            Flag
           </button>
           <button
             type="button"
             onClick={onClearMultiSelection}
-            className="p-0.5 text-[#8d806c] hover:text-[#ebe3d5]"
+            className="rounded-full p-1 text-[#6c7074] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33]"
             title="Clear selection"
           >
             <X className="h-3.5 w-3.5" />
@@ -226,15 +229,15 @@ export const MapToolDock: React.FC<MapToolDockProps> = ({
         </div>
       )}
 
-      {/* Contextual sub-bar when placing */}
+      {/* Contextual sub-bar: Place */}
       {tool === 'place' && (
-        <div className="pointer-events-auto flex flex-wrap items-center gap-2 border border-[#c99f57]/35 bg-[#1b1815]/95 px-3 py-1.5 text-xs shadow-lg">
-          <div className="flex border border-[#c99f57]/25 bg-[#141210]">
+        <div className="pointer-events-auto glass-panel flex flex-wrap items-center gap-2 rounded-2xl px-3 py-1.5 text-xs">
+          <div className="flex rounded-xl bg-[#2c2f33]/6 p-0.5">
             {(
               [
                 { id: 'unit' as PlaceArchetype, label: 'Unit', def: 'unit' as const },
                 { id: 'settlement' as PlaceArchetype, label: 'City', def: 'place' as const },
-                { id: 'infra' as PlaceArchetype, label: 'Site / Infra', def: 'fort' as const },
+                { id: 'infra' as PlaceArchetype, label: 'Site', def: 'fort' as const },
                 { id: 'lore' as PlaceArchetype, label: 'Pin / Lore', def: 'pin' as const },
               ]
             ).map((a) => (
@@ -242,10 +245,10 @@ export const MapToolDock: React.FC<MapToolDockProps> = ({
                 key={a.id}
                 type="button"
                 onClick={() => onPlaceKindChange(a.def)}
-                className={`px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
                   activeArch === a.id
-                    ? 'bg-[#c99f57] text-[#141210]'
-                    : 'text-[#a69a87] hover:text-[#ebe3d5]'
+                    ? 'bg-[#fbf9f4] text-[#2c2f33] shadow-xs'
+                    : 'text-[#5f6367] hover:text-[#2c2f33]'
                 }`}
               >
                 {a.label}
@@ -257,7 +260,7 @@ export const MapToolDock: React.FC<MapToolDockProps> = ({
             <select
               value={placeKind}
               onChange={(e) => onPlaceKindChange(e.target.value as NodeCategory | 'unit')}
-              className="border border-[#c99f57]/25 bg-[#141210] px-2 py-1 text-xs text-[#ebe3d5] focus:border-[#c99f57] focus:outline-none"
+              className={selectCls}
             >
               {ARCHETYPE_ITEMS[activeArch].map((o) => (
                 <option key={o.value} value={o.value}>
@@ -271,7 +274,7 @@ export const MapToolDock: React.FC<MapToolDockProps> = ({
             <select
               value={drawFaction}
               onChange={(e) => onDrawFactionChange(e.target.value)}
-              className="border border-[#c99f57]/25 bg-[#141210] px-2 py-1 text-xs text-[#ebe3d5] focus:border-[#c99f57] focus:outline-none"
+              className={selectCls}
             >
               {Object.entries(FACTION_LABELS).map(([k, v]) => (
                 <option key={k} value={k}>
@@ -283,15 +286,17 @@ export const MapToolDock: React.FC<MapToolDockProps> = ({
         </div>
       )}
 
-      {/* Contextual sub-bar when drawing Line or Coupled Front */}
+      {/* Contextual sub-bar: Line or Coupled Front */}
       {tool === 'drawLine' && (
-        <div className="pointer-events-auto flex flex-wrap items-center gap-2 border border-[#c99f57]/35 bg-[#1b1815]/95 px-3 py-1.5 text-xs shadow-lg">
-          <div className="flex border border-[#c99f57]/25 bg-[#141210]">
+        <div className="pointer-events-auto glass-panel flex flex-wrap items-center gap-2 rounded-2xl px-3 py-1.5 text-xs">
+          <div className="flex rounded-xl bg-[#2c2f33]/6 p-0.5">
             <button
               type="button"
               onClick={() => onToggleCoupledFrontMode(false)}
-              className={`px-2 py-1 text-[11px] font-medium whitespace-nowrap ${
-                !drawCoupledFrontMode ? 'bg-[#c99f57] text-[#141210]' : 'text-[#a69a87]'
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                !drawCoupledFrontMode
+                  ? 'bg-[#fbf9f4] text-[#2c2f33] shadow-xs'
+                  : 'text-[#5f6367] hover:text-[#2c2f33]'
               }`}
             >
               Standard Line
@@ -299,12 +304,14 @@ export const MapToolDock: React.FC<MapToolDockProps> = ({
             <button
               type="button"
               onClick={() => onToggleCoupledFrontMode(true)}
-              className={`px-2 py-1 text-[11px] font-medium whitespace-nowrap ${
-                drawCoupledFrontMode ? 'bg-[#c99f57] text-[#141210]' : 'text-[#a69a87]'
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                drawCoupledFrontMode
+                  ? 'bg-[#fbf9f4] text-[#2c2f33] shadow-xs'
+                  : 'text-[#5f6367] hover:text-[#2c2f33]'
               }`}
-              title="Creates a shared-arc frontline where pushing one side pulls the opposing territory back automatically"
+              title="Shared-arc frontline where pushing one side pulls the opposing territory back automatically"
             >
-              Coupled Front (Push/Pull)
+              Coupled Front
             </button>
           </div>
 
@@ -313,7 +320,7 @@ export const MapToolDock: React.FC<MapToolDockProps> = ({
               <select
                 value={drawLineCategory}
                 onChange={(e) => onDrawLineCategoryChange(e.target.value as LineCategory)}
-                className="border border-[#c99f57]/25 bg-[#141210] px-2 py-1 text-xs text-[#ebe3d5]"
+                className={selectCls}
               >
                 {LINE_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
@@ -324,7 +331,7 @@ export const MapToolDock: React.FC<MapToolDockProps> = ({
               <select
                 value={drawFaction}
                 onChange={(e) => onDrawFactionChange(e.target.value)}
-                className="border border-[#c99f57]/25 bg-[#141210] px-2 py-1 text-xs text-[#ebe3d5]"
+                className={selectCls}
               >
                 {Object.entries(FACTION_LABELS).map(([k, v]) => (
                   <option key={k} value={k}>
@@ -338,7 +345,7 @@ export const MapToolDock: React.FC<MapToolDockProps> = ({
               <select
                 value={drawFaction}
                 onChange={(e) => onDrawFactionChange(e.target.value)}
-                className="border border-[#c99f57]/25 bg-[#141210] px-2 py-1 text-xs text-[#ebe3d5]"
+                className={selectCls}
               >
                 {Object.entries(FACTION_LABELS).map(([k, v]) => (
                   <option key={k} value={k}>
@@ -346,11 +353,11 @@ export const MapToolDock: React.FC<MapToolDockProps> = ({
                   </option>
                 ))}
               </select>
-              <span className="text-[#c99f57] text-[11px]">vs</span>
+              <span className="text-[11px] text-[#7b7f82]">vs</span>
               <select
                 value={drawRightFaction}
                 onChange={(e) => onDrawRightFactionChange(e.target.value as FactionId)}
-                className="border border-[#c99f57]/25 bg-[#141210] px-2 py-1 text-xs text-[#ebe3d5]"
+                className={selectCls}
               >
                 {Object.entries(FACTION_LABELS).map(([k, v]) => (
                   <option key={k} value={k}>
@@ -363,14 +370,14 @@ export const MapToolDock: React.FC<MapToolDockProps> = ({
         </div>
       )}
 
-      {/* Contextual sub-bar when drawing Zone */}
+      {/* Contextual sub-bar: Zone */}
       {tool === 'drawZone' && (
-        <div className="pointer-events-auto flex items-center gap-2 border border-[#c99f57]/35 bg-[#1b1815]/95 px-3 py-1.5 text-xs shadow-lg">
-          <span className="text-[#a69a87] whitespace-nowrap">Zone:</span>
+        <div className="pointer-events-auto glass-panel flex items-center gap-2 rounded-2xl px-3 py-1.5 text-xs">
+          <span className="text-[#5f6367] whitespace-nowrap">Zone</span>
           <select
             value={drawZoneCategory}
             onChange={(e) => onDrawZoneCategoryChange(e.target.value as ZoneCategory)}
-            className="border border-[#c99f57]/25 bg-[#141210] px-2 py-1 text-xs text-[#ebe3d5]"
+            className={selectCls}
           >
             {ZONE_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>
@@ -381,48 +388,48 @@ export const MapToolDock: React.FC<MapToolDockProps> = ({
         </div>
       )}
 
-      {/* Contextual sub-bar when linking */}
+      {/* Contextual sub-bar: Link */}
       {tool === 'link' && (
-        <div className="pointer-events-auto flex items-center gap-2 border border-[#58b88a]/40 bg-[#1b1815]/95 px-3 py-1.5 text-xs shadow-lg">
-          <span className="text-[#a69a87] whitespace-nowrap">Relation:</span>
-          <div className="flex gap-1">
-            {(Object.keys(RELATION_META) as RelationType[]).map((rel) => (
-              <button
-                key={rel}
-                type="button"
-                onClick={() => onLinkRelationChange(rel)}
-                className={`px-2 py-0.5 text-[11px] font-medium border transition-colors whitespace-nowrap ${
-                  linkRelation === rel
-                    ? 'border-[#58b88a] bg-[#58b88a]/20 text-[#8fe2b8]'
-                    : 'border-transparent text-[#a69a87] hover:text-[#ebe3d5]'
-                }`}
-              >
-                {RELATION_META[rel].label}
-              </button>
-            ))}
-          </div>
+        <div className="pointer-events-auto glass-panel flex items-center gap-1.5 rounded-2xl px-3 py-1.5 text-xs">
+          <span className="text-[#5f6367] mr-1 whitespace-nowrap">Link</span>
+          {(Object.keys(RELATION_META) as RelationType[]).map((rel) => (
+            <button
+              key={rel}
+              type="button"
+              onClick={() => onLinkRelationChange(rel)}
+              className={`rounded-lg px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                linkRelation === rel
+                  ? 'bg-[#51686a] text-[#fbf9f4]'
+                  : 'text-[#5f6367] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33]'
+              }`}
+            >
+              {RELATION_META[rel].label}
+            </button>
+          ))}
         </div>
       )}
 
-      {/* Lean Main Dock Bar */}
-      <div className="pointer-events-auto flex items-center divide-x divide-[#c99f57]/18 border border-[#c99f57]/35 bg-[#1b1815]/95 shadow-xl">
-        <div className="flex items-center">
+      {/* Main Floating Frosted Dock */}
+      <div className="pointer-events-auto glass-panel flex items-center gap-1 rounded-2xl px-2 py-1.5">
+        <div className="flex items-center gap-0.5">
           {toolBtn('select', 'Select', MousePointer2, 'Select & Drag (Shift+Drag to Box Select)')}
           {toolBtn('boxSelect', 'Box', BoxSelect, 'Marquee Box Select & Group')}
           {toolBtn('place', 'Place', PlusCircle, 'Place Unit, City, Site, or Pin')}
-          {toolBtn('drawLine', 'Line / Front', PenTool, 'Draw Line, Border, or Coupled Push/Pull Front')}
+          {toolBtn('drawLine', 'Front', PenTool, 'Draw Line, Border, or Coupled Push/Pull Front')}
           {toolBtn('drawZone', 'Zone', Hexagon, 'Draw Territory or Patrol Zone')}
-          {toolBtn('link', 'Link', Link2, 'Connect two entities (Supplies, Commands, Defends)')}
+          {toolBtn('link', 'Link', Link2, 'Connect entities (Supplies, Commands, Defends)')}
           {toolBtn('measure', 'Measure', Ruler, 'Measure Distance & Travel Times')}
         </div>
 
-        <div className="flex items-center px-1">
+        <div className="mx-1 h-4 w-px bg-[#2c2f33]/12" />
+
+        <div className="flex items-center gap-0.5">
           <button
             type="button"
             onClick={onUndo}
             disabled={!canUndo}
             title="Undo (Ctrl+Z)"
-            className="p-1.5 text-[#cfc3b0] hover:bg-[#2a241d] hover:text-white disabled:opacity-30"
+            className="rounded-xl p-1.5 text-[#4a4e53] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33] disabled:opacity-30 transition-colors"
           >
             <Undo2 className="h-3.5 w-3.5" />
           </button>
@@ -431,18 +438,20 @@ export const MapToolDock: React.FC<MapToolDockProps> = ({
             onClick={onRedo}
             disabled={!canRedo}
             title="Redo (Ctrl+Y)"
-            className="p-1.5 text-[#cfc3b0] hover:bg-[#2a241d] hover:text-white disabled:opacity-30"
+            className="rounded-xl p-1.5 text-[#4a4e53] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33] disabled:opacity-30 transition-colors"
           >
             <Redo2 className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        <div className="flex items-center px-1">
+        <div className="mx-1 h-4 w-px bg-[#2c2f33]/12" />
+
+        <div className="flex items-center gap-0.5">
           <button
             type="button"
             onClick={onZoomIn}
             title="Zoom In"
-            className="p-1.5 text-[#cfc3b0] hover:bg-[#2a241d] hover:text-white"
+            className="rounded-xl p-1.5 text-[#4a4e53] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33] transition-colors"
           >
             <ZoomIn className="h-3.5 w-3.5" />
           </button>
@@ -450,7 +459,7 @@ export const MapToolDock: React.FC<MapToolDockProps> = ({
             type="button"
             onClick={onZoomOut}
             title="Zoom Out"
-            className="p-1.5 text-[#cfc3b0] hover:bg-[#2a241d] hover:text-white"
+            className="rounded-xl p-1.5 text-[#4a4e53] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33] transition-colors"
           >
             <ZoomOut className="h-3.5 w-3.5" />
           </button>
@@ -458,7 +467,7 @@ export const MapToolDock: React.FC<MapToolDockProps> = ({
             type="button"
             onClick={onFitView}
             title="Fit Theater"
-            className="p-1.5 text-[#cfc3b0] hover:bg-[#2a241d] hover:text-white"
+            className="rounded-xl p-1.5 text-[#4a4e53] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33] transition-colors"
           >
             <Maximize2 className="h-3.5 w-3.5" />
           </button>
@@ -466,7 +475,7 @@ export const MapToolDock: React.FC<MapToolDockProps> = ({
             type="button"
             onClick={onExportPng}
             title="Export Map PNG"
-            className="p-1.5 text-[#c99f57] hover:bg-[#2a241d] hover:text-[#e5be74]"
+            className="rounded-xl p-1.5 text-[#7b6137] hover:bg-[#8c7042]/12 transition-colors"
           >
             <Camera className="h-3.5 w-3.5" />
           </button>

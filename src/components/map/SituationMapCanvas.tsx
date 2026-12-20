@@ -3,6 +3,7 @@ import geography from '../../data/geography.json';
 import {
   CARGO_COLORS,
   CLOSURE_POLYS,
+  EXTENDED_SEAS,
   FACTION_COLORS,
   FOURTH_STYLES,
   HOUSE_COLORS,
@@ -16,12 +17,29 @@ import {
   SEAS,
   SERV_COLORS,
   TIER_STYLES,
+  WIDER_WORLD_CAPITALS,
 } from '../../data/seedWorld';
+import {
+  DEFAULT_RUNTIME_CONFIG,
+  type PerfTelemetry,
+  type RuntimeConfig,
+} from '../../engine/config';
 import {
   getConnectedEntityIds,
   RELATION_META,
   resolveEntityAnchor,
 } from '../../engine/graph';
+import {
+  BAKE_PAD_X,
+  BAKE_PAD_Y,
+  BAKE_WORLD_H,
+  BAKE_WORLD_W,
+  getBakedBaseMap,
+  getBaseMapCacheStats,
+  RESOURCE_PROVINCES,
+  WEATHER_STREAMS,
+  type CompiledGeoData,
+} from '../../engine/mapRenderer';
 import {
   computeGroupSummary,
   computeNodeMetrics,
@@ -38,6 +56,7 @@ import type {
   LineCategory,
   LonLat,
   MapNode,
+  MapStyleId,
   MapTool,
   MilitaryUnit,
   NodeCategory,
@@ -78,6 +97,12 @@ export type CanvasDropPayload =
 interface SituationMapCanvasProps {
   age: AgeEra;
   baseMap: WorldBaseMap;
+  mapStyle?: MapStyleId;
+  galleryClean?: boolean;
+  scenarioBounds?: [number, number, number, number] | null;
+  runtimeConfig?: RuntimeConfig;
+  cacheEpoch?: number;
+  onPerfSample?: (sample: PerfTelemetry) => void;
   proposals: PendingProposal[];
   layers: Record<LayerKey, boolean>;
   tool: MapTool;
@@ -115,18 +140,7 @@ interface SituationMapCanvasProps {
   onOpenLocalPlan: (planId: string) => void;
 }
 
-interface CompiledGeo {
-  land: Path2D[];
-  landCombined: Path2D;
-  landFine: Path2D[];
-  lakes: Path2D[];
-  rivers: Path2D[];
-  ranges: { path: Path2D; name: string }[];
-  world: Path2D[];
-  worldB: Path2D[];
-  worldN: [string, number, number][];
-  reliefRect: [number, number, number, number];
-}
+type CompiledGeo = CompiledGeoData;
 
 interface Camera {
   x: number;
@@ -143,12 +157,132 @@ interface HoverInfo {
   y: number;
 }
 
+// Extra Atlantic archipelagos & Southern Scandinavia so the wider-world vista never feels clipped
+const EXTENDED_LAND_POLYS: LonLat[][] = [
+  // Denmark (Jutland)
+  [[8.1, 54.8], [8.6, 56.9], [10.6, 57.7], [10.9, 56.2], [9.9, 55.0], [8.5, 54.7]],
+  // Southern Norway & Sweden (Scandinavian rim)
+  [[5.1, 59.0], [6.2, 62.1], [10.4, 63.6], [14.5, 64.2], [20.5, 63.8], [21.5, 60.4], [18.5, 59.2], [16.5, 56.2], [13.0, 55.4], [11.6, 57.7], [10.7, 59.1], [7.8, 58.0]],
+  // Finland southern rim
+  [[21.2, 60.5], [22.2, 63.4], [29.8, 63.8], [30.2, 60.4], [26.8, 60.3], [22.8, 59.8]],
+  // Canary Islands
+  [[-16.9, 28.4], [-16.1, 28.5], [-16.4, 28.0]],
+  [[-15.8, 28.1], [-15.3, 28.1], [-15.6, 27.7]],
+  [[-14.4, 28.7], [-13.8, 28.8], [-14.2, 28.1]],
+  // Madeira
+  [[-17.2, 32.8], [-16.6, 32.8], [-16.9, 32.6]],
+  // Cape Verde
+  [[-24.2, 16.9], [-23.4, 16.7], [-23.8, 16.4]],
+  [[-23.8, 15.3], [-23.4, 15.1], [-23.7, 14.9]],
+  // Azores hint
+  [[-25.9, 37.9], [-25.1, 37.8], [-25.5, 37.6]],
+];
+
+const POLITICAL_MINERAL_TINTS = [
+  '#e7dfd1',
+  '#dfd9cc',
+  '#e5dad1',
+  '#dde1d6',
+  '#e2d9dc',
+  '#e6e1ce',
+  '#d8dfe0',
+  '#e4ddd5',
+];
+
+function drawCompassRose(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  strokeColor: string,
+  accentColor: string,
+  drawRhumbLines: boolean,
+  viewportW: number,
+  viewportH: number
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  if (drawRhumbLines) {
+    const reach = Math.hypot(viewportW, viewportH);
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 0.65;
+    ctx.globalAlpha = 0.24;
+    for (let i = 0; i < 16; i++) {
+      const a = (i * Math.PI) / 8;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * radius * 0.9, Math.sin(a) * radius * 0.9);
+      ctx.lineTo(Math.cos(a) * reach, Math.sin(a) * reach);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Outer double ring
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, radius * 0.84, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 8-point star
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4 - Math.PI / 2;
+    const tip = i % 2 === 0 ? radius * 1.12 : radius * 0.72;
+    const wing = radius * 0.16;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(a - 0.35) * wing, Math.sin(a - 0.35) * wing);
+    ctx.lineTo(Math.cos(a) * tip, Math.sin(a) * tip);
+    ctx.closePath();
+    ctx.fillStyle = i === 0 ? accentColor : strokeColor;
+    ctx.globalAlpha = i % 2 === 0 ? 0.62 : 0.32;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(a + 0.35) * wing, Math.sin(a + 0.35) * wing);
+    ctx.lineTo(Math.cos(a) * tip, Math.sin(a) * tip);
+    ctx.closePath();
+    ctx.strokeStyle = strokeColor;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 0.7;
+    ctx.stroke();
+  }
+
+  // N marker
+  ctx.globalAlpha = 0.75;
+  ctx.fillStyle = accentColor;
+  ctx.font = '600 9px "Fraunces", Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText('N', 0, -radius * 1.18);
+  ctx.restore();
+}
+
 let cachedCompiledGeo: CompiledGeo | null = null;
 function getCompiledGeo(): CompiledGeo {
   if (cachedCompiledGeo) return cachedCompiledGeo;
   const land = (geography.land as string[]).map((d) => new Path2D(d));
   const landCombined = new Path2D();
   for (const p of land) landCombined.addPath(p);
+
+  const world = (geography.world as string[]).map((d) => new Path2D(d));
+  for (const poly of EXTENDED_LAND_POLYS) {
+    const p = new Path2D();
+    poly.forEach(([lon, lat], idx) => {
+      const [x, y] = lonLatToXY(lon, lat);
+      if (idx === 0) p.moveTo(x, y);
+      else p.lineTo(x, y);
+    });
+    p.closePath();
+    world.push(p);
+  }
+  const worldCombined = new Path2D();
+  for (const p of world) worldCombined.addPath(p);
 
   cachedCompiledGeo = {
     land,
@@ -160,7 +294,8 @@ function getCompiledGeo(): CompiledGeo {
       path: new Path2D(d),
       name,
     })),
-    world: (geography.world as string[]).map((d) => new Path2D(d)),
+    world,
+    worldCombined,
     worldB: (geography.worldB as string[]).map((d) => new Path2D(d)),
     worldN: geography.worldN as [string, number, number][],
     reliefRect: geography.reliefRect as [number, number, number, number],
@@ -368,6 +503,12 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
     {
       age,
       baseMap,
+      mapStyle = 'maritime',
+      galleryClean = false,
+      scenarioBounds = null,
+      runtimeConfig = DEFAULT_RUNTIME_CONFIG,
+      cacheEpoch = 0,
+      onPerfSample,
       proposals,
       layers,
       tool,
@@ -406,8 +547,8 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
     const reliefImgRef = useRef<HTMLImageElement | null>(null);
     const customImgRef = useRef<HTMLImageElement | null>(null);
 
-    const [initialX, initialY] = lonLatToXY(16.0, 39.2);
-    const camRef = useRef<Camera>({ x: initialX, y: initialY, k: 1.05 });
+    const [initialX, initialY] = lonLatToXY(16.0, 38.2);
+    const camRef = useRef<Camera>({ x: initialX, y: initialY, k: 0.72 });
     const animRef = useRef<{
       from: Camera;
       to: Camera;
@@ -419,6 +560,16 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
     ageRef.current = age;
     const baseMapRef = useRef(baseMap);
     baseMapRef.current = baseMap;
+    const mapStyleRef = useRef<MapStyleId>(mapStyle);
+    mapStyleRef.current = mapStyle;
+    const galleryCleanRef = useRef(galleryClean);
+    galleryCleanRef.current = galleryClean;
+    const scenarioBoundsRef = useRef(scenarioBounds);
+    scenarioBoundsRef.current = scenarioBounds;
+    const runtimeConfigRef = useRef<RuntimeConfig>(runtimeConfig);
+    runtimeConfigRef.current = runtimeConfig;
+    const onPerfSampleRef = useRef(onPerfSample);
+    onPerfSampleRef.current = onPerfSample;
     const proposalsRef = useRef(proposals);
     proposalsRef.current = proposals;
     const layersRef = useRef(layers);
@@ -437,9 +588,19 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
     const pointerLonLatRef = useRef<LonLat | null>(null);
     const marqueeRef = useRef<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
     const linkStartRef = useRef<{ kind: GraphEntityKind; id: string; label: string } | null>(null);
+    const perfTrackRef = useRef<{
+      frames: number;
+      lastSec: number;
+      fps: number;
+      frameMs: number;
+      lastReport: number;
+    }>({ frames: 0, lastSec: performance.now(), fps: 60, frameMs: 2, lastReport: 0 });
 
     const [cursorReadout, setCursorReadout] = useState<string>('');
-    const [zoomLabel, setZoomLabel] = useState<string>('1.1×');
+    const [zoomLabel, setZoomLabel] = useState<string>('0.7×');
+    const [perfBadge, setPerfBadge] = useState<{ fps: number; ms: number; cache: string } | null>(
+      null
+    );
     const [scaleInfo, setScaleInfo] = useState<{ px: number; label: string }>({
       px: 90,
       label: '200 km',
@@ -499,6 +660,11 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
     }, [
       age,
       baseMap,
+      mapStyle,
+      galleryClean,
+      scenarioBounds,
+      runtimeConfig,
+      cacheEpoch,
       proposals,
       layers,
       selection,
@@ -552,18 +718,18 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
     useImperativeHandle(ref, () => ({
       flyTo: (lon: number, lat: number, zoom: number) => {
         const [tx, ty] = lonLatToXY(lon, lat);
-        const targetK = Math.max(0.45, Math.min(85, zoom * 0.58));
+        const targetK = Math.max(0.28, Math.min(85, zoom * 0.58));
         animRef.current = {
           from: { ...camRef.current },
           to: { x: tx, y: ty, k: targetK },
           start: performance.now(),
-          dur: 260,
+          dur: 280,
         };
         requestDraw();
       },
       zoomBy: (factor: number) => {
         const cam = camRef.current;
-        const nextK = Math.max(0.42, Math.min(90, cam.k * factor));
+        const nextK = Math.max(0.26, Math.min(90, cam.k * factor));
         animRef.current = {
           from: { ...cam },
           to: { x: cam.x, y: cam.y, k: nextK },
@@ -573,12 +739,12 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
         requestDraw();
       },
       resetView: () => {
-        const [tx, ty] = lonLatToXY(16.0, 39.2);
+        const [tx, ty] = lonLatToXY(16.0, 38.2);
         animRef.current = {
           from: { ...camRef.current },
-          to: { x: tx, y: ty, k: 1.05 },
+          to: { x: tx, y: ty, k: 0.72 },
           start: performance.now(),
-          dur: 260,
+          dur: 280,
         };
         requestDraw();
       },
@@ -639,6 +805,10 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       const drawFrame = (now: number) => {
         rafId = requestAnimationFrame(drawFrame);
 
+        const cfg = runtimeConfigRef.current;
+        const styleNow = mapStyleRef.current;
+        const animateBiome = styleNow === 'biome' && cfg.animateWeatherFlows;
+
         if (animRef.current) {
           const { from, to, start, dur } = animRef.current;
           const t = Math.min(1, (now - start) / dur);
@@ -652,8 +822,10 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           if (t >= 1) animRef.current = null;
         }
 
-        if (!needsDrawRef.current) return;
+        if (!needsDrawRef.current && !animateBiome) return;
         needsDrawRef.current = false;
+
+        const frameStart = performance.now();
 
         const canvas = canvasRef.current;
         const container = containerRef.current;
@@ -663,7 +835,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
         const height = container.clientHeight;
         if (!width || !height) return;
 
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const dpr = Math.min(window.devicePixelRatio || 1, cfg.maxDpr);
         if (
           canvas.width !== Math.round(width * dpr) ||
           canvas.height !== Math.round(height * dpr)
@@ -702,10 +874,14 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
         const zStr = `${cam.k >= 10 ? Math.round(cam.k) : cam.k.toFixed(1)}×`;
         setZoomLabel((prev) => (prev === zStr ? prev : zStr));
 
-        // 1 & 2. Base Map Layer: Thrace/Med Native Vector Engine OR Blank/Custom World Canvas
+        // 1 & 2. HIGH-SPEED OFFSCREEN-CACHED BASE MAP (1 GPU drawImage blit = locked 60 FPS!)
         const bm = baseMapRef.current;
+        const style = styleNow;
+        const cleanShowcase = style === 'gallery' && galleryCleanRef.current;
+        let bakedMeta = { key: 'blank', width: 0, height: 0, bakeMs: 0 };
+
         if (bm.preset === 'blank_canvas') {
-          ctx.fillStyle = '#e5dcc8';
+          ctx.fillStyle = style === 'resource' ? '#2c3944' : style === 'maritime' ? '#f2f2ea' : '#ebe4d6';
           ctx.fillRect(0, 0, width, height);
           if (customImgRef.current) {
             ctx.save();
@@ -717,121 +893,185 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             ctx.restore();
           }
         } else {
-          // Archival Sea Base
-          ctx.fillStyle = '#92a8b6';
+          // Outer ocean backdrop beyond baked canvas edges so zooming super far out stays seamless
+          ctx.fillStyle =
+            style === 'maritime'
+              ? '#f2f2ea'
+              : style === 'resource'
+              ? '#212e39'
+              : style === 'biome'
+              ? '#5a849e'
+              : style === 'gallery'
+              ? '#6e8ea1'
+              : '#9bb0bd';
           ctx.fillRect(0, 0, width, height);
 
-          // NATIVE-DPI VECTOR GEOGRAPHY PASS (Razor-sharp at 1x, 10x, 40x, 90x!)
+          const baked = getBakedBaseMap({
+            geo,
+            style,
+            quality: cfg.baseMapQuality,
+            reliefImg: reliefImgRef.current,
+            showRelief: L.relief,
+            showHydro: L.hydro,
+            showWorldBorders: L.worldBorders,
+            showControl: L.control,
+            cleanShowcase,
+          });
+          bakedMeta = {
+            key: baked.key,
+            width: baked.width,
+            height: baked.height,
+            bakeMs: baked.bakeMs,
+          };
+
+          // Single blazing-fast blit of the entire seamless continent!
           ctx.save();
           ctx.translate(width / 2 - cam.x * cam.k, height / 2 - cam.y * cam.k);
           ctx.scale(cam.k, cam.k);
-          const invK = 1 / cam.k;
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = cam.k > 2.5 ? 'low' : 'high';
+          ctx.drawImage(baked.canvas, -BAKE_PAD_X, -BAKE_PAD_Y, BAKE_WORLD_W, BAKE_WORLD_H);
 
-          ctx.fillStyle = '#ddd3be';
-          ctx.strokeStyle = '#958b76';
-          ctx.lineWidth = Math.max(0.55 * invK, 0.35);
-          for (const p of geo.world) {
-            ctx.fill(p);
-            ctx.stroke(p);
-          }
-
-          ctx.fillStyle = '#e7ddc8';
-          ctx.fill(geo.landCombined);
-
-          if (L.relief && reliefImgRef.current) {
-            ctx.save();
-            ctx.clip(geo.landCombined);
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'high';
-            const [rx, ry, rw, rh] = geo.reliefRect;
-            const reliefFade =
-              cam.k <= 5 ? 0.66 : Math.max(0.24, 0.66 - ((cam.k - 5) / 28) * 0.42);
-            ctx.globalAlpha = reliefFade;
-            ctx.globalCompositeOperation = 'multiply';
-            ctx.drawImage(reliefImgRef.current, rx, ry, rw, rh);
-            ctx.restore();
-          }
-
-          if (!L.relief || cam.k > 4.5) {
-            ctx.save();
-            ctx.fillStyle = !L.relief
-              ? 'rgba(138, 121, 93, 0.24)'
-              : `rgba(138, 121, 93, ${Math.min(0.16, (cam.k - 4.5) * 0.015)})`;
-            ctx.strokeStyle = 'rgba(112, 96, 72, 0.22)';
-            ctx.lineWidth = 0.75 * invK;
-            for (const r of geo.ranges) {
-              ctx.fill(r.path);
-              if (cam.k > 6) ctx.stroke(r.path);
-            }
-            ctx.restore();
-          }
-
-          if (L.control) {
-            ctx.save();
-            ctx.clip(geo.landCombined);
-            const drawClosure = (key: string, color: string) => {
-              const poly = CLOSURE_POLYS[key];
-              if (!poly?.length) return;
-              ctx.beginPath();
-              poly.forEach((pt, idx) => {
-                const [x, y] = lonLatToXY(pt[0], pt[1]);
-                if (idx === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-              });
-              ctx.closePath();
-              ctx.fillStyle = color;
-              ctx.globalAlpha = 0.15;
-              ctx.fill();
-            };
-            drawClosure('turkey', FACTION_COLORS.turkey);
-            drawClosure('compact', FACTION_COLORS.compact);
-            drawClosure('greece', FACTION_COLORS.greece);
-            ctx.restore();
-          }
-
-          if (L.hydro) {
-            ctx.fillStyle = '#8fa9b8';
-            ctx.strokeStyle = '#607c8f';
-            ctx.lineWidth = Math.min(1.1 * invK, 0.6);
-            for (const l of geo.lakes) {
-              ctx.fill(l);
-              ctx.stroke(l);
-            }
-            ctx.strokeStyle = '#5f7e91';
-            ctx.lineWidth = Math.max(1.05 * invK, 0.35);
-            ctx.lineCap = 'round';
-            ctx.lineJoin = 'round';
-            for (const rv of geo.rivers) {
-              ctx.stroke(rv);
-            }
-          }
-
-          if (L.worldBorders) {
-            ctx.strokeStyle = 'rgba(72, 60, 44, 0.34)';
-            ctx.lineWidth = 0.9 * invK;
-            ctx.setLineDash([5 * invK, 4 * invK]);
-            for (const b of geo.worldB) {
-              ctx.stroke(b);
-            }
-            ctx.setLineDash([]);
-          }
-
-          ctx.strokeStyle = '#655946';
-          ctx.lineWidth = 1.05 * invK;
-          for (const p of geo.land) {
-            ctx.stroke(p);
-          }
-
-          if (cam.k >= 2.2) {
-            ctx.fillStyle = 'rgba(231, 221, 200, 0.25)';
-            ctx.strokeStyle = '#4e4333';
-            ctx.lineWidth = 1.15 * invK;
+          // Native-DPI crisp vector coastlines & rivers ONLY when zoomed deep (cfg.detailVectorZoom)
+          if (cam.k >= cfg.detailVectorZoom) {
+            const invK = 1 / cam.k;
+            ctx.strokeStyle =
+              style === 'resource'
+                ? '#8ea1b2'
+                : style === 'maritime'
+                ? '#4c5c66'
+                : '#5a4f3f';
+            ctx.lineWidth = 1.05 * invK;
             for (const p of geo.landFine) {
               ctx.stroke(p);
             }
+            if (L.hydro || style === 'biome') {
+              ctx.strokeStyle = style === 'biome' ? '#3f7ea3' : '#5e7e91';
+              ctx.lineWidth = 1.0 * invK;
+              for (const rv of geo.rivers) ctx.stroke(rv);
+            }
+          }
+          ctx.restore();
+
+          // Style-specific lightweight screen-space overlays:
+          // A. Admiralty Chart & Painted Folio Compass Roses / Rhumb Lines
+          if (style === 'maritime' || style === 'gallery') {
+            const roses: [number, number, number][] = [
+              [-13.8, 34.5, 34], // North Atlantic Rose
+              [18.8, 35.2, 24], // Central Mediterranean Rose
+              [55.5, 19.2, 26], // Arabian Sea Rose
+            ];
+            for (const [rlon, rlat, rad] of roses) {
+              const [wx, wy] = lonLatToXY(rlon, rlat);
+              const [rx, ry] = worldToScreen(wx, wy, width, height, cam);
+              if (rx < -200 || rx > width + 200 || ry < -200 || ry > height + 200) continue;
+              drawCompassRose(
+                ctx,
+                rx,
+                ry,
+                rad,
+                style === 'maritime' ? '#496a7d' : '#63533d',
+                style === 'maritime' ? '#2c5268' : '#9c783e',
+                style === 'maritime',
+                width,
+                height
+              );
+            }
           }
 
-          ctx.restore();
+          // B. Biomes, Water & Weather: Ocean Currents & Prevailing Wind Streamlines
+          if (style === 'biome') {
+            ctx.save();
+            const dashShift = animateBiome ? -(now * 0.018) % 24 : 0;
+            for (const st of WEATHER_STREAMS) {
+              const spts = st.pts.map(([lon, lat]) => {
+                const [wx, wy] = lonLatToXY(lon, lat);
+                return worldToScreen(wx, wy, width, height, cam);
+              });
+              ctx.beginPath();
+              spts.forEach(([sx, sy], i) => {
+                if (i === 0) ctx.moveTo(sx, sy);
+                else {
+                  const [px, py] = spts[i - 1];
+                  ctx.quadraticCurveTo(px, py, (px + sx) / 2, (py + sy) / 2);
+                }
+              });
+              const last = spts[spts.length - 1];
+              ctx.lineTo(last[0], last[1]);
+
+              const isWarm = st.kind === 'warm_current';
+              const isCold = st.kind === 'cold_current';
+              ctx.strokeStyle = isWarm
+                ? 'rgba(232, 168, 108, 0.56)'
+                : isCold
+                ? 'rgba(176, 224, 242, 0.56)'
+                : 'rgba(248, 245, 236, 0.48)';
+              ctx.lineWidth = isWarm || isCold ? 2.2 : 1.5;
+              ctx.setLineDash(isWarm || isCold ? [14, 10] : [8, 10]);
+              ctx.lineDashOffset = dashShift;
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              // Directional arrowhead at end
+              if (spts.length >= 2) {
+                const prev = spts[spts.length - 2];
+                const ang = Math.atan2(last[1] - prev[1], last[0] - prev[0]);
+                ctx.beginPath();
+                ctx.moveTo(last[0], last[1]);
+                ctx.lineTo(last[0] - 8 * Math.cos(ang - 0.45), last[1] - 8 * Math.sin(ang - 0.45));
+                ctx.lineTo(last[0] - 8 * Math.cos(ang + 0.45), last[1] - 8 * Math.sin(ang + 0.45));
+                ctx.closePath();
+                ctx.fillStyle = ctx.strokeStyle;
+                ctx.fill();
+              }
+
+              // Subtle current/wind label
+              if (cam.k < 2.4 && cfg.labelDensity !== 'minimal') {
+                const mid = spts[Math.floor(spts.length / 2)];
+                ctx.font = 'italic 600 9.5px "Plus Jakarta Sans", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = isWarm
+                  ? 'rgba(255, 236, 210, 0.84)'
+                  : 'rgba(244, 250, 252, 0.78)';
+                ctx.fillText(st.label, mid[0], mid[1] - 6);
+              }
+            }
+            ctx.restore();
+          }
+
+          // C. Resources & Trade: Province Callouts (Oil, Iron/Coal, Grain, Timber)
+          if (style === 'resource' && cam.k < 4.5) {
+            ctx.save();
+            const resColors: Record<string, string> = {
+              oil: '#e8b352',
+              mineral: '#8ab8df',
+              grain: '#92c98c',
+              timber: '#6eb592',
+            };
+            for (const p of RESOURCE_PROVINCES) {
+              const [wx, wy] = lonLatToXY(p.lon, p.lat);
+              const [sx, sy] = worldToScreen(wx, wy, width, height, cam);
+              if (sx < -90 || sx > width + 90 || sy < -30 || sy > height + 30) continue;
+              const col = resColors[p.kind];
+              ctx.beginPath();
+              ctx.moveTo(sx, sy - 4);
+              ctx.lineTo(sx + 4, sy);
+              ctx.lineTo(sx, sy + 4);
+              ctx.lineTo(sx - 4, sy);
+              ctx.closePath();
+              ctx.fillStyle = col;
+              ctx.fill();
+
+              if (cfg.labelDensity !== 'minimal' || cam.k >= 0.85) {
+                ctx.font = '600 9.5px "Plus Jakarta Sans", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+                ctx.fillStyle = col;
+                ctx.fillText(p.name, sx, sy + 6);
+              }
+            }
+            ctx.restore();
+          }
         }
 
         const toScr = (lon: number, lat: number) => {
@@ -870,8 +1110,8 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           ctx.restore();
         }
 
-        // 4. Zones
-        for (const z of A.zones) {
+        // 4. Zones (softened / hidden in Painted Folio Clean Art mode)
+        if (!cleanShowcase) for (const z of A.zones) {
           if (z.category === 'tier' && !L.tiers) continue;
           if (z.category === 'legion' && !L.legions) continue;
           if (z.category === 'zone' && !L.zones) continue;
@@ -1338,11 +1578,14 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           }
         }
 
-        // 8. Sea & World Country labels
-        if (L.worldBorders && cam.k < 3.2) {
+        // 8. Sea, Ocean, Desert, Country & Wider-World Capital labels (auto-contrasted for dark Resource style!)
+        const isDarkStyle = style === 'resource';
+        if ((L.worldBorders || style === 'gallery' || style === 'resource') && cam.k < 3.6 && cfg.labelDensity !== 'minimal') {
           ctx.save();
           ctx.font = '500 10px "Fraunces", Georgia, serif';
-          ctx.fillStyle = 'rgba(72, 60, 44, 0.48)';
+          ctx.fillStyle = isDarkStyle
+            ? 'rgba(220, 226, 232, 0.42)'
+            : 'rgba(78, 65, 48, 0.5)';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           for (const [name, lon, lat] of geo.worldN) {
@@ -1353,17 +1596,113 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           ctx.restore();
         }
 
+        // Extended Oceans & Continental Regions (Atlantic, North Sea, Red Sea, Persian Gulf, Sahara)
         ctx.save();
-        ctx.font = 'italic 500 11px "Fraunces", Georgia, serif';
-        ctx.fillStyle = 'rgba(38, 62, 78, 0.56)';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
+        for (const [name, coord, sz] of EXTENDED_SEAS) {
+          const [sx, sy] = toScr(coord[0], coord[1]);
+          if (sx < -140 || sx > width + 140 || sy < -40 || sy > height + 40) continue;
+          const isDesert = name === 'SAHARA' || name === 'ARABIAN DESERT';
+          ctx.font = `italic 500 ${Math.max(9, Math.min(16, sz * Math.sqrt(Math.max(0.55, cam.k))))}px "Fraunces", Georgia, serif`;
+          ctx.fillStyle = isDarkStyle
+            ? isDesert
+              ? 'rgba(218, 200, 168, 0.3)'
+              : 'rgba(164, 194, 214, 0.42)'
+            : isDesert
+            ? 'rgba(130, 102, 64, 0.44)'
+            : style === 'maritime'
+            ? 'rgba(54, 88, 108, 0.52)'
+            : 'rgba(36, 62, 78, 0.46)';
+          ctx.fillText(name, sx, sy);
+        }
+
+        ctx.font = 'italic 500 11px "Fraunces", Georgia, serif';
+        ctx.fillStyle = isDarkStyle
+          ? 'rgba(166, 198, 218, 0.48)'
+          : style === 'maritime'
+          ? 'rgba(48, 82, 102, 0.62)'
+          : 'rgba(38, 62, 78, 0.54)';
         for (const [name, coord] of SEAS) {
           const [sx, sy] = toScr(coord[0], coord[1]);
           if (sx < -90 || sx > width + 90 || sy < -30 || sy > height + 30) continue;
           ctx.fillText(name, sx, sy);
         }
         ctx.restore();
+
+        // Wider-World Capitals Gazetteer (London, Paris, Lisbon, Berlin, Baghdad, Tehran, Cairo, etc.)
+        if (bm.preset !== 'blank_canvas' && (L.places || style === 'gallery' || style === 'resource') && cam.k < 4.2) {
+          ctx.save();
+          for (const cap of WIDER_WORLD_CAPITALS) {
+            if (!cap.major && (cfg.labelDensity === 'minimal' || cam.k < 0.72)) continue;
+            if (cfg.labelDensity === 'minimal' && cam.k < 0.55) continue;
+            const [sx, sy] = toScr(cap.lon, cap.lat);
+            if (sx < -60 || sx > width + 60 || sy < -20 || sy > height + 20) continue;
+            ctx.beginPath();
+            ctx.arc(sx, sy, cap.major ? 2.5 : 1.8, 0, Math.PI * 2);
+            ctx.fillStyle = isDarkStyle ? '#d8dde2' : '#5c5243';
+            ctx.fill();
+            ctx.strokeStyle = isDarkStyle ? 'rgba(32, 42, 50, 0.85)' : 'rgba(244, 238, 226, 0.85)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            ctx.font = cap.major
+              ? '500 10px "Plus Jakarta Sans", sans-serif'
+              : '500 9px "Plus Jakarta Sans", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.lineWidth = 2.6;
+            ctx.strokeStyle = isDarkStyle ? 'rgba(36, 44, 52, 0.86)' : 'rgba(240, 233, 220, 0.86)';
+            ctx.strokeText(cap.name, sx + 5.5, sy);
+            ctx.fillStyle = isDarkStyle ? '#e6eaee' : '#3f382e';
+            ctx.fillText(cap.name, sx + 5.5, sy);
+          }
+          ctx.restore();
+        }
+
+        // Scenario Theater Framing Mask (soft misty curtain outside focused scenario bounds)
+        const sBounds = scenarioBoundsRef.current;
+        if (sBounds) {
+          const [minLon, minLat, maxLon, maxLat] = sBounds;
+          const [x1, y1] = toScr(minLon, maxLat);
+          const [x2, y2] = toScr(maxLon, minLat);
+          const rx = Math.min(x1, x2);
+          const ry = Math.min(y1, y2);
+          const rw = Math.abs(x2 - x1);
+          const rh = Math.abs(y2 - y1);
+
+          ctx.save();
+          ctx.fillStyle = 'rgba(236, 232, 224, 0.54)';
+          ctx.beginPath();
+          ctx.rect(0, 0, width, height);
+          ctx.rect(rx, ry, rw, rh);
+          ctx.fill('evenodd');
+
+          ctx.strokeStyle = 'rgba(140, 112, 66, 0.72)';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([7, 5]);
+          ctx.strokeRect(rx, ry, rw, rh);
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+
+        // Soft Painterly Vignette for Painted Folio Showcase Style
+        if (style === 'gallery') {
+          ctx.save();
+          const vig = ctx.createRadialGradient(
+            width * 0.5,
+            height * 0.5,
+            Math.min(width, height) * 0.38,
+            width * 0.5,
+            height * 0.5,
+            Math.max(width, height) * 0.78
+          );
+          vig.addColorStop(0, 'rgba(244, 238, 226, 0)');
+          vig.addColorStop(1, 'rgba(62, 54, 42, 0.16)');
+          ctx.fillStyle = vig;
+          ctx.fillRect(0, 0, width, height);
+          ctx.restore();
+        }
 
         // 9. Regions & Powers callouts
         if (L.regions) {
@@ -2220,6 +2559,39 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
         }
 
         ctx.restore();
+
+        // Lightweight performance & cache telemetry sampling
+        const frameMs = performance.now() - frameStart;
+        const pt = perfTrackRef.current;
+        pt.frames++;
+        pt.frameMs = pt.frameMs * 0.8 + frameMs * 0.2;
+        if (now - pt.lastSec >= 600) {
+          pt.fps = Math.min(120, Math.round((pt.frames * 1000) / Math.max(1, now - pt.lastSec)));
+          pt.frames = 0;
+          pt.lastSec = now;
+        }
+        if (now - pt.lastReport >= 500) {
+          pt.lastReport = now;
+          const stats = getBaseMapCacheStats();
+          const entityCount = A.units.length + A.nodes.length + A.lines.length + A.zones.length;
+          if (cfg.showPerfOverlay) {
+            setPerfBadge({
+              fps: pt.fps,
+              ms: Number(pt.frameMs.toFixed(1)),
+              cache: `${bakedMeta.width}px`,
+            });
+          }
+          onPerfSampleRef.current?.({
+            fps: pt.fps,
+            frameMs: Number(pt.frameMs.toFixed(1)),
+            cacheKey: bakedMeta.key,
+            cacheWidth: bakedMeta.width,
+            cacheHeight: bakedMeta.height,
+            cacheBakes: stats.totalBakes,
+            lastBakeMs: bakedMeta.bakeMs,
+            renderedEntities: entityCount,
+          });
+        }
       };
 
       rafId = requestAnimationFrame(drawFrame);
@@ -2933,8 +3305,9 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       const cam = camRef.current;
       const [wxBefore, wyBefore] = screenToWorld(sx, sy);
 
-      const factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
-      const nextK = Math.max(0.42, Math.min(90, cam.k * factor));
+      const cfg = runtimeConfigRef.current;
+      const factor = e.deltaY < 0 ? cfg.zoomSensitivity : 1 / cfg.zoomSensitivity;
+      const nextK = Math.max(cfg.minZoom, Math.min(cfg.maxZoom, cam.k * factor));
       cam.k = nextK;
       cam.x = wxBefore - (sx - rect.width / 2) / nextK;
       cam.y = wyBefore - (sy - rect.height / 2) / nextK;
@@ -2994,18 +3367,18 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
 
         {/* Drop target cue */}
         {isDragOver && (
-          <div className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-30 border border-[#c99f57] bg-[#181512]/95 px-4 py-2 text-xs font-medium text-[#f0d399] shadow-xl">
+          <div className="glass-panel pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-30 rounded-2xl px-4 py-2 text-xs font-medium text-[#7b6137]">
             Drop to place into {age.name}
           </div>
         )}
 
         {/* Active Link Mode Banner */}
         {tool === 'link' && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 border border-[#58b88a]/50 bg-[#181512]/95 px-4 py-2 text-xs text-[#ebe3d5] shadow-lg">
+          <div className="glass-panel absolute top-16 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 rounded-2xl px-4 py-2 text-xs text-[#2c2f33]">
             <span>
               {linkSourceLabel ? (
                 <>
-                  Linking <strong className="text-[#58b88a]">{linkSourceLabel}</strong> ({linkRelation})
+                  Linking <strong className="text-[#51686a]">{linkSourceLabel}</strong> ({linkRelation})
                   → click target entity on the map
                 </>
               ) : (
@@ -3019,17 +3392,17 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
 
         {/* Active Box Select Banner */}
         {tool === 'boxSelect' && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 border border-[#c99f57]/45 bg-[#181512]/95 px-4 py-2 text-xs text-[#ebe3d5] shadow-lg">
+          <div className="glass-panel absolute top-16 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 rounded-2xl px-4 py-2 text-xs text-[#2c2f33]">
             Drag a box over units or cities to multi-select and group them (or hold Shift+Drag anytime)
           </div>
         )}
 
         {/* Stamp mode active banner */}
         {tool === 'stamp' && activeStampItem && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 border border-[#c99f57]/50 bg-[#181512]/95 px-4 py-2 text-xs text-[#ebe3d5] shadow-lg">
+          <div className="glass-panel absolute top-16 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 rounded-2xl px-4 py-2 text-xs text-[#2c2f33]">
             <span>
-              Multi-Place Stamp:{' '}
-              <strong className="text-[#ddb874]">{activeStampItem.name}</strong> · Click map to
+              Stamp:{' '}
+              <strong className="text-[#7b6137]">{activeStampItem.name}</strong> · Click map to
               drop copies · Esc to finish
             </span>
           </div>
@@ -3038,17 +3411,17 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
         {/* Hover tooltip */}
         {hoverInfo && (
           <div
-            className="pointer-events-none absolute z-20 max-w-[280px] border border-[#c99f57]/40 bg-[#181512]/95 px-2.5 py-1.5 shadow-lg"
+            className="glass-panel pointer-events-none absolute z-20 max-w-[260px] rounded-xl px-3 py-1.5"
             style={{
-              left: Math.min(hoverInfo.x + 14, (containerRef.current?.clientWidth || 1000) - 290),
-              top: Math.max(10, hoverInfo.y - 52),
+              left: Math.min(hoverInfo.x + 14, (containerRef.current?.clientWidth || 1000) - 270),
+              top: Math.max(10, hoverInfo.y - 54),
             }}
           >
-            <div className="text-xs font-semibold text-[#f3ead9] leading-snug">{hoverInfo.title}</div>
-            <div className="text-[11px] text-[#b4a690] capitalize">{hoverInfo.subtitle}</div>
+            <div className="text-xs font-semibold text-[#272a2e] leading-snug">{hoverInfo.title}</div>
+            <div className="text-[11px] text-[#5f6367] capitalize">{hoverInfo.subtitle}</div>
             {hoverInfo.reviewStatus && hoverInfo.reviewStatus !== 'canon' && (
               <div
-                className="mt-1 border-t border-[#c99f57]/15 pt-1 text-[11px]"
+                className="mt-1 border-t border-[#2c2f33]/10 pt-1 text-[11px] font-medium"
                 style={{ color: REVIEW_STATUS_META[hoverInfo.reviewStatus].color }}
               >
                 {REVIEW_STATUS_META[hoverInfo.reviewStatus].label}
@@ -3060,11 +3433,11 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
 
         {/* Active drawing banner */}
         {(tool === 'drawLine' || tool === 'drawZone') && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 border border-[#c99f57]/45 bg-[#181512]/95 px-3.5 py-2 text-xs text-[#ebe3d5] shadow-lg">
+          <div className="glass-panel absolute top-16 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 rounded-2xl px-4 py-2 text-xs text-[#2c2f33]">
             <span>
               {tool === 'drawLine' ? 'Drawing line' : 'Drawing zone'} ·{' '}
-              <span className="font-mono-num text-[#c99f57]">{draftCount} pts</span> · Click map to
-              add vertices, double-click to finish
+              <span className="font-mono-num font-semibold text-[#7b6137]">{draftCount} pts</span> ·
+              Click to add vertices, double-click to finish
             </span>
             <button
               type="button"
@@ -3077,7 +3450,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
                 requestDraw();
               }}
               disabled={tool === 'drawLine' ? draftCount < 2 : draftCount < 3}
-              className="bg-[#c99f57] px-2.5 py-1 text-[11px] font-semibold text-[#141210] disabled:opacity-40 whitespace-nowrap shrink-0"
+              className="rounded-xl bg-[#2c2f33] px-3 py-1 text-[11px] font-medium text-[#fbf9f4] disabled:opacity-40 whitespace-nowrap shrink-0"
             >
               Finish
             </button>
@@ -3088,7 +3461,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
                 setDraftCount(0);
                 requestDraw();
               }}
-              className="border border-[#c99f57]/30 px-2 py-1 text-[11px] text-[#c7baa4] hover:text-white whitespace-nowrap shrink-0"
+              className="rounded-xl border border-[#2c2f33]/15 px-2.5 py-1 text-[11px] text-[#5f6367] hover:text-[#2c2f33] whitespace-nowrap shrink-0"
             >
               Cancel
             </button>
@@ -3097,30 +3470,30 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
 
         {/* Measure Banner */}
         {tool === 'measure' && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center gap-4 border border-[#c99f57]/45 bg-[#181512]/95 px-4 py-2 text-xs text-[#ebe3d5] shadow-lg">
+          <div className="glass-panel absolute top-16 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center gap-4 rounded-2xl px-4 py-2 text-xs text-[#2c2f33]">
             {measurePts.length < 2 ? (
-              <span className="text-[#c7baa4]">
-                Click points along a route to measure distance & travel time.
+              <span className="text-[#5f6367]">
+                Click points along a route to measure distance &amp; travel time.
               </span>
             ) : (
               <>
-                <span className="font-mono-num font-semibold text-[#ddb874]">
+                <span className="font-mono-num font-semibold text-[#7b6137]">
                   {Math.round(totalMeasKm).toLocaleString()} km
                 </span>
-                <span className="text-[#a69a87]">
-                  March <strong className="font-mono-num text-[#ebe3d5]">{travel.marchDays.toFixed(1)}d</strong>
+                <span className="text-[#5f6367]">
+                  March <strong className="font-mono-num text-[#2c2f33]">{travel.marchDays.toFixed(1)}d</strong>
                 </span>
-                <span className="text-[#a69a87]">
-                  Motor <strong className="font-mono-num text-[#ebe3d5]">{travel.motorHours.toFixed(1)}h</strong>
+                <span className="text-[#5f6367]">
+                  Motor <strong className="font-mono-num text-[#2c2f33]">{travel.motorHours.toFixed(1)}h</strong>
                 </span>
-                <span className="text-[#a69a87]">
-                  Rail <strong className="font-mono-num text-[#ebe3d5]">{travel.railHours.toFixed(1)}h</strong>
+                <span className="text-[#5f6367]">
+                  Rail <strong className="font-mono-num text-[#2c2f33]">{travel.railHours.toFixed(1)}h</strong>
                 </span>
-                <span className="text-[#a69a87]">
-                  Convoy <strong className="font-mono-num text-[#ebe3d5]">{travel.convoyHours.toFixed(1)}h</strong>
+                <span className="text-[#5f6367]">
+                  Convoy <strong className="font-mono-num text-[#2c2f33]">{travel.convoyHours.toFixed(1)}h</strong>
                 </span>
-                <span className="text-[#a69a87]">
-                  Air <strong className="font-mono-num text-[#ebe3d5]">{Math.round(travel.airMinutes)}m</strong>
+                <span className="text-[#5f6367]">
+                  Air <strong className="font-mono-num text-[#2c2f33]">{Math.round(travel.airMinutes)}m</strong>
                 </span>
               </>
             )}
@@ -3132,7 +3505,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
                   setMeasurePts([]);
                   requestDraw();
                 }}
-                className="border border-[#c99f57]/30 px-2 py-0.5 text-[11px] text-[#c7baa4] hover:text-white whitespace-nowrap shrink-0"
+                className="rounded-xl border border-[#2c2f33]/15 px-2.5 py-0.5 text-[11px] text-[#5f6367] hover:text-[#2c2f33] whitespace-nowrap shrink-0"
               >
                 Clear
               </button>
@@ -3140,21 +3513,29 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           </div>
         )}
 
-        {/* Scale Bar, Zoom & Coordinate Readout */}
-        <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex items-center gap-3 border border-[#c99f57]/25 bg-[#181512]/90 px-3 py-1.5 text-[11px] text-[#d9cebc]">
+        {/* Quiet Frosted Scale Bar & Coordinate Readout */}
+        <div className="glass-panel-soft pointer-events-none absolute bottom-4 left-4 z-10 flex items-center gap-2.5 rounded-xl px-3 py-1.5 text-[11px] text-[#4a4f54]">
           <div className="flex items-center gap-2">
             <div
-              className="h-1.5 border-x border-b border-[#c99f57]"
-              style={{ width: `${Math.min(180, Math.max(40, scaleInfo.px))}px` }}
+              className="h-1.5 border-x border-b border-[#6c7074]"
+              style={{ width: `${Math.min(140, Math.max(40, scaleInfo.px))}px` }}
             />
             <span className="font-mono-num">{scaleInfo.label}</span>
           </div>
-          <span className="text-[#c99f57]/40">·</span>
-          <span className="font-mono-num text-[#ddb874]">{zoomLabel}</span>
+          <span className="text-[#2c2f33]/25">·</span>
+          <span className="font-mono-num font-medium text-[#7b6137]">{zoomLabel}</span>
           {cursorReadout && (
             <>
-              <span className="text-[#c99f57]/40">·</span>
-              <span className="font-mono-num text-[#b8ab96]">{cursorReadout}</span>
+              <span className="text-[#2c2f33]/25">·</span>
+              <span className="font-mono-num text-[#64686c]">{cursorReadout}</span>
+            </>
+          )}
+          {runtimeConfig.showPerfOverlay && perfBadge && (
+            <>
+              <span className="text-[#2c2f33]/25">·</span>
+              <span className="font-mono-num text-[#2f5b69]">
+                {perfBadge.fps}fps · {perfBadge.ms}ms · {perfBadge.cache}
+              </span>
             </>
           )}
         </div>

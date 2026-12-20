@@ -150,15 +150,15 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/65 pt-20 p-4"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-[#23262a]/28 backdrop-blur-xs pt-20 p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg border border-[#c99f57]/45 bg-[#1b1815] text-[#ebe3d5] shadow-2xl"
+        className="glass-panel w-full max-w-lg overflow-hidden rounded-2xl text-[#2c2f33]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2.5 border-b border-[#c99f57]/20 px-4 py-3">
-          <Search className="h-4 w-4 text-[#c99f57]" />
+        <div className="flex items-center gap-2.5 border-b border-[#2c2f33]/12 px-4 py-3">
+          <Search className="h-4 w-4 text-[#8c7042]" />
           <input
             ref={inputRef}
             value={query}
@@ -170,12 +170,12 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
               }
             }}
             placeholder="Jump to city, unit, formation, coupled front, or Age…"
-            className="flex-1 bg-transparent text-sm text-[#f3ead9] placeholder-[#7d715f] focus:outline-none"
+            className="flex-1 bg-transparent text-sm text-[#272a2e] placeholder-[#7d715f] focus:outline-none"
           />
           <button
             type="button"
             onClick={onClose}
-            className="p-1 text-[#8d806c] hover:text-[#ebe3d5]"
+            className="p-1 text-[#6c7074] hover:text-[#2c2f33]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -183,7 +183,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
 
         <div className="max-h-[56vh] overflow-y-auto divide-y divide-[#c99f57]/10">
           {entries.length === 0 ? (
-            <div className="px-4 py-8 text-center text-xs text-[#8d806c]">
+            <div className="px-4 py-8 text-center text-xs text-[#6c7074]">
               No matching places, units, or views.
             </div>
           ) : (
@@ -195,28 +195,28 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                   entry.action();
                   onClose();
                 }}
-                className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-[#24201b] transition-colors"
+                className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-[#ebe7dd] transition-colors"
               >
                 <div className="flex min-w-0 items-center gap-2.5">
                   {entry.group === 'Theater View' ? (
-                    <Compass className="h-3.5 w-3.5 shrink-0 text-[#c99f57]" />
+                    <Compass className="h-3.5 w-3.5 shrink-0 text-[#8c7042]" />
                   ) : entry.group === 'Unit' ? (
                     <Shield className="h-3.5 w-3.5 shrink-0 text-[#a78bfa]" />
                   ) : entry.group === 'Group' ? (
-                    <FolderKanban className="h-3.5 w-3.5 shrink-0 text-[#ddb874]" />
+                    <FolderKanban className="h-3.5 w-3.5 shrink-0 text-[#7b6137]" />
                   ) : entry.group === 'Coupled Front' ? (
                     <Crosshair className="h-3.5 w-3.5 shrink-0 text-[#e26c5e]" />
                   ) : (
                     <MapPin className="h-3.5 w-3.5 shrink-0 text-[#8ab886]" />
                   )}
                   <div className="min-w-0">
-                    <div className="truncate text-xs font-medium text-[#f3ead9]">
+                    <div className="truncate text-xs font-medium text-[#272a2e]">
                       {entry.title}
                     </div>
-                    <div className="truncate text-[11px] text-[#8d806c]">{entry.subtitle}</div>
+                    <div className="truncate text-[11px] text-[#6c7074]">{entry.subtitle}</div>
                   </div>
                 </div>
-                <span className="shrink-0 text-[10px] uppercase tracking-wider text-[#776c5c]">
+                <span className="shrink-0 text-[10px] uppercase tracking-wider text-[#7b7f82]">
                   {entry.group}
                 </span>
               </button>

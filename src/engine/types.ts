@@ -403,6 +403,54 @@ export interface CommandLogEntry {
   summary: string;
 }
 
+export type MapStyleId = 'maritime' | 'biome' | 'resource' | 'gallery' | 'tactical';
+
+export type ScenarioPhase = 'briefing' | 'orders' | 'movement' | 'resolution';
+
+export interface ScenarioObjective {
+  id: string;
+  title: string;
+  description?: string;
+  lon: number;
+  lat: number;
+  controlSide?: FactionId;
+  completed: boolean;
+}
+
+export interface ScenarioTurnLog {
+  id: string;
+  turn: number;
+  phase: ScenarioPhase;
+  timestamp: string;
+  summary: string;
+  adjudication?: string;
+}
+
+export interface WargameScenario {
+  id: string;
+  name: string;
+  subtitle: string;
+  briefing: string;
+  ageId: string;
+  /** [minLon, minLat, maxLon, maxLat] defining the theater focus */
+  bounds: [number, number, number, number];
+  defaultView: { lon: number; lat: number; zoom: number };
+  includedFactions: FactionId[];
+  /** Optional explicit entity subset; if empty, auto-includes entities inside bounds for includedFactions */
+  includedUnitIds: string[];
+  includedNodeIds: string[];
+  includedFrontIds: string[];
+  includedLineIds: string[];
+  playerFaction: FactionId | 'gm';
+  fogOfWar: boolean;
+  reconRadiusKm: number;
+  turnNumber: number;
+  phase: ScenarioPhase;
+  objectives: ScenarioObjective[];
+  turnLog: ScenarioTurnLog[];
+  updatedAt: string;
+}
+
 export interface WorldState {
   id: string;
   version: number;
@@ -417,6 +465,7 @@ export interface WorldState {
   timeline: TimelineEvent[];
   snapshots: WorldSnapshot[];
   proposals: PendingProposal[];
+  scenarios: WargameScenario[];
 }
 
 export interface WorldProjectSummary {
@@ -482,7 +531,7 @@ export type LensId =
   | 'all'
   | 'bare';
 
-export type WorkspaceTab = 'map' | 'powers' | 'timeline' | 'regions';
+export type WorkspaceTab = 'map' | 'powers' | 'timeline' | 'regions' | 'settings';
 
 export type MapTool =
   | 'select'

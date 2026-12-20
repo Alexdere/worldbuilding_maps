@@ -8,6 +8,7 @@ import {
   type AtlasControllerAPI,
 } from '../engine/commandBus';
 import { DEFAULT_GROWTH_CONFIG, projectAgeAtTurn } from '../engine/math';
+import { createStarterScenarios } from '../engine/scenarios';
 import {
   deleteWorldFromDb,
   getActiveProjectId,
@@ -42,6 +43,7 @@ import type {
   PowerEntry,
   RegionEntry,
   TimelineEvent,
+  WargameScenario,
   WorldMeta,
   WorldProjectSummary,
   WorldSnapshot,
@@ -103,20 +105,29 @@ function normalizeWorld(raw: Partial<WorldState>): WorldState {
       ? raw.ages.map((a) => normalizeAge(a))
       : seed.ages;
 
+  const activeAgeId = ages.some((a) => a.id === raw.activeAgeId) ? raw.activeAgeId! : ages[0].id;
+  const scenarios =
+    Array.isArray(raw.scenarios) && raw.scenarios.length > 0
+      ? raw.scenarios
+      : (raw.baseMap?.preset ?? 'thrace_med') === 'thrace_med'
+      ? createStarterScenarios(activeAgeId)
+      : [];
+
   return {
     id: raw.id || makeId('world'),
-    version: 7,
+    version: 8,
     title: raw.title || seed.title,
     description: raw.description ?? seed.description,
     updatedAt: raw.updatedAt || new Date().toISOString(),
     baseMap: raw.baseMap || { preset: 'thrace_med' },
-    activeAgeId: ages.some((a) => a.id === raw.activeAgeId) ? raw.activeAgeId! : ages[0].id,
+    activeAgeId,
     ages,
     catalog: Array.isArray(raw.catalog) ? raw.catalog : seed.catalog,
     localPlans: raw.localPlans || seed.localPlans,
     timeline: Array.isArray(raw.timeline) ? raw.timeline : seed.timeline,
     snapshots: Array.isArray(raw.snapshots) ? raw.snapshots : [],
     proposals: Array.isArray(raw.proposals) ? raw.proposals : [],
+    scenarios,
   };
 }
 
@@ -1612,6 +1623,44 @@ export function useWorldStore(
     onNotify?.('Reset world to Spring, Year 124 baseline');
   }, [commit, onNotify]);
 
+  const addScenario = useCallback(
+    (scenario: Omit<WargameScenario, 'id' | 'updatedAt'>) => {
+      const created: WargameScenario = {
+        ...scenario,
+        id: makeId('scen'),
+        updatedAt: new Date().toISOString(),
+      };
+      commit((w) => ({ ...w, scenarios: [...(w.scenarios || []), created] }));
+      onNotify?.(`Created scenario "${created.name}"`);
+      return created;
+    },
+    [commit, onNotify]
+  );
+
+  const updateScenario = useCallback(
+    (id: string, patch: Partial<WargameScenario>) => {
+      setWorld((w) => ({
+        ...w,
+        updatedAt: new Date().toISOString(),
+        scenarios: (w.scenarios || []).map((s) =>
+          s.id === id ? { ...s, ...patch, updatedAt: new Date().toISOString() } : s
+        ),
+      }));
+    },
+    []
+  );
+
+  const deleteScenario = useCallback(
+    (id: string) => {
+      commit((w) => ({
+        ...w,
+        scenarios: (w.scenarios || []).filter((s) => s.id !== id),
+      }));
+      onNotify?.('Removed scenario');
+    },
+    [commit, onNotify]
+  );
+
   return {
     world,
     activeAge,
@@ -1685,6 +1734,9 @@ export function useWorldStore(
     addTimelineEvent,
     updateTimelineEvent,
     deleteTimelineEvent,
+    addScenario,
+    updateScenario,
+    deleteScenario,
     saveSnapshot,
     restoreSnapshot,
     deleteSnapshot,

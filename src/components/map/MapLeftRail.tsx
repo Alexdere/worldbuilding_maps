@@ -74,7 +74,7 @@ const MASTER_BUCKETS: { id: string; label: string; keys: LayerKey[] }[] = [
     label: 'Units, Forts & Formations',
     keys: ['units', 'groups', 'forts', 'bases', 'axis', 'supply'],
   },
-  { id: 'graph', label: 'Relational Graph Links', keys: ['links'] },
+  { id: 'graph', label: 'Supply & Command Links', keys: ['links'] },
   {
     id: 'economy',
     label: 'Rail, Oil & Industry',
@@ -97,14 +97,14 @@ const FINE_GROUPS: { id: string; title: string; items: { key: LayerKey; label: s
       { key: 'places', label: 'Cities & Settlements' },
       { key: 'worldBorders', label: 'Wider World Borders' },
       { key: 'graticule', label: 'Adaptive Graticule' },
-      { key: 'reviewFlags', label: 'Review Badges (?)' },
+      { key: 'reviewFlags', label: 'Review Badges' },
     ],
   },
   {
     id: 'pol',
-    title: 'Territory & Topology',
+    title: 'Territory',
     items: [
-      { key: 'coupledFronts', label: 'Coupled Fronts (Push/Pull)' },
+      { key: 'coupledFronts', label: 'Coupled Fronts' },
       { key: 'control', label: 'Control Shading' },
       { key: 'tiers', label: 'Control Tiers' },
       { key: 'borders', label: 'Agreed Borders' },
@@ -119,7 +119,7 @@ const FINE_GROUPS: { id: string; title: string; items: { key: LayerKey; label: s
     items: [
       { key: 'units', label: 'NATO Counters' },
       { key: 'groups', label: 'Formation Groups' },
-      { key: 'links', label: 'Supply / Command Links' },
+      { key: 'links', label: 'Graph Links' },
       { key: 'fronts', label: 'Static Front Lines' },
       { key: 'axis', label: 'Operational Axes' },
       { key: 'supply', label: 'Supply Arteries' },
@@ -180,7 +180,6 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
   const [railTab, setRailTab] = useState<'view' | 'catalog' | 'review'>('view');
   const [showFineLayers, setShowFineLayers] = useState(false);
 
-  // Catalog state
   const [catalogMode, setCatalogMode] = useState<'templates' | 'otherAges'>('templates');
   const [catalogSearch, setCatalogSearch] = useState('');
   const [sourceAgeId, setSourceAgeId] = useState<string>(
@@ -190,7 +189,6 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
     'all'
   );
 
-  // Flagged review items
   const flaggedItems = useMemo(() => {
     const items: Array<{
       kind: 'unit' | 'node' | 'line' | 'zone';
@@ -198,11 +196,9 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
       name: string;
       status: ReviewStatus;
       note: string;
-      by?: string;
       lon: number;
       lat: number;
     }> = [];
-
     for (const u of activeAge.units) {
       if (u.reviewStatus && u.reviewStatus !== 'canon') {
         items.push({
@@ -211,7 +207,6 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
           name: u.label,
           status: u.reviewStatus,
           note: u.reviewNote || '',
-          by: u.reviewBy,
           lon: u.lon,
           lat: u.lat,
         });
@@ -225,7 +220,6 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
           name: n.name,
           status: n.reviewStatus,
           note: n.reviewNote || '',
-          by: n.reviewBy,
           lon: n.lon,
           lat: n.lat,
         });
@@ -233,31 +227,29 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
     }
     for (const l of activeAge.lines) {
       if (l.reviewStatus && l.reviewStatus !== 'canon') {
-        const pt = l.pts[Math.floor(l.pts.length / 2)] || [20, 40];
+        const mid = l.pts[Math.floor(l.pts.length / 2)] || [23, 41];
         items.push({
           kind: 'line',
           id: l.id,
-          name: l.label,
+          name: l.label || l.category,
           status: l.reviewStatus,
           note: l.reviewNote || '',
-          by: l.reviewBy,
-          lon: pt[0],
-          lat: pt[1],
+          lon: mid[0],
+          lat: mid[1],
         });
       }
     }
     for (const z of activeAge.zones) {
       if (z.reviewStatus && z.reviewStatus !== 'canon') {
-        const pt = z.center || (z.pts ? polygonCentroid(z.pts) : [20, 40]);
+        const c = polygonCentroid(z.pts || []);
         items.push({
           kind: 'zone',
           id: z.id,
-          name: z.label,
+          name: z.label || z.category,
           status: z.reviewStatus,
           note: z.reviewNote || '',
-          by: z.reviewBy,
-          lon: pt[0],
-          lat: pt[1],
+          lon: c[0],
+          lat: c[1],
         });
       }
     }
@@ -266,206 +258,127 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
 
   const filteredCatalog = useMemo(() => {
     const q = catalogSearch.trim().toLowerCase();
-    if (!q) return catalog;
     return catalog.filter(
       (c) =>
+        !q ||
         c.name.toLowerCase().includes(q) ||
-        c.tags.some((t) => t.toLowerCase().includes(q)) ||
-        c.kind.includes(q)
+        c.kind.toLowerCase().includes(q) ||
+        c.tags.some((t) => t.toLowerCase().includes(q))
     );
   }, [catalog, catalogSearch]);
 
-  const sourceAge = useMemo(
-    () =>
-      ages.find((a) => a.id === sourceAgeId) ||
-      ages.find((a) => a.id !== activeAge.id) ||
-      activeAge,
-    [ages, sourceAgeId, activeAge]
-  );
+  const otherAges = ages.filter((a) => a.id !== activeAge.id);
+  const effectiveSourceAge =
+    otherAges.find((a) => a.id === sourceAgeId) || otherAges[0] || null;
 
-  const otherAgeEntities = useMemo(() => {
+  const sourceAgeItems = useMemo(() => {
+    if (!effectiveSourceAge) return [];
     const q = catalogSearch.trim().toLowerCase();
-    const list: Array<{
+    const out: Array<{
       kind: 'unit' | 'node' | 'line' | 'zone';
       id: string;
       name: string;
-      subtitle: string;
-      persistent?: boolean;
+      sub: string;
     }> = [];
-
     if (ageFilterKind === 'all' || ageFilterKind === 'unit') {
-      for (const u of sourceAge.units) {
-        list.push({
-          kind: 'unit',
-          id: u.id,
-          name: u.label,
-          subtitle: `Unit · ${u.side} ${u.echelon || u.type}`,
-          persistent: u.persistent,
-        });
+      for (const u of effectiveSourceAge.units) {
+        if (!q || u.label.toLowerCase().includes(q)) {
+          out.push({ kind: 'unit', id: u.id, name: u.label, sub: `${u.echelon} · ${u.side}` });
+        }
       }
     }
     if (ageFilterKind === 'all' || ageFilterKind === 'node') {
-      for (const n of sourceAge.nodes) {
-        if (n.category === 'place' && !q) continue;
-        list.push({
-          kind: 'node',
-          id: n.id,
-          name: n.name,
-          subtitle: `${n.category}${n.subtype ? ` · ${n.subtype}` : ''}`,
-          persistent: n.persistent,
-        });
+      for (const n of effectiveSourceAge.nodes) {
+        if (!q || n.name.toLowerCase().includes(q)) {
+          out.push({ kind: 'node', id: n.id, name: n.name, sub: n.category });
+        }
       }
     }
     if (ageFilterKind === 'all' || ageFilterKind === 'line') {
-      for (const l of sourceAge.lines) {
-        list.push({
-          kind: 'line',
-          id: l.id,
-          name: l.label,
-          subtitle: `Line · ${l.category}`,
-          persistent: l.persistent,
-        });
+      for (const l of effectiveSourceAge.lines) {
+        if (!q || (l.label || '').toLowerCase().includes(q)) {
+          out.push({ kind: 'line', id: l.id, name: l.label || l.category, sub: l.category });
+        }
       }
     }
     if (ageFilterKind === 'all' || ageFilterKind === 'zone') {
-      for (const z of sourceAge.zones) {
-        list.push({
-          kind: 'zone',
-          id: z.id,
-          name: z.label,
-          subtitle: `Zone · ${z.category}`,
-          persistent: z.persistent,
-        });
+      for (const z of effectiveSourceAge.zones) {
+        if (!q || (z.label || '').toLowerCase().includes(q)) {
+          out.push({ kind: 'zone', id: z.id, name: z.label || z.category, sub: z.category });
+        }
       }
     }
+    return out.slice(0, 60);
+  }, [effectiveSourceAge, catalogSearch, ageFilterKind]);
 
-    const filtered = q
-      ? list.filter(
-          (i) => i.name.toLowerCase().includes(q) || i.subtitle.toLowerCase().includes(q)
-        )
-      : list;
-    return filtered.slice(0, 70);
-  }, [sourceAge, ageFilterKind, catalogSearch]);
-
-  if (collapsed) {
-    return (
-      <div className="flex h-full w-10 shrink-0 flex-col items-center gap-2 border-r border-[#c99f57]/20 bg-[#1b1815] py-2.5 z-20">
-        <button
-          type="button"
-          onClick={() => {
-            setRailTab('view');
-            onToggleCollapse();
-          }}
-          title="View & Layers"
-          className="p-2 text-[#c99f57] hover:bg-[#2a241d]"
-        >
-          <Layers className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setRailTab('catalog');
-            onToggleCollapse();
-          }}
-          title="Catalog & Cross-Age Pull"
-          className="p-2 text-[#a69a87] hover:bg-[#2a241d] hover:text-[#ebe3d5]"
-        >
-          <Database className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setRailTab('review');
-            onToggleCollapse();
-          }}
-          title="Groups, Links & Review Queue"
-          className="relative p-2 text-[#a69a87] hover:bg-[#2a241d] hover:text-[#ebe3d5]"
-        >
-          <AlertCircle className="h-4 w-4" />
-          {flaggedItems.length > 0 && (
-            <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[#e5a84b]" />
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={onOpenQuickJump}
-          title="Quick Search & Jump (Ctrl+K)"
-          className="p-2 text-[#a69a87] hover:bg-[#2a241d] hover:text-[#ebe3d5]"
-        >
-          <Search className="h-4 w-4" />
-        </button>
-      </div>
-    );
-  }
+  if (collapsed) return null;
 
   return (
-    <aside className="flex h-full w-[268px] shrink-0 flex-col border-r border-[#c99f57]/20 bg-[#1b1815] text-[#ebe3d5] z-20">
-      {/* Compact 3-Tab Switcher */}
-      <div className="flex items-center border-b border-[#c99f57]/18">
-        {(
-          [
-            { id: 'view', label: 'View', Icon: Layers },
-            { id: 'catalog', label: 'Catalog', Icon: Database },
-            {
-              id: 'review',
-              label: flaggedItems.length > 0 ? `Audit (${flaggedItems.length})` : 'Audit',
-              Icon: FolderKanban,
-            },
-          ] as const
-        ).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setRailTab(t.id)}
-            className={`flex flex-1 items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
-              railTab === t.id
-                ? 'border-b-2 border-[#c99f57] text-[#f3ead9]'
-                : 'text-[#9e917e] hover:text-[#ebe3d5]'
-            }`}
-          >
-            <t.Icon className="h-3.5 w-3.5" />
-            {t.label}
-          </button>
-        ))}
+    <aside className="glass-panel absolute top-16 left-3 bottom-4 z-20 flex w-[280px] flex-col overflow-hidden rounded-2xl text-[#2c2f33]">
+      {/* Header + Segmented Tabs */}
+      <div className="flex items-center justify-between border-b border-[#2c2f33]/10 px-3 py-2.5">
+        <div className="flex items-center gap-0.5 rounded-xl bg-[#2c2f33]/6 p-0.5">
+          {(
+            [
+              { id: 'view', label: 'Layers', Icon: Layers },
+              { id: 'catalog', label: 'Library', Icon: Database },
+              { id: 'review', label: 'Audit', Icon: AlertCircle },
+            ] as const
+          ).map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setRailTab(id)}
+              className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                railTab === id
+                  ? 'bg-[#fbf9f4] text-[#2c2f33] shadow-xs'
+                  : 'text-[#5f6367] hover:text-[#2c2f33]'
+              }`}
+            >
+              <Icon className="h-3 w-3" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+
         <button
           type="button"
           onClick={onToggleCollapse}
-          title="Collapse drawer for maximum map space"
-          className="px-2.5 py-2.5 text-[#8d806c] hover:text-[#ebe3d5]"
+          title="Close drawer"
+          className="rounded-full p-1 text-[#6c7074] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33] transition-colors"
         >
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
 
-      {/* TAB 1: STREAMLINED VIEW & LAYERS */}
+      {/* VIEW TAB */}
       {railTab === 'view' && (
-        <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
-          {/* Quick Ctrl+K Search trigger */}
+        <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-4">
           <button
             type="button"
             onClick={onOpenQuickJump}
-            className="flex w-full items-center justify-between border border-[#c99f57]/22 bg-[#141210] px-2.5 py-1.5 text-xs text-[#8d806c] hover:border-[#c99f57]/50 hover:text-[#ebe3d5]"
+            className="flex w-full items-center justify-between rounded-xl border border-[#2c2f33]/10 bg-[#fbf9f4]/70 px-3 py-2 text-xs text-[#5f6367] hover:border-[#8c7042]/40 hover:text-[#2c2f33] transition-colors"
           >
-            <span className="flex items-center gap-1.5">
-              <Search className="h-3.5 w-3.5" />
-              Jump to city, unit, front…
+            <span className="flex items-center gap-2">
+              <Search className="h-3.5 w-3.5 text-[#8c7042]" />
+              Jump to place or unit...
             </span>
-            <kbd className="font-mono-num text-[10px] text-[#c99f57]">Ctrl+K</kbd>
+            <span className="font-mono-num text-[10px] text-[#7b7f82]">Ctrl K</span>
           </button>
 
-          {/* 4 Clean Core Lenses */}
+          {/* 4 Core Lenses */}
           <div>
-            <div className="mb-1.5 text-[11px] font-medium text-[#a69a87]">Map Lens</div>
-            <div className="grid grid-cols-2 gap-1">
+            <div className="mb-1.5 text-[11px] font-medium text-[#6c7074]">Map Lens</div>
+            <div className="grid grid-cols-2 gap-1.5">
               {CORE_LENSES.map((l) => (
                 <button
                   key={l.id}
                   type="button"
                   onClick={() => onApplyLens(l.id)}
-                  className={`border px-2 py-1.5 text-[11px] font-medium transition-colors ${
+                  className={`rounded-xl px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
                     activeLens === l.id
-                      ? 'border-[#c99f57] bg-[#c99f57]/18 text-[#f0d399]'
-                      : 'border-[#c99f57]/15 bg-[#141210] text-[#b4a690] hover:border-[#c99f57]/35 hover:text-[#ebe3d5]'
+                      ? 'bg-[#2c2f33] text-[#fbf9f4]'
+                      : 'bg-[#fbf9f4]/65 text-[#4a4e53] hover:bg-[#fbf9f4]'
                   }`}
                 >
                   {l.label}
@@ -474,74 +387,68 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
             </div>
           </div>
 
-          {/* 6 Master Layer Switches (No wall of 38 checkboxes!) */}
-          <div className="space-y-1">
-            <div className="mb-1.5 text-[11px] font-medium text-[#a69a87]">Core Layers</div>
-            {MASTER_BUCKETS.map((b) => {
-              const activeCount = b.keys.filter((k) => layers[k]).length;
-              const isOn = activeCount > 0;
-              return (
-                <label
-                  key={b.id}
-                  className="flex cursor-pointer items-center justify-between border border-[#c99f57]/14 bg-[#141210] px-2.5 py-2 text-xs hover:border-[#c99f57]/35"
-                >
-                  <span className="flex items-center gap-2 text-[#ddd2bf]">
-                    <input
-                      type="checkbox"
-                      checked={isOn}
-                      onChange={() => onToggleLayerBatch(b.keys, !isOn)}
-                      className="h-3.5 w-3.5 accent-[#c99f57]"
+          {/* 6 Master Layer Toggles */}
+          <div>
+            <div className="mb-1.5 text-[11px] font-medium text-[#6c7074]">Visible Layers</div>
+            <div className="space-y-1">
+              {MASTER_BUCKETS.map((b) => {
+                const anyOn = b.keys.some((k) => layers[k]);
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => onToggleLayerBatch(b.keys, !anyOn)}
+                    className="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs hover:bg-[#2c2f33]/5 transition-colors"
+                  >
+                    <span className={anyOn ? 'font-medium text-[#2c2f33]' : 'text-[#7b7f82]'}>
+                      {b.label}
+                    </span>
+                    <span
+                      className={`h-2.5 w-2.5 rounded-full transition-colors ${
+                        anyOn ? 'bg-[#8c7042]' : 'border border-[#2c2f33]/25 bg-transparent'
+                      }`}
                     />
-                    {b.label}
-                  </span>
-                  <span className="font-mono-num text-[10px] text-[#8d806c]">
-                    {activeCount}/{b.keys.length}
-                  </span>
-                </label>
-              );
-            })}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Progressive Disclosure: Advanced Granular Layers */}
-          <div className="border-t border-[#c99f57]/15 pt-2.5">
+          {/* Fine Layers Accordion */}
+          <div className="border-t border-[#2c2f33]/10 pt-2.5">
             <button
               type="button"
               onClick={() => setShowFineLayers((s) => !s)}
-              className="flex w-full items-center justify-between py-1 text-[11px] font-medium text-[#a69a87] hover:text-[#f0d399]"
+              className="flex w-full items-center justify-between py-1 text-[11px] font-medium text-[#6c7074] hover:text-[#2c2f33]"
             >
-              <span className="flex items-center gap-1.5">
-                {showFineLayers ? (
-                  <ChevronDown className="h-3.5 w-3.5 text-[#c99f57]" />
-                ) : (
-                  <ChevronRight className="h-3.5 w-3.5 text-[#c99f57]" />
-                )}
-                Fine Layers (Advanced)
-              </span>
-              <span className="text-[10px] text-[#776c5c]">
-                {showFineLayers ? 'Hide' : 'Expand'}
-              </span>
+              <span>Individual Layers</span>
+              {showFineLayers ? (
+                <ChevronDown className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5" />
+              )}
             </button>
 
             {showFineLayers && (
               <div className="mt-2 space-y-3">
                 {FINE_GROUPS.map((grp) => (
                   <div key={grp.id}>
-                    <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#8d806c]">
-                      {grp.title}
-                    </div>
-                    <div className="space-y-0.5">
+                    <div className="mb-1 text-[10px] font-medium text-[#7b7f82]">{grp.title}</div>
+                    <div className="grid grid-cols-1 gap-0.5">
                       {grp.items.map((item) => (
                         <label
                           key={item.key}
-                          className="flex cursor-pointer items-center gap-2 py-0.5 text-[11px] text-[#c7baa4] hover:text-[#f3ead9]"
+                          className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-1 text-[11px] hover:bg-[#2c2f33]/5"
                         >
+                          <span className={layers[item.key] ? 'text-[#2c2f33]' : 'text-[#7b7f82]'}>
+                            {item.label}
+                          </span>
                           <input
                             type="checkbox"
-                            checked={layers[item.key]}
+                            checked={!!layers[item.key]}
                             onChange={() => onToggleLayer(item.key)}
-                            className="h-3 w-3 accent-[#c99f57]"
+                            className="accent-[#8c7042]"
                           />
-                          <span>{item.label}</span>
                         </label>
                       ))}
                     </div>
@@ -553,83 +460,47 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
         </div>
       )}
 
-      {/* TAB 2: ENTITY CATALOG & CROSS-AGE PULL */}
+      {/* CATALOG / LIBRARY TAB */}
       {railTab === 'catalog' && (
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div className="border-b border-[#c99f57]/16 p-3 space-y-2">
-            <div className="grid grid-cols-2 border border-[#c99f57]/25 bg-[#141210]">
-              <button
-                type="button"
-                onClick={() => setCatalogMode('templates')}
-                className={`py-1.5 text-[11px] font-medium transition-colors ${
-                  catalogMode === 'templates'
-                    ? 'bg-[#c99f57] text-[#141210]'
-                    : 'text-[#a69a87] hover:text-[#ebe3d5]'
-                }`}
-              >
-                Blueprints ({catalog.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setCatalogMode('otherAges')}
-                className={`py-1.5 text-[11px] font-medium transition-colors ${
-                  catalogMode === 'otherAges'
-                    ? 'bg-[#c99f57] text-[#141210]'
-                    : 'text-[#a69a87] hover:text-[#ebe3d5]'
-                }`}
-              >
-                Other Ages
-              </button>
-            </div>
-
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#8d806c]" />
-              <input
-                value={catalogSearch}
-                onChange={(e) => setCatalogSearch(e.target.value)}
-                placeholder={
-                  catalogMode === 'templates' ? 'Search blueprints…' : 'Search entities…'
-                }
-                className="w-full border border-[#c99f57]/22 bg-[#141210] py-1.5 pl-8 pr-2.5 text-xs text-[#ebe3d5] focus:border-[#c99f57] focus:outline-none"
-              />
-            </div>
-
-            {catalogMode === 'otherAges' && (
-              <div className="space-y-1.5">
-                <select
-                  value={sourceAge.id}
-                  onChange={(e) => setSourceAgeId(e.target.value)}
-                  className="w-full border border-[#c99f57]/22 bg-[#141210] px-2 py-1 text-xs text-[#ebe3d5]"
-                >
-                  {ages.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name} (Y{a.meta.year}){a.id === activeAge.id ? ' · Current' : ''}
-                    </option>
-                  ))}
-                </select>
-                <div className="flex gap-1">
-                  {(['all', 'unit', 'node', 'line', 'zone'] as const).map((k) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => setAgeFilterKind(k)}
-                      className={`flex-1 border py-0.5 text-[10px] capitalize ${
-                        ageFilterKind === k
-                          ? 'border-[#c99f57] bg-[#c99f57]/18 text-[#f0d399]'
-                          : 'border-[#c99f57]/15 bg-[#141210] text-[#9e917e]'
-                      }`}
-                    >
-                      {k}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+        <div className="flex flex-1 flex-col min-h-0 px-3 py-2.5 space-y-2.5">
+          <div className="flex rounded-xl bg-[#2c2f33]/6 p-0.5">
+            <button
+              type="button"
+              onClick={() => setCatalogMode('templates')}
+              className={`flex-1 rounded-lg py-1 text-[11px] font-medium transition-colors ${
+                catalogMode === 'templates'
+                  ? 'bg-[#fbf9f4] text-[#2c2f33] shadow-xs'
+                  : 'text-[#5f6367]'
+              }`}
+            >
+              Stamps ({catalog.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setCatalogMode('otherAges')}
+              className={`flex-1 rounded-lg py-1 text-[11px] font-medium transition-colors ${
+                catalogMode === 'otherAges'
+                  ? 'bg-[#fbf9f4] text-[#2c2f33] shadow-xs'
+                  : 'text-[#5f6367]'
+              }`}
+            >
+              Other Ages ({otherAges.length})
+            </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
-            {catalogMode === 'templates' ? (
-              filteredCatalog.map((item) => {
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#7b7f82]" />
+            <input
+              value={catalogSearch}
+              onChange={(e) => setCatalogSearch(e.target.value)}
+              placeholder="Search stamps or eras..."
+              className="w-full rounded-xl border border-[#2c2f33]/12 bg-[#fbf9f4]/80 py-1.5 pl-8 pr-2.5 text-xs text-[#2c2f33] focus:border-[#8c7042] focus:outline-none"
+            />
+          </div>
+
+          {catalogMode === 'templates' ? (
+            <div className="flex-1 overflow-y-auto space-y-1.5 pr-0.5">
+              {filteredCatalog.map((item) => {
                 const isStamping = activeStampId === item.id;
                 return (
                   <div
@@ -637,24 +508,25 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
                     draggable
                     onDragStart={(e) => {
                       e.dataTransfer.setData(
-                        'application/x-thrace-entity',
+                        'application/x-thrace-atlas',
                         JSON.stringify({ source: 'catalog', catalogId: item.id })
                       );
-                      e.dataTransfer.effectAllowed = 'copy';
                     }}
-                    className={`group flex items-center justify-between gap-2 border px-2 py-2 text-xs cursor-grab active:cursor-grabbing ${
+                    className={`group flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 transition-colors ${
                       isStamping
-                        ? 'border-[#c99f57] bg-[#c99f57]/15'
-                        : 'border-[#c99f57]/16 bg-[#141210] hover:border-[#c99f57]/40'
+                        ? 'border-[#8c7042] bg-[#8c7042]/14'
+                        : 'border-[#2c2f33]/10 bg-[#fbf9f4]/65 hover:bg-[#fbf9f4]'
                     }`}
                   >
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <GripVertical className="h-3.5 w-3.5 shrink-0 text-[#6e6252]" />
+                    <div className="flex items-center gap-2 min-w-0">
+                      <GripVertical className="h-3.5 w-3.5 shrink-0 text-[#9b9d9f] cursor-grab" />
                       <div className="min-w-0">
-                        <div className="truncate font-medium text-[#ebe3d5]">{item.name}</div>
-                        <div className="truncate text-[10px] text-[#8d806c] capitalize">
+                        <div className="truncate text-xs font-medium text-[#2c2f33]">
+                          {item.name}
+                        </div>
+                        <div className="truncate text-[10px] text-[#6c7074]">
                           {item.kind === 'unit'
-                            ? `${item.template.side} ${item.template.type}`
+                            ? `${item.template.echelon || 'Unit'} · ${item.template.side}`
                             : item.template.category}
                         </div>
                       </div>
@@ -663,195 +535,235 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
                       <button
                         type="button"
                         onClick={() => onStartStamp(item)}
-                        className={`flex items-center gap-1 border px-1.5 py-0.5 text-[10px] font-medium ${
+                        title="Click map to stamp copies"
+                        className={`rounded-lg p-1 transition-colors ${
                           isStamping
-                            ? 'border-[#c99f57] bg-[#c99f57] text-[#141210]'
-                            : 'border-[#c99f57]/25 text-[#ddb874] hover:bg-[#24201b]'
+                            ? 'bg-[#8c7042] text-[#fbf9f4]'
+                            : 'text-[#6c7074] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33]'
                         }`}
                       >
-                        <Stamp className="h-3 w-3" />
-                        {isStamping ? 'On' : 'Stamp'}
+                        <Stamp className="h-3.5 w-3.5" />
                       </button>
                       <button
                         type="button"
                         onClick={() => onDeleteCatalogItem(item.id)}
-                        className="p-0.5 text-[#6e6252] opacity-0 group-hover:opacity-100 hover:text-[#e59287]"
+                        title="Remove from library"
+                        className="rounded-lg p-1 text-[#9b9d9f] opacity-0 group-hover:opacity-100 hover:text-[#a8493c]"
                       >
                         <Trash2 className="h-3 w-3" />
                       </button>
                     </div>
                   </div>
                 );
-              })
-            ) : (
-              otherAgeEntities.map((ent) => (
-                <div
-                  key={`${ent.kind}-${ent.id}`}
-                  draggable={ent.kind === 'unit' || ent.kind === 'node'}
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData(
-                      'application/x-thrace-entity',
-                      JSON.stringify({
-                        source: 'age',
-                        sourceAgeId: sourceAge.id,
-                        kind: ent.kind,
-                        entityId: ent.id,
-                      })
-                    );
-                    e.dataTransfer.effectAllowed = 'copy';
-                  }}
-                  className="flex items-center justify-between gap-2 border border-[#c99f57]/16 bg-[#141210] px-2 py-1.5 text-xs hover:border-[#c99f57]/40"
-                >
-                  <div className="min-w-0">
-                    <div className="truncate font-medium text-[#ebe3d5]">{ent.name}</div>
-                    <div className="truncate text-[10px] text-[#8d806c] capitalize">
-                      {ent.subtitle}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onPullFromAge(sourceAge.id, ent.kind, ent.id)}
-                    className="flex items-center gap-1 border border-[#c99f57]/25 px-1.5 py-0.5 text-[10px] text-[#ddb874] hover:bg-[#24201b] shrink-0"
-                  >
-                    <Copy className="h-3 w-3" />
-                    Pull
-                  </button>
+              })}
+              {filteredCatalog.length === 0 && (
+                <div className="py-8 text-center text-xs text-[#7b7f82]">
+                  Select any unit or node on the map and save it to your reusable library.
                 </div>
-              ))
-            )}
-          </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-1 flex-col min-h-0 space-y-2">
+              {otherAges.length === 0 ? (
+                <div className="py-8 text-center text-xs text-[#7b7f82]">
+                  Create another Age from the top-left bar to drag items across eras.
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <select
+                      value={effectiveSourceAge?.id || ''}
+                      onChange={(e) => setSourceAgeId(e.target.value)}
+                      className="rounded-xl border border-[#2c2f33]/12 bg-[#fbf9f4]/80 px-2 py-1 text-[11px] text-[#2c2f33]"
+                    >
+                      {otherAges.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={ageFilterKind}
+                      onChange={(e) =>
+                        setAgeFilterKind(
+                          e.target.value as 'all' | 'unit' | 'node' | 'line' | 'zone'
+                        )
+                      }
+                      className="rounded-xl border border-[#2c2f33]/12 bg-[#fbf9f4]/80 px-2 py-1 text-[11px] text-[#2c2f33]"
+                    >
+                      <option value="all">All types</option>
+                      <option value="unit">Units</option>
+                      <option value="node">Nodes</option>
+                      <option value="line">Lines</option>
+                      <option value="zone">Zones</option>
+                    </select>
+                  </div>
+
+                  <div className="flex-1 overflow-y-auto space-y-1 pr-0.5">
+                    {sourceAgeItems.map((it) => (
+                      <div
+                        key={`${it.kind}-${it.id}`}
+                        draggable
+                        onDragStart={(e) => {
+                          if (!effectiveSourceAge) return;
+                          e.dataTransfer.setData(
+                            'application/x-thrace-atlas',
+                            JSON.stringify({
+                              source: 'age',
+                              sourceAgeId: effectiveSourceAge.id,
+                              kind: it.kind,
+                              entityId: it.id,
+                            })
+                          );
+                        }}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-[#2c2f33]/10 bg-[#fbf9f4]/65 px-2.5 py-1.5 hover:bg-[#fbf9f4]"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-medium text-[#2c2f33]">
+                            {it.name}
+                          </div>
+                          <div className="truncate text-[10px] text-[#7b7f82]">{it.sub}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            effectiveSourceAge &&
+                            onPullFromAge(effectiveSourceAge.id, it.kind, it.id)
+                          }
+                          title="Copy into current Age"
+                          className="rounded-lg p-1 text-[#7b6137] hover:bg-[#8c7042]/14"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
       )}
 
-      {/* TAB 3: GROUPS, LINKS & REVIEW AUDIT */}
+      {/* AUDIT TAB */}
       {railTab === 'review' && (
-        <div className="flex-1 overflow-y-auto p-3 space-y-4">
-          {/* Review Queue */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-[#f3ead9]">
-                Review Queue ({flaggedItems.length})
+        <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-4">
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-[11px] font-medium text-[#6c7074]">
+                Uncertain / Flagged ({flaggedItems.length})
               </span>
               <button
                 type="button"
                 onClick={onToggleFlagFocus}
-                className={`border px-2 py-0.5 text-[10px] font-medium ${
+                className={`rounded-lg px-2 py-0.5 text-[10px] font-medium transition-colors ${
                   highlightFlaggedOnly
-                    ? 'border-[#e5a84b] bg-[#e5a84b]/20 text-[#f5cf87]'
-                    : 'border-[#c99f57]/25 text-[#b4a690]'
+                    ? 'bg-[#8c7042] text-[#fbf9f4]'
+                    : 'bg-[#2c2f33]/8 text-[#4a4e53] hover:text-[#2c2f33]'
                 }`}
               >
-                {highlightFlaggedOnly ? 'Isolating' : 'Isolate'}
+                {highlightFlaggedOnly ? 'Showing flagged' : 'Isolate'}
               </button>
             </div>
+
             {flaggedItems.length === 0 ? (
-              <div className="border border-[#c99f57]/12 bg-[#141210] p-2.5 text-[11px] text-[#8d806c]">
-                No flagged entities in {activeAge.name}.
+              <div className="rounded-xl bg-[#fbf9f4]/60 px-3 py-4 text-center text-[11px] text-[#7b7f82]">
+                Nothing flagged in this Age.
               </div>
             ) : (
               <div className="space-y-1.5">
-                {flaggedItems.map((item) => {
-                  const meta = REVIEW_STATUS_META[item.status];
-                  return (
-                    <div
-                      key={`${item.kind}-${item.id}`}
-                      className="border border-[#c99f57]/18 bg-[#141210] p-2 text-xs"
+                {flaggedItems.map((it) => (
+                  <div
+                    key={`${it.kind}-${it.id}`}
+                    className="flex items-start justify-between gap-2 rounded-xl border border-[#2c2f33]/10 bg-[#fbf9f4]/75 px-2.5 py-2"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onFlyTo(it.lon, it.lat, 10);
+                        onSelect({ kind: it.kind, id: it.id } as SelectionTarget);
+                      }}
+                      className="min-w-0 flex-1 text-left"
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSelect({ kind: item.kind, id: item.id });
-                            onFlyTo(item.lon, item.lat, 11);
-                          }}
-                          className="min-w-0 flex-1 text-left"
-                        >
-                          <div className="truncate font-medium text-[#f3ead9] hover:text-[#ddb874]">
-                            {item.name}
-                          </div>
-                          <div className="text-[10px]" style={{ color: meta.color }}>
-                            {meta.short} · {item.kind}
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onResolveReview(item.kind, item.id)}
-                          className="flex items-center gap-0.5 border border-[#8ab886]/40 px-1.5 py-0.5 text-[10px] text-[#8ab886] hover:bg-[#8ab886]/15 shrink-0"
-                        >
-                          <Check className="h-3 w-3" />
-                          Canon
-                        </button>
+                      <div className="truncate text-xs font-medium text-[#2c2f33]">{it.name}</div>
+                      <div className="text-[10px] text-[#7b6137]">
+                        {REVIEW_STATUS_META[it.status]?.label || it.status}
+                        {it.note ? ` · ${it.note}` : ''}
                       </div>
-                      {item.note && (
-                        <p className="mt-1 text-[11px] text-[#a69a87] leading-snug">{item.note}</p>
-                      )}
-                    </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onResolveReview(it.kind, it.id)}
+                      title="Mark confirmed canon"
+                      className="rounded-lg p-1 text-[#4c7a5c] hover:bg-[#4c7a5c]/12"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Active Groups */}
+          <div className="border-t border-[#2c2f33]/10 pt-3">
+            <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-[#6c7074]">
+              <FolderKanban className="h-3.5 w-3.5 text-[#8c7042]" />
+              <span>Groups ({(activeAge.groups || []).length})</span>
+            </div>
+            {(activeAge.groups || []).length === 0 ? (
+              <div className="text-[11px] text-[#7b7f82]">
+                Shift+Drag on the map and press G to group units or cities.
+              </div>
+            ) : (
+              <div className="space-y-1">
+                {(activeAge.groups || []).map((g) => {
+                  const sum = computeGroupSummary(g, activeAge);
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => {
+                        onSelect({ kind: 'group', id: g.id });
+                        if (sum.centroid) onFlyTo(sum.centroid[0], sum.centroid[1], 9);
+                      }}
+                      className="flex w-full items-center justify-between rounded-xl bg-[#fbf9f4]/70 px-2.5 py-1.5 text-left text-xs hover:bg-[#fbf9f4]"
+                    >
+                      <span className="truncate font-medium text-[#2c2f33]">{g.name}</span>
+                      <span className="font-mono-num text-[10px] text-[#7b7f82]">
+                        {g.members.length}
+                      </span>
+                    </button>
                   );
                 })}
               </div>
             )}
           </div>
 
-          {/* Groups / Formations */}
-          <div className="border-t border-[#c99f57]/15 pt-3 space-y-1.5">
-            <div className="text-[11px] font-semibold text-[#f3ead9]">
-              Formation Groups ({(activeAge.groups || []).length})
+          {/* Graph Links */}
+          <div className="border-t border-[#2c2f33]/10 pt-3">
+            <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-[#6c7074]">
+              <Link2 className="h-3.5 w-3.5 text-[#51686a]" />
+              <span>Links ({(activeAge.edges || []).length})</span>
             </div>
-            {(activeAge.groups || []).length === 0 ? (
-              <p className="text-[11px] text-[#8d806c]">
-                Use <strong>Box</strong> (or Shift+Drag) to multi-select items and group them.
-              </p>
-            ) : (
-              (activeAge.groups || []).map((g) => {
-                const sum = computeGroupSummary(g, activeAge);
-                return (
-                  <button
-                    key={g.id}
-                    type="button"
-                    onClick={() => {
-                      onSelect({ kind: 'group', id: g.id });
-                      if (sum.centroid) onFlyTo(sum.centroid[0], sum.centroid[1], 8);
-                    }}
-                    className="flex w-full items-center justify-between border border-[#c99f57]/16 bg-[#141210] px-2.5 py-1.5 text-left text-xs hover:border-[#c99f57]/45"
-                  >
-                    <span className="truncate font-medium text-[#ebe3d5]">{g.name}</span>
-                    <span className="font-mono-num text-[10px] text-[#c99f57]">
-                      {g.members.length}
-                    </span>
-                  </button>
-                );
-              })
-            )}
-          </div>
-
-          {/* Relational Graph Links */}
-          <div className="border-t border-[#c99f57]/15 pt-3 space-y-1.5">
-            <div className="text-[11px] font-semibold text-[#f3ead9]">
-              Graph Links ({(activeAge.edges || []).length})
+            <div className="space-y-1">
+              {(activeAge.edges || []).map((e) => (
+                <button
+                  key={e.id}
+                  type="button"
+                  onClick={() => onSelect({ kind: 'edge', id: e.id })}
+                  className="flex w-full items-center justify-between gap-2 rounded-xl bg-[#fbf9f4]/70 px-2.5 py-1.5 text-left text-[11px] hover:bg-[#fbf9f4]"
+                >
+                  <span className="truncate text-[#2c2f33]">
+                    {resolveEntityLabel(activeAge, e.fromKind, e.fromId)} →{' '}
+                    {resolveEntityLabel(activeAge, e.toKind, e.toId)}
+                  </span>
+                  <span className="shrink-0 text-[10px] text-[#51686a]">
+                    {RELATION_META[e.relation]?.label}
+                  </span>
+                </button>
+              ))}
             </div>
-            {(activeAge.edges || []).length === 0 ? (
-              <p className="text-[11px] text-[#8d806c]">
-                Use the <strong>Link</strong> tool to connect depots, units, forts, and cities.
-              </p>
-            ) : (
-              (activeAge.edges || []).map((e) => {
-                const meta = RELATION_META[e.relation] || RELATION_META.supplies;
-                return (
-                  <button
-                    key={e.id}
-                    type="button"
-                    onClick={() => onSelect({ kind: 'edge', id: e.id })}
-                    className="flex w-full items-center gap-2 border border-[#c99f57]/16 bg-[#141210] px-2 py-1.5 text-left text-[11px] hover:border-[#c99f57]/45"
-                  >
-                    <Link2 className="h-3 w-3 shrink-0" style={{ color: meta.color }} />
-                    <span className="min-w-0 truncate text-[#cfc3b0]">
-                      {resolveEntityLabel(activeAge, e.fromKind, e.fromId)} →{' '}
-                      {resolveEntityLabel(activeAge, e.toKind, e.toId)}
-                    </span>
-                  </button>
-                );
-              })
-            )}
           </div>
         </div>
       )}

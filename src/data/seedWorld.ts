@@ -6,6 +6,7 @@ import militaryRaw from './military.json';
 import placesRaw from './places.json';
 import powersRaw from './powers.json';
 import { DEFAULT_GROWTH_CONFIG } from '../engine/math';
+import { createStarterScenarios } from '../engine/scenarios';
 import { buildCoupledFrontFromArc } from '../engine/topology';
 import type {
   AgeEra,
@@ -21,6 +22,7 @@ import type {
   LonLat,
   MapLine,
   MapNode,
+  MapStyleId,
   MapZone,
   MilitaryUnit,
   PowerEntry,
@@ -90,7 +92,109 @@ export const SEASONS: string[] = powersRaw.SEASONS;
 export const POWER_FIELDS: [string, string][] = powersRaw.POWF as [string, string][];
 export const POWER_TECHS: (keyof PowerEntry['tech'])[] =
   powersRaw.POWT as (keyof PowerEntry['tech'])[];
-export const BOOKMARKS: BookmarkView[] = placesRaw.VIEWS as BookmarkView[];
+export const MAP_STYLE_META: Record<
+  MapStyleId,
+  {
+    id: MapStyleId;
+    name: string;
+    short: string;
+    subtitle: string;
+    swatches: [string, string, string];
+  }
+> = {
+  maritime: {
+    id: 'maritime',
+    name: 'Admiralty Chart',
+    short: 'Admiralty',
+    subtitle: 'Classic ivory nautical sea chart with rhumb lines, compass roses & sea lanes',
+    swatches: ['#f2f2ea', '#dfd6c1', '#3f6880'],
+  },
+  biome: {
+    id: 'biome',
+    name: 'Biomes & Weather',
+    short: 'Biomes',
+    subtitle: 'Natural climate zones, alpine snow, Sahara dunes, watersheds & live wind/sea currents',
+    swatches: ['#6391ac', '#96ad84', '#deb982'],
+  },
+  resource: {
+    id: 'resource',
+    name: 'Resources & Trade',
+    short: 'Resources',
+    subtitle: 'Deep slate economic atlas spotlighting oil basins, iron/coal belts & grain bowls',
+    swatches: ['#2b3b48', '#474c51', '#e0a94a'],
+  },
+  gallery: {
+    id: 'gallery',
+    name: 'Painted Folio',
+    short: 'Folio',
+    subtitle: 'Seamless sunlit vellum & painterly teal seas with 1-click Clean Art showcase',
+    swatches: ['#7e9fb1', '#efe6d4', '#b89458'],
+  },
+  tactical: {
+    id: 'tactical',
+    name: 'War Room',
+    short: 'Tactical',
+    subtitle: 'Calm desaturated slate-stone engineered for NATO counters, fronts & supply',
+    swatches: ['#9bb0bd', '#e3dfd6', '#5c554c'],
+  },
+};
+
+export const WIDER_BOOKMARKS: BookmarkView[] = [
+  { id: 'hemisphere', label: 'Wider World (Europe–Africa–East)', lon: 18.0, lat: 36.5, zoom: 0.65 },
+  { id: 'atlantic', label: 'Atlantic & Western Europe', lon: -4.5, lat: 42.5, zoom: 1.35 },
+  { id: 'north_europe', label: 'Northern & Central Europe', lon: 12.5, lat: 50.5, zoom: 1.5 },
+  { id: 'middle_east', label: 'Levant, Arabia & Persia', lon: 43.5, lat: 30.5, zoom: 1.35 },
+  { id: 'sahara_nile', label: 'Sahara, Maghreb & Nile', lon: 14.0, lat: 24.5, zoom: 1.25 },
+];
+
+export const BOOKMARKS: BookmarkView[] = [
+  ...WIDER_BOOKMARKS,
+  ...(placesRaw.VIEWS as BookmarkView[]),
+];
+
+export const EXTENDED_SEAS: [string, LonLat, number][] = [
+  ['NORTH ATLANTIC OCEAN', [-15.2, 41.5], 14],
+  ['BAY OF BISCAY', [-5.8, 45.2], 10],
+  ['NORTH SEA', [3.2, 56.2], 11],
+  ['BALTIC SEA', [19.4, 57.6], 10],
+  ['RED SEA', [38.2, 21.4], 11],
+  ['PERSIAN GULF', [51.2, 26.8], 10],
+  ['CASPIAN SEA', [51.2, 42.0], 11],
+  ['ARABIAN SEA', [57.5, 16.5], 12],
+  ['GULF OF ADEN', [48.0, 12.8], 10],
+  ['SAHARA', [10.5, 23.2], 15],
+  ['ARABIAN DESERT', [45.5, 23.5], 13],
+];
+
+export const WIDER_WORLD_CAPITALS: { name: string; lon: number; lat: number; major?: boolean }[] = [
+  { name: 'London', lon: -0.12, lat: 51.51, major: true },
+  { name: 'Dublin', lon: -6.26, lat: 53.35 },
+  { name: 'Paris', lon: 2.35, lat: 48.86, major: true },
+  { name: 'Lisbon', lon: -9.14, lat: 38.72, major: true },
+  { name: 'Madrid', lon: -3.7, lat: 40.42, major: true },
+  { name: 'Berlin', lon: 13.4, lat: 52.52, major: true },
+  { name: 'Vienna', lon: 16.37, lat: 48.21 },
+  { name: 'Warsaw', lon: 21.01, lat: 52.23, major: true },
+  { name: 'Kyiv', lon: 30.52, lat: 50.45, major: true },
+  { name: 'Minsk', lon: 27.56, lat: 53.9 },
+  { name: 'Prague', lon: 14.43, lat: 50.08 },
+  { name: 'Budapest', lon: 19.04, lat: 47.5 },
+  { name: 'Casablanca', lon: -7.59, lat: 33.57 },
+  { name: 'Dakar', lon: -17.44, lat: 14.72 },
+  { name: 'Bamako', lon: -8.0, lat: 12.64 },
+  { name: 'Niamey', lon: 2.12, lat: 13.51 },
+  { name: 'Khartoum', lon: 32.56, lat: 15.5, major: true },
+  { name: 'Baghdad', lon: 44.36, lat: 33.31, major: true },
+  { name: 'Tehran', lon: 51.39, lat: 35.69, major: true },
+  { name: 'Riyadh', lon: 46.68, lat: 24.71, major: true },
+  { name: 'Jeddah', lon: 39.19, lat: 21.49 },
+  { name: 'Aden', lon: 45.03, lat: 12.79 },
+  { name: 'Muscat', lon: 58.38, lat: 23.59 },
+  { name: 'Baku', lon: 49.87, lat: 40.41 },
+  { name: 'Damascus', lon: 36.29, lat: 33.51 },
+  { name: 'Amman', lon: 35.93, lat: 31.95 },
+];
+
 export const SEAS = placesRaw.SEAS as [string, LonLat][];
 export const ISLANDS = placesRaw.ISL as [string, number, number][];
 export const PICKET_KEYS = placesRaw.PICKET as string[];
@@ -1112,9 +1216,9 @@ export function buildSeedWorld(): WorldState {
   const { age, localPlans, timeline } = buildBaselineAge124();
   return {
     id: 'world-thrace-124',
-    version: 7,
+    version: 8,
     title: 'Thrace — World Atlas',
-    description: 'Mediterranean & Thrace operational atlas — Spring, Year 124.',
+    description: 'Europe, Mediterranean, Middle East & Africa operational atlas — Spring, Year 124.',
     updatedAt: new Date().toISOString(),
     baseMap: { preset: 'thrace_med' },
     activeAgeId: age.id,
@@ -1124,6 +1228,7 @@ export function buildSeedWorld(): WorldState {
     timeline,
     snapshots: [],
     proposals: [],
+    scenarios: createStarterScenarios(age.id),
   };
 }
 
@@ -1180,14 +1285,14 @@ export function buildBlankWorld(opts: {
 
   return {
     id: opts.id,
-    version: 7,
+    version: 8,
     title: opts.title.trim() || 'Untitled World',
     description: opts.description || '',
     updatedAt: new Date().toISOString(),
     baseMap: {
       preset: opts.preset || 'blank_canvas',
       customImageUrl: opts.customImageUrl || null,
-      bounds: [-10, 22, 42, 52],
+      bounds: [-18, 10, 60, 60],
     },
     activeAgeId: ageId,
     ages: [age],
@@ -1196,5 +1301,6 @@ export function buildBlankWorld(opts: {
     timeline: [],
     snapshots: [],
     proposals: [],
+    scenarios: [],
   };
 }
