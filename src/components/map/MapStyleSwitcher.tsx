@@ -11,7 +11,7 @@ interface MapStyleSwitcherProps {
   onJumpWiderWorld: () => void;
 }
 
-const STYLE_ORDER: MapStyleId[] = ['maritime', 'biome', 'resource', 'gallery', 'tactical'];
+const STYLE_ORDER: MapStyleId[] = ['maritime', 'biome', 'resource', 'gallery', 'tactical', 'pastel_relief'];
 
 export const MapStyleSwitcher: React.FC<MapStyleSwitcherProps> = ({
   mapStyle,

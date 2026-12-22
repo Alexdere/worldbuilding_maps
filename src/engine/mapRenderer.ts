@@ -1,4 +1,3 @@
-import { CLOSURE_POLYS, FACTION_COLORS } from '../data/seedWorld';
 import { lonLatToXY, PROJ } from '../utils/geo';
 import { QUALITY_WIDTH_PX, type BaseMapQuality } from './config';
 import type { LonLat, MapStyleId } from './types';
@@ -17,9 +16,9 @@ export interface CompiledGeoData {
   reliefRect: [number, number, number, number];
 }
 
-// World-canvas padding margins so Atlantic archipelagos & Scandinavia bake cleanly without clipping
-export const BAKE_PAD_X = 320;
-export const BAKE_PAD_Y = 260;
+// World-canvas padding margins covering expanded Europe, Atlantic, Sahel, Horn, Caspian & Urals
+export const BAKE_PAD_X = 380;
+export const BAKE_PAD_Y = 300;
 export const BAKE_WORLD_W = PROJ.vw + BAKE_PAD_X * 2;
 export const BAKE_WORLD_H = PROJ.vh + BAKE_PAD_Y * 2;
 
@@ -128,6 +127,30 @@ export function getBaseMapCacheStats() {
   };
 }
 
+let cachedGrainPattern: CanvasPattern | null = null;
+function getTerrainGrainPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
+  if (cachedGrainPattern) return cachedGrainPattern;
+  const tile = document.createElement('canvas');
+  tile.width = 128;
+  tile.height = 128;
+  const tctx = tile.getContext('2d');
+  if (!tctx) return null;
+  let seed = 4219;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 650; i++) {
+    const x = rand() * 128;
+    const y = rand() * 128;
+    const r = rand() < 0.8 ? 0.7 : 1.2;
+    tctx.fillStyle = rand() > 0.45 ? 'rgba(232, 224, 214, 0.055)' : 'rgba(12, 16, 24, 0.08)';
+    tctx.fillRect(x, y, r, r);
+  }
+  cachedGrainPattern = ctx.createPattern(tile, 'repeat');
+  return cachedGrainPattern;
+}
+
 function drawOceanBackground(
   ctx: CanvasRenderingContext2D,
   style: MapStyleId,
@@ -135,6 +158,16 @@ function drawOceanBackground(
   h: number,
   darkMode = false
 ) {
+  if (style === 'pastel_relief') {
+    // Always soft dark dusk ocean with gentle pastel steel-indigo depth
+    const g = ctx.createRadialGradient(w * 0.46, h * 0.48, w * 0.06, w * 0.5, h * 0.5, w * 0.82);
+    g.addColorStop(0, '#223142');
+    g.addColorStop(0.55, '#1b2634');
+    g.addColorStop(1, '#141c27');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    return;
+  }
   if (darkMode) {
     if (style === 'maritime') {
       const g = ctx.createRadialGradient(w * 0.48, h * 0.48, w * 0.05, w * 0.5, h * 0.5, w * 0.78);
@@ -228,7 +261,6 @@ export function getBakedBaseMap(params: {
   showRelief: boolean;
   showHydro: boolean;
   showWorldBorders: boolean;
-  showControl: boolean;
   cleanShowcase: boolean;
   darkMode?: boolean;
 }): {
@@ -247,7 +279,6 @@ export function getBakedBaseMap(params: {
     showRelief,
     showHydro,
     showWorldBorders,
-    showControl,
     cleanShowcase,
     darkMode = false,
   } = params;
@@ -264,7 +295,7 @@ export function getBakedBaseMap(params: {
     showRelief ? '1' : '0',
     showHydro ? '1' : '0',
     showWorldBorders ? '1' : '0',
-    showControl && !cleanShowcase ? 'c1' : 'c0',
+    cleanShowcase ? 'cs1' : 'cs0',
   ].join('|');
 
   const existing = cacheMap.get(key);
@@ -292,75 +323,71 @@ export function getBakedBaseMap(params: {
   ctx.scale(scale, scale);
   ctx.translate(BAKE_PAD_X, BAKE_PAD_Y);
 
-  // 2. Unified Coastal Shelf / Bathymetry Halo (applied uniformly to BOTH world & landCombined so zero contrast seam!)
+  // 2. Unified Coastal Shelf / Bathymetry Halo (single seamless 50m world path — zero rectangular seam!)
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  if (darkMode) {
+  if (style === 'pastel_relief') {
+    ctx.strokeStyle = 'rgba(138, 178, 198, 0.14)';
+    ctx.lineWidth = 22;
+    ctx.stroke(geo.worldCombined);
+    ctx.strokeStyle = 'rgba(176, 206, 218, 0.18)';
+    ctx.lineWidth = 8;
+    ctx.stroke(geo.worldCombined);
+    ctx.strokeStyle = 'rgba(206, 218, 224, 0.16)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke(geo.worldCombined);
+  } else if (darkMode) {
     if (style === 'maritime') {
       ctx.strokeStyle = 'rgba(118, 158, 186, 0.16)';
       ctx.lineWidth = 18;
       ctx.stroke(geo.worldCombined);
-      ctx.stroke(geo.landCombined);
       ctx.strokeStyle = 'rgba(148, 186, 212, 0.2)';
       ctx.lineWidth = 6;
       ctx.stroke(geo.worldCombined);
-      ctx.stroke(geo.landCombined);
     } else if (style === 'biome') {
       ctx.strokeStyle = 'rgba(116, 174, 188, 0.2)';
       ctx.lineWidth = 20;
       ctx.stroke(geo.worldCombined);
-      ctx.stroke(geo.landCombined);
     } else if (style === 'gallery') {
       ctx.strokeStyle = 'rgba(156, 188, 204, 0.16)';
       ctx.lineWidth = 16;
       ctx.stroke(geo.worldCombined);
-      ctx.stroke(geo.landCombined);
     } else if (style === 'resource') {
       ctx.strokeStyle = 'rgba(110, 148, 178, 0.16)';
       ctx.lineWidth = 14;
       ctx.stroke(geo.worldCombined);
-      ctx.stroke(geo.landCombined);
     }
   } else if (style === 'maritime') {
     ctx.strokeStyle = 'rgba(116, 152, 174, 0.24)';
     ctx.lineWidth = 18;
     ctx.stroke(geo.worldCombined);
-    ctx.stroke(geo.landCombined);
     ctx.strokeStyle = 'rgba(104, 144, 168, 0.34)';
     ctx.lineWidth = 7;
     ctx.stroke(geo.worldCombined);
-    ctx.stroke(geo.landCombined);
   } else if (style === 'biome') {
     ctx.strokeStyle = 'rgba(148, 206, 219, 0.34)';
     ctx.lineWidth = 22;
     ctx.stroke(geo.worldCombined);
-    ctx.stroke(geo.landCombined);
     ctx.strokeStyle = 'rgba(196, 232, 234, 0.32)';
     ctx.lineWidth = 8;
     ctx.stroke(geo.worldCombined);
-    ctx.stroke(geo.landCombined);
   } else if (style === 'gallery') {
     ctx.strokeStyle = 'rgba(218, 232, 234, 0.38)';
     ctx.lineWidth = 16;
     ctx.stroke(geo.worldCombined);
-    ctx.stroke(geo.landCombined);
     ctx.strokeStyle = 'rgba(240, 245, 242, 0.32)';
     ctx.lineWidth = 6;
     ctx.stroke(geo.worldCombined);
-    ctx.stroke(geo.landCombined);
   } else if (style === 'resource') {
     ctx.strokeStyle = 'rgba(104, 142, 168, 0.2)';
     ctx.lineWidth = 14;
     ctx.stroke(geo.worldCombined);
-    ctx.stroke(geo.landCombined);
   }
   ctx.restore();
 
-  // 3. SEAMLESS UNIFIED CONTINENT FILL (Exact same fill on geo.worldCombined AND geo.landCombined!)
-  const seamlessLandPath = new Path2D();
-  seamlessLandPath.addPath(geo.worldCombined);
-  seamlessLandPath.addPath(geo.landCombined);
+  // 3. SEAMLESS UNIFIED CONTINENT FILL
+  const seamlessLandPath = geo.worldCombined;
 
   ctx.save();
   if (style === 'biome') {
@@ -474,6 +501,56 @@ export function getBakedBaseMap(params: {
     }
     ctx.fillStyle = vellumGrad;
     ctx.fill(seamlessLandPath);
+  } else if (style === 'pastel_relief') {
+    // Soft Dark Pastel Terrain: sage-slate north, dusty plum-slate Med, muted warm-taupe deserts
+    const [, yNorth] = lonLatToXY(15, 62);
+    const [, ySouth] = lonLatToXY(15, 10);
+    const duskGrad = ctx.createLinearGradient(0, yNorth, 0, ySouth);
+    duskGrad.addColorStop(0.0, '#2e3a42'); // Dusk boreal blue-sage
+    duskGrad.addColorStop(0.28, '#364147'); // Muted slate sage
+    duskGrad.addColorStop(0.46, '#3f3f48'); // Soft plum-slate Mediterranean
+    duskGrad.addColorStop(0.62, '#494240'); // Warm dusty taupe plateaus
+    duskGrad.addColorStop(0.84, '#4c433e'); // Soft Sahara terracotta-ash
+    duskGrad.addColorStop(1.0, '#3e423f'); // Sahel muted olive-slate
+    ctx.fillStyle = duskGrad;
+    ctx.fill(seamlessLandPath);
+
+    ctx.clip(seamlessLandPath);
+    // Subtle pastel regional elevation/ecological washes
+    const drawPastelGlow = (lon: number, lat: number, rxDeg: number, ryDeg: number, color: string) => {
+      const [cx, cy] = lonLatToXY(lon, lat);
+      const rx = rxDeg * PROJ.kx * PROJ.sc;
+      const ry = ryDeg * PROJ.sc;
+      const rMax = Math.max(rx, ry);
+      const rg = ctx.createRadialGradient(cx, cy, 4, cx, cy, rMax);
+      rg.addColorStop(0, color);
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(rx / rMax, ry / rMax);
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(0, 0, rMax, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+    drawPastelGlow(10.0, 46.5, 5.2, 2.2, 'rgba(202, 188, 198, 0.28)'); // Alps dusty pearl-lavender
+    drawPastelGlow(43.5, 42.5, 5.0, 2.1, 'rgba(202, 188, 198, 0.24)'); // Caucasus
+    drawPastelGlow(25.2, 46.2, 3.6, 2.6, 'rgba(182, 166, 178, 0.2)'); // Carpathians
+    drawPastelGlow(21.5, 41.2, 4.0, 3.2, 'rgba(186, 168, 160, 0.18)'); // Balkans & Pindus
+    drawPastelGlow(33.5, 39.2, 6.2, 2.8, 'rgba(206, 178, 160, 0.2)'); // Anatolian Plateau
+    drawPastelGlow(50.5, 32.8, 6.5, 4.0, 'rgba(204, 172, 154, 0.22)'); // Zagros & Iran
+    drawPastelGlow(-4.2, 32.5, 6.0, 2.4, 'rgba(198, 166, 152, 0.22)'); // Atlas
+    drawPastelGlow(31.2, 29.5, 2.0, 3.6, 'rgba(136, 178, 154, 0.22)'); // Nile sage
+    drawPastelGlow(39.0, 9.0, 6.0, 4.5, 'rgba(192, 172, 162, 0.2)'); // Ethiopian Highlands
+    drawPastelGlow(14.5, 61.5, 6.5, 4.0, 'rgba(176, 196, 206, 0.2)'); // Scandinavian uplands
+
+    // Tactile micro-grain so flat lowlands read like soft printed chart paper
+    const grain = getTerrainGrainPattern(ctx);
+    if (grain) {
+      ctx.fillStyle = grain;
+      ctx.fill(seamlessLandPath);
+    }
   } else if (style === 'maritime') {
     ctx.fillStyle = darkMode ? '#222b36' : '#e3dac5';
     ctx.fill(seamlessLandPath);
@@ -484,7 +561,7 @@ export function getBakedBaseMap(params: {
   }
   ctx.restore();
 
-  // 4. Feathered Shaded Relief (softly blended inside unified land so no sharp rectangular Med box!)
+  // 4. Feathered Multi-Pass Shaded Relief (height shadows + sunlit ridge lift for Dusk Relief & boosted terrain clarity)
   if (showRelief && reliefImg && style !== 'maritime') {
     ctx.save();
     ctx.clip(seamlessLandPath);
@@ -492,33 +569,58 @@ export function getBakedBaseMap(params: {
     ctx.imageSmoothingQuality = 'high';
     const [rx, ry, rw, rh] = geo.reliefRect;
 
-    const reliefAlpha = darkMode
-      ? style === 'biome'
-        ? 0.24
-        : 0.18
-      : style === 'biome'
-      ? 0.42
-      : style === 'resource'
-      ? 0.24
-      : style === 'gallery'
-      ? 0.32
-      : 0.34;
-    ctx.globalAlpha = reliefAlpha;
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.drawImage(reliefImg, rx, ry, rw, rh);
+    if (style === 'pastel_relief') {
+      // Pass A: crisp shadow valleys (multiply)
+      ctx.globalAlpha = 0.62;
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.drawImage(reliefImg, rx, ry, rw, rh);
+
+      // Pass B: gentle warm pastel sunlit ridges (soft-light lift)
+      ctx.globalAlpha = 0.28;
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.drawImage(reliefImg, rx - 1.5, ry - 1.5, rw, rh);
+
+      // Pass C: second subtle contrast sculpt so mountains clearly pop on soft dark slate
+      ctx.globalAlpha = 0.26;
+      ctx.globalCompositeOperation = 'overlay';
+      ctx.drawImage(reliefImg, rx, ry, rw, rh);
+    } else {
+      const reliefAlpha = darkMode
+        ? style === 'biome'
+          ? 0.44
+          : 0.36
+        : style === 'biome'
+        ? 0.72
+        : style === 'resource'
+        ? 0.42
+        : style === 'gallery'
+        ? 0.64
+        : 0.6;
+      ctx.globalAlpha = reliefAlpha;
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.drawImage(reliefImg, rx, ry, rw, rh);
+
+      // Light ridge lift for crispness on light & dark terrain maps
+      ctx.globalAlpha = darkMode ? 0.14 : 0.16;
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.drawImage(reliefImg, rx - 1, ry - 1, rw, rh);
+    }
 
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
-    const edgeFeather = 70;
-    const landTone = darkMode
-      ? 'rgba(34, 41, 51, 0.55)'
-      : style === 'resource'
-      ? 'rgba(71, 76, 81, 0.45)'
-      : style === 'gallery'
-      ? 'rgba(240, 231, 212, 0.38)'
-      : style === 'tactical'
-      ? 'rgba(227, 223, 214, 0.38)'
-      : 'rgba(182, 190, 149, 0.22)';
+    const edgeFeather = 80;
+    const landTone =
+      style === 'pastel_relief'
+        ? 'rgba(54, 65, 71, 0.9)'
+        : darkMode
+        ? 'rgba(34, 41, 51, 0.92)'
+        : style === 'resource'
+        ? 'rgba(71, 76, 81, 0.85)'
+        : style === 'gallery'
+        ? 'rgba(240, 231, 212, 0.82)'
+        : style === 'tactical'
+        ? 'rgba(227, 223, 214, 0.82)'
+        : 'rgba(182, 190, 149, 0.55)';
 
     const topF = ctx.createLinearGradient(rx, ry, rx, ry + edgeFeather);
     topF.addColorStop(0, landTone);
@@ -546,116 +648,121 @@ export function getBakedBaseMap(params: {
     ctx.restore();
   }
 
-  // 5. Mountain Range Brushwork
+  // 5. Mountain Range Brushwork & Topographic Contour Accents
   if (style !== 'maritime') {
     ctx.save();
-    ctx.fillStyle = darkMode
-      ? 'rgba(11, 15, 22, 0.34)'
-      : style === 'biome'
-      ? 'rgba(116, 98, 72, 0.24)'
-      : style === 'resource'
-      ? 'rgba(24, 28, 34, 0.26)'
-      : style === 'gallery'
-      ? 'rgba(148, 124, 90, 0.16)'
-      : 'rgba(128, 118, 102, 0.16)';
-    for (const r of geo.ranges) {
-      ctx.fill(r.path);
+    if (style === 'pastel_relief') {
+      // Soft multi-step elevation rings around mountain ranges so height reads instantly
+      ctx.fillStyle = 'rgba(196, 178, 172, 0.11)';
+      for (const r of geo.ranges) {
+        ctx.fill(r.path);
+      }
+      ctx.strokeStyle = 'rgba(218, 198, 188, 0.24)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 3]);
+      for (const r of geo.ranges) {
+        ctx.stroke(r.path);
+      }
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(24, 30, 40, 0.28)';
+      ctx.lineWidth = 5;
+      ctx.globalAlpha = 0.25;
+      for (const r of geo.ranges) {
+        ctx.stroke(r.path);
+      }
+    } else {
+      ctx.fillStyle = darkMode
+        ? 'rgba(11, 15, 22, 0.36)'
+        : style === 'biome'
+        ? 'rgba(112, 92, 68, 0.28)'
+        : style === 'resource'
+        ? 'rgba(24, 28, 34, 0.26)'
+        : style === 'gallery'
+        ? 'rgba(142, 118, 86, 0.22)'
+        : 'rgba(118, 108, 94, 0.22)';
+      for (const r of geo.ranges) {
+        ctx.fill(r.path);
+      }
+      // Subtle contour edge for clearer highland boundaries
+      ctx.strokeStyle = darkMode ? 'rgba(196, 206, 218, 0.14)' : 'rgba(92, 78, 60, 0.18)';
+      ctx.lineWidth = 1;
+      for (const r of geo.ranges) {
+        ctx.stroke(r.path);
+      }
     }
     ctx.restore();
   }
 
-  // 6. Optional Faction Control Wash (clamped cleanly inside land)
-  if (showControl && !cleanShowcase && style !== 'biome') {
-    ctx.save();
-    ctx.clip(seamlessLandPath);
-    const drawClosure = (key: string, color: string) => {
-      const poly = CLOSURE_POLYS[key];
-      if (!poly?.length) return;
-      ctx.beginPath();
-      poly.forEach((pt, idx) => {
-        const [x, y] = lonLatToXY(pt[0], pt[1]);
-        if (idx === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.closePath();
-      ctx.fillStyle = color;
-      ctx.globalAlpha = darkMode
-        ? 0.22
+  // 6. Inland Seas & Lakes (always rendered so Caspian Sea, Aral Sea, Lake Chad, Victoria stay water)
+  ctx.save();
+  if (style === 'pastel_relief') {
+    ctx.fillStyle = '#203142';
+    ctx.strokeStyle = '#6d9ab2';
+    ctx.lineWidth = 0.9;
+  } else if (darkMode) {
+    ctx.fillStyle = style === 'maritime' ? '#141e2a' : style === 'biome' ? '#182b39' : '#1b2e3f';
+    ctx.strokeStyle = '#3b6482';
+    ctx.lineWidth = 0.85;
+  } else {
+    ctx.fillStyle =
+      style === 'biome'
+        ? '#5b8fa9'
         : style === 'resource'
-        ? 0.2
+        ? '#2d4150'
+        : style === 'maritime'
+        ? '#e5ebea'
         : style === 'gallery'
-        ? 0.1
-        : 0.14;
-      ctx.fill();
-    };
-    drawClosure('turkey', FACTION_COLORS.turkey);
-    drawClosure('compact', FACTION_COLORS.compact);
-    drawClosure('greece', FACTION_COLORS.greece);
-    ctx.restore();
+        ? '#88a8b8'
+        : '#9ab0bd';
+    ctx.strokeStyle =
+      style === 'biome' ? '#3c7294' : style === 'resource' ? '#4a6a80' : '#637c8b';
+    ctx.lineWidth = 0.85;
   }
+  for (const l of geo.lakes) {
+    ctx.fill(l);
+    ctx.stroke(l);
+  }
+  ctx.restore();
 
-  // 7. Rivers & Lakes
-  if (showHydro || style === 'biome' || style === 'gallery') {
+  // 7. Rivers (seamless 50m network across Europe, Steppe, Nile, Tigris-Euphrates & Sahel)
+  if (showHydro || style === 'biome' || style === 'gallery' || style === 'pastel_relief') {
     ctx.save();
-    if (darkMode) {
-      ctx.fillStyle = '#1c3244';
-      ctx.strokeStyle = '#3b6482';
-      ctx.lineWidth = 0.85;
-      for (const l of geo.lakes) {
-        ctx.fill(l);
-        ctx.stroke(l);
-      }
-      ctx.strokeStyle = style === 'biome' ? '#4f85a8' : '#3d6684';
-      ctx.lineWidth = style === 'biome' ? 1.3 : 0.95;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      for (const rv of geo.rivers) {
-        ctx.stroke(rv);
-      }
-    } else {
-      ctx.fillStyle =
-        style === 'biome'
-          ? '#588fb0'
-          : style === 'resource'
-          ? '#2d4150'
-          : style === 'maritime'
-          ? '#dce6eb'
-          : '#8ca7b6';
-      ctx.strokeStyle =
-        style === 'biome' ? '#3c7294' : style === 'resource' ? '#4a6a80' : '#5e7c8f';
-      ctx.lineWidth = 0.8;
-      for (const l of geo.lakes) {
-        ctx.fill(l);
-        ctx.stroke(l);
-      }
-      ctx.strokeStyle =
-        style === 'biome'
-          ? '#3f7ea3'
-          : style === 'resource'
-          ? '#4c7088'
-          : style === 'gallery'
-          ? '#6b8ea1'
-          : '#628092';
-      ctx.lineWidth = style === 'biome' ? 1.35 : 0.95;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      for (const rv of geo.rivers) {
-        ctx.stroke(rv);
-      }
+    ctx.strokeStyle =
+      style === 'pastel_relief'
+        ? '#7ca8be'
+        : darkMode
+        ? style === 'biome'
+          ? '#4f85a8'
+          : '#3d6684'
+        : style === 'biome'
+        ? '#3f7ea3'
+        : style === 'resource'
+        ? '#4c7088'
+        : style === 'gallery'
+        ? '#6b8ea1'
+        : '#628092';
+    ctx.lineWidth = style === 'biome' || style === 'pastel_relief' ? 1.25 : 0.95;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const rv of geo.rivers) {
+      ctx.stroke(rv);
     }
     ctx.restore();
   }
 
   // 8. International Borders
-  if (showWorldBorders || style === 'gallery' || style === 'resource') {
+  if (showWorldBorders || style === 'gallery' || style === 'resource' || style === 'pastel_relief') {
     ctx.save();
-    ctx.strokeStyle = darkMode
-      ? 'rgba(186, 208, 232, 0.2)'
-      : style === 'resource'
-      ? 'rgba(218, 224, 232, 0.22)'
-      : style === 'biome'
-      ? 'rgba(66, 62, 52, 0.26)'
-      : 'rgba(78, 68, 54, 0.3)';
+    ctx.strokeStyle =
+      style === 'pastel_relief'
+        ? 'rgba(208, 198, 214, 0.28)'
+        : darkMode
+        ? 'rgba(186, 208, 232, 0.2)'
+        : style === 'resource'
+        ? 'rgba(218, 224, 232, 0.22)'
+        : style === 'biome'
+        ? 'rgba(66, 62, 52, 0.26)'
+        : 'rgba(78, 68, 54, 0.3)';
     ctx.lineWidth = 0.95;
     ctx.setLineDash([5, 4]);
     for (const b of geo.worldB) {
@@ -667,26 +774,28 @@ export function getBakedBaseMap(params: {
 
   // 9. Unified Crisp Coastlines (identical color & stroke weight for world + Med so ZERO contrast jump!)
   ctx.save();
-  ctx.strokeStyle = darkMode
-    ? style === 'maritime'
-      ? '#7c9ab4'
-      : style === 'gallery'
-      ? '#8e8473'
+  ctx.strokeStyle =
+    style === 'pastel_relief'
+      ? '#8da6b8'
+      : darkMode
+      ? style === 'maritime'
+        ? '#7c9ab4'
+        : style === 'gallery'
+        ? '#8e8473'
+        : style === 'biome'
+        ? '#6b8278'
+        : '#647b92'
+      : style === 'resource'
+      ? '#7c8d9c'
+      : style === 'maritime'
+      ? '#55636b'
       : style === 'biome'
-      ? '#6b8278'
-      : '#647b92'
-    : style === 'resource'
-    ? '#7c8d9c'
-    : style === 'maritime'
-    ? '#55636b'
-    : style === 'biome'
-    ? '#5b6c5c'
-    : style === 'gallery'
-    ? '#83725a'
-    : '#746c60';
-  ctx.lineWidth = 1.0;
+      ? '#5b6c5c'
+      : style === 'gallery'
+      ? '#83725a'
+      : '#746c60';
+  ctx.lineWidth = style === 'pastel_relief' ? 1.15 : 1.0;
   ctx.stroke(geo.worldCombined);
-  ctx.stroke(geo.landCombined);
   ctx.restore();
 
   ctx.restore();

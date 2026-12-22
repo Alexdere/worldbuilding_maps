@@ -71,7 +71,7 @@ export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
   animateWeatherFlows: true,
   hitRadiusPx: 14,
   zoomSensitivity: 1.18,
-  minZoom: 0.26,
+  minZoom: 0.19,
   maxZoom: 90,
   defaultReconRadiusKm: 180,
   showPerfOverlay: false,

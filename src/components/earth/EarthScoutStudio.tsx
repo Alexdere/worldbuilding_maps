@@ -45,6 +45,7 @@ interface EarthScoutStudioProps {
   ) => void;
   onCreateAuthoredUnit: (label: string, lon: number, lat: number, faction: FactionId) => void;
   onJumpToStylizedAtlas: (lon: number, lat: number, zoom: number) => void;
+  onCameraChange?: (cam: { lat: number; lng: number; zoom: number }) => void;
 }
 
 type GoogleMapTypeId = 'hybrid' | 'satellite' | 'terrain' | 'roadmap';
@@ -305,6 +306,7 @@ const EarthScoutInner: React.FC<EarthScoutStudioProps> = ({
   onCreateAuthoredNode,
   onCreateAuthoredUnit,
   onJumpToStylizedAtlas,
+  onCameraChange,
 }) => {
   const map = useMap();
   const placesLib = useMapsLibrary('places');
@@ -318,11 +320,15 @@ const EarthScoutInner: React.FC<EarthScoutStudioProps> = ({
     lat: focusCoord?.lat ?? 41.05,
     lng: focusCoord?.lng ?? 26.35,
   });
+  const cameraZoomRef = useRef<number>(focusCoord?.zoom ?? 8);
 
   useEffect(() => {
     if (!map || !focusCoord) return;
     map.panTo({ lat: focusCoord.lat, lng: focusCoord.lng });
-    if (focusCoord.zoom) map.setZoom(focusCoord.zoom);
+    if (focusCoord.zoom) {
+      map.setZoom(focusCoord.zoom);
+      cameraZoomRef.current = focusCoord.zoom;
+    }
   }, [map, focusCoord?.seq, focusCoord?.lat, focusCoord?.lng, focusCoord?.zoom]);
 
   // Search & Tactical Tag Scouting (strictly transient on Google Maps)
@@ -542,8 +548,14 @@ const EarthScoutInner: React.FC<EarthScoutStudioProps> = ({
         internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
         className="h-full w-full"
         onCameraChanged={(ev) => {
-          if (ev.detail?.center) {
-            setCameraCenter({ lat: ev.detail.center.lat, lng: ev.detail.center.lng });
+          const c = ev.detail?.center;
+          const z = ev.detail?.zoom;
+          if (typeof z === 'number' && Number.isFinite(z)) {
+            cameraZoomRef.current = z;
+          }
+          if (c) {
+            setCameraCenter({ lat: c.lat, lng: c.lng });
+            onCameraChange?.({ lat: c.lat, lng: c.lng, zoom: cameraZoomRef.current });
           }
         }}
         onClick={(ev) => {
@@ -816,8 +828,11 @@ const EarthScoutInner: React.FC<EarthScoutStudioProps> = ({
 
           <button
             type="button"
-            onClick={() => onJumpToStylizedAtlas(cameraCenter.lng, cameraCenter.lat, 4.6)}
-            title="Jump to these exact coordinates on the Stylized Canvas Atlas"
+            onClick={() => {
+              const atlasZoom = Math.max(0.22, Math.min(16, Math.pow(2, cameraZoomRef.current - 5.53)));
+              onJumpToStylizedAtlas(cameraCenter.lng, cameraCenter.lat, atlasZoom);
+            }}
+            title="Jump to these exact coordinates and zoom on the Stylized Canvas Atlas"
             className="flex items-center gap-1 rounded-xl bg-[#8c7042] px-2.5 py-1 font-medium text-[#faf7f0] hover:bg-[#765d35] transition-colors"
           >
             <Compass className="h-3 w-3" />

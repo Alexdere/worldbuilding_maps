@@ -6,9 +6,12 @@ import { AtlasTourBar } from './components/map/AtlasTourBar';
 import { CreateAgeModal } from './components/map/CreateAgeModal';
 import { EntityInspector } from './components/map/EntityInspector';
 import { LocalPlanModal } from './components/map/LocalPlanModal';
+import { MapChatPanel } from './components/map/MapChatPanel';
 import { MapContextMenu, type CanvasContextMenuState } from './components/map/MapContextMenu';
+import { WorldGuideModal } from './components/map/WorldGuideModal';
 import { MapLeftRail } from './components/map/MapLeftRail';
 import { MapStyleSwitcher } from './components/map/MapStyleSwitcher';
+import { MergeStageModal } from './components/map/MergeStageModal';
 import {
   SituationMapCanvas,
   type CanvasContextMenuPayload,
@@ -20,10 +23,13 @@ import { VerdBar } from './components/map/VerdBar';
 import { VisibilityQuickPopover } from './components/map/VisibilityQuickPopover';
 import { Omnibar } from './components/Omnibar';
 import { ScenarioPlayer } from './components/scenario/ScenarioPlayer';
+import { IndustryStudio } from './components/studios/IndustryStudio';
+import { LibraryStudio } from './components/studios/LibraryStudio';
 import { PowersTechStudio } from './components/studios/PowersTechStudio';
 import { RegionsOobStudio } from './components/studios/RegionsOobStudio';
 import { SettingsStudio } from './components/studios/SettingsStudio';
 import { TimelineStudio } from './components/studios/TimelineStudio';
+import { TransportStudio } from './components/studios/TransportStudio';
 import type { LedgerSheetId } from './components/studios/WorldLedgerSheet';
 import { WorldFileModal } from './components/WorldFileModal';
 import { ATLAS_TOUR_STOPS, type TourActionKind } from './data/atlasTour';
@@ -110,13 +116,23 @@ const ZONE_TO_LAYER: Record<ZoneCategory, LayerKey> = {
 const NAV_TABS: { id: WorkspaceTab; label: string }[] = [
   { id: 'map', label: 'Map' },
   { id: 'earth', label: 'Earth Scout' },
+  { id: 'transport', label: 'Transport' },
+  { id: 'industry', label: 'Industry' },
   { id: 'powers', label: 'Powers' },
   { id: 'timeline', label: 'Timeline' },
   { id: 'regions', label: 'Regions' },
+  { id: 'library', label: 'Library' },
   { id: 'settings', label: 'Settings' },
 ];
 
-const MAP_STYLE_ORDER: MapStyleId[] = ['maritime', 'biome', 'resource', 'gallery', 'tactical'];
+const MAP_STYLE_ORDER: MapStyleId[] = [
+  'maritime',
+  'pastel_relief',
+  'biome',
+  'resource',
+  'gallery',
+  'tactical',
+];
 
 const KEY_TO_TOOL: Record<string, MapTool> = {
   '1': 'select',
@@ -243,6 +259,7 @@ export default function App() {
   const [activeStampItem, setActiveStampItem] = useState<CatalogItem | null>(null);
   const [drawLineCategory, setDrawLineCategory] = useState<LineCategory>('front');
   const [drawZoneCategory, setDrawZoneCategory] = useState<ZoneCategory>('zone');
+  const [drawOperatingAreaMode, setDrawOperatingAreaMode] = useState(false);
   const [drawCoupledFrontMode, setDrawCoupledFrontMode] = useState(false);
   const [drawFaction, setDrawFaction] = useState<string>('compact');
   const [drawRightFaction, setDrawRightFaction] = useState<FactionId>('turkey');
@@ -251,6 +268,8 @@ export default function App() {
   const [selection, setSelection] = useState<SelectionTarget>(null);
   const [multiSelection, setMultiSelection] = useState<EntityRef[]>([]);
   const [activeGeoBox, setActiveGeoBox] = useState<GeoBox | null>(null);
+  const [mergeModalOpen, setMergeModalOpen] = useState(false);
+  const [mergeAreaPickMode, setMergeAreaPickMode] = useState(false);
   const [contextMenu, setContextMenu] = useState<CanvasContextMenuState | null>(null);
   const [highlightFlaggedOnly, setHighlightFlaggedOnly] = useState(false);
   const [supplyVisualMode, setSupplyVisualMode] = useState(false);
@@ -265,13 +284,16 @@ export default function App() {
   const [intelRadiusKm, setIntelRadiusKm] = useState(10);
   const intelReqSeqRef = useRef(0);
 
-  // Earth Scout handoff focus coordinate
+  // Earth Scout <-> Map bidirectional camera sync state
   const [earthFocusCoord, setEarthFocusCoord] = useState<{
     lat: number;
     lng: number;
     zoom?: number;
     seq: number;
   } | null>(null);
+  const earthCameraRef = useRef<{ lat: number; lng: number; zoom: number } | null>(null);
+  const lastMapCameraRef = useRef<{ lon: number; lat: number; k: number } | null>(null);
+  const pendingMapRestoreRef = useRef<{ lon: number; lat: number; k: number } | null>(null);
 
   const [openPlanId, setOpenPlanId] = useState<string | null>(null);
   const [fileModalOpen, setFileModalOpen] = useState(false);
@@ -279,6 +301,51 @@ export default function App() {
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [scenarioPlayerOpen, setScenarioPlayerOpen] = useState(false);
   const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  useEffect(() => {
+    if (activeTab !== 'map' || scenarioPlayerOpen) return;
+    const pending = pendingMapRestoreRef.current;
+    if (!pending) return;
+    pendingMapRestoreRef.current = null;
+    const timer = window.setTimeout(() => {
+      mapRef.current?.setCameraImmediate(pending.lon, pending.lat, pending.k);
+    }, 20);
+    return () => window.clearTimeout(timer);
+  }, [activeTab, scenarioPlayerOpen]);
+
+  const handleSwitchTab = useCallback(
+    (nextTab: WorkspaceTab) => {
+      if (nextTab === activeTab) return;
+      if (activeTab === 'map') {
+        const cam = mapRef.current?.getCamera();
+        if (cam) {
+          lastMapCameraRef.current = cam;
+          if (nextTab === 'earth') {
+            const z = Math.round(Math.max(3, Math.min(18, 5.53 + Math.log2(cam.k))));
+            setEarthFocusCoord({ lat: cam.lat, lng: cam.lon, zoom: z, seq: Date.now() });
+          }
+        }
+      } else if (nextTab === 'earth' && lastMapCameraRef.current) {
+        const cam = lastMapCameraRef.current;
+        const z = Math.round(Math.max(3, Math.min(18, 5.53 + Math.log2(cam.k))));
+        setEarthFocusCoord({ lat: cam.lat, lng: cam.lon, zoom: z, seq: Date.now() });
+      }
+      if (nextTab === 'map') {
+        if (activeTab === 'earth' && earthCameraRef.current) {
+          const ec = earthCameraRef.current;
+          const atlasK = Math.max(0.22, Math.min(16, Math.pow(2, ec.zoom - 5.53)));
+          pendingMapRestoreRef.current = { lon: ec.lng, lat: ec.lat, k: atlasK };
+          lastMapCameraRef.current = { lon: ec.lng, lat: ec.lat, k: atlasK };
+        } else if (lastMapCameraRef.current && !pendingMapRestoreRef.current) {
+          pendingMapRestoreRef.current = { ...lastMapCameraRef.current };
+        }
+      }
+      setActiveTab(nextTab);
+    },
+    [activeTab]
+  );
 
   const effectiveLayers = useMemo(() => {
     if (!(mapStyle === 'gallery' && galleryClean)) return layers;
@@ -391,7 +458,7 @@ export default function App() {
         }
         if (activeTab === 'map' && !scenarioPlayerOpen && e.key === '0') {
           e.preventDefault();
-          mapRef.current?.flyTo(18.0, 36.5, 0.65);
+          mapRef.current?.flyTo(19.0, 36.5, 0.42);
           return;
         }
         if (keyLower === 'm') {
@@ -918,22 +985,30 @@ export default function App() {
 
   const handleCommitZone = (pts: LonLat[]) => {
     ensureLayerOn(ZONE_TO_LAYER[drawZoneCategory]);
+    const isOperatingArea = drawOperatingAreaMode;
     const created = store.addZone({
       category: drawZoneCategory,
-      label: `New ${drawZoneCategory}`,
+      label: isOperatingArea ? 'Local Operating Area' : `New ${drawZoneCategory}`,
+      side: isOperatingArea ? 'tribes' : undefined,
       pts,
-      subtype:
-        drawZoneCategory === 'tier'
+      subtype: isOperatingArea
+        ? 'operating_area'
+        : drawZoneCategory === 'tier'
           ? 'outer'
           : drawZoneCategory === 'fourthZone'
             ? 'chronic'
             : undefined,
-      color: drawZoneCategory === 'legion' ? '#5a4a86' : undefined,
+      color: isOperatingArea
+        ? '#7c5c3e'
+        : drawZoneCategory === 'legion'
+          ? '#5a4a86'
+          : undefined,
       reviewStatus: 'canon',
     });
+    if (isOperatingArea) setDrawOperatingAreaMode(false);
     setSelection({ kind: 'zone', id: created.id });
     setTool('select');
-    notify(`Created ${drawZoneCategory} area`);
+    notify(isOperatingArea ? 'Created hatched local operating area' : `Created ${drawZoneCategory} area`);
   };
 
   const handleCommitLink = (
@@ -1057,7 +1132,7 @@ export default function App() {
       <header className="studio-header z-30 flex h-12 shrink-0 items-center justify-between gap-6 border-b border-[#2c2f33]/10 bg-[#f4f1ea]/88 backdrop-blur-xl px-6">
         <button
           type="button"
-          onClick={() => setActiveTab('map')}
+          onClick={() => handleSwitchTab('map')}
           className="font-display text-base font-semibold tracking-tight text-[#272a2e] whitespace-nowrap shrink-0 hover:text-[#7b6137] transition-colors"
         >
           {world.title}
@@ -1068,7 +1143,7 @@ export default function App() {
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => handleSwitchTab(tab.id)}
               className={`border-b-2 py-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === tab.id
                   ? 'border-[#8c7042] text-[#232629]'
@@ -1179,7 +1254,14 @@ export default function App() {
               cacheEpoch={cacheEpoch}
               onPerfSample={setPerfTelemetry}
               activeGeoBox={activeGeoBox}
-              onChangeGeoBox={setActiveGeoBox}
+              onChangeGeoBox={(box) => {
+                setActiveGeoBox(box);
+                if (box && mergeAreaPickMode) {
+                  setMergeAreaPickMode(false);
+                  setTool('select');
+                  setMergeModalOpen(true);
+                }
+              }}
               intelPin={
                 intelOpen && intelCoord
                   ? { lat: intelCoord.lat, lon: intelCoord.lon, radiusKm: intelRadiusKm }
@@ -1231,18 +1313,24 @@ export default function App() {
               proposalCount={proposalCount}
               highlightFlaggedOnly={highlightFlaggedOnly}
               drawerOpen={!railCollapsed}
+              chatOpen={chatOpen}
               onToggleDrawer={() => setRailCollapsed((c) => !c)}
               onOpenScenarioPlayer={() => {
                 setActiveScenarioId(world.scenarios[0]?.id || null);
                 setScenarioPlayerOpen(true);
               }}
+              onOpenGuide={() => setGuideOpen(true)}
+              onToggleChat={() => setChatOpen((v) => !v)}
               onSelectAge={(id) => {
                 store.setActiveAge(id);
                 const target = world.ages.find((a) => a.id === id);
                 if (target) notify(`Switched to ${target.name}`);
               }}
               onOpenCreateAge={() => setCreateAgeOpen(true)}
+              onOpenMerge={() => setMergeModalOpen(true)}
               onDeleteAge={store.deleteAge}
+              dismissedAgeCount={(world.dismissedSeedIds?.ages || []).length}
+              onRestoreDismissedAges={store.restoreDismissedSeedAges}
               onSelectTurn={store.setActiveTurnIndex}
               onCreateTurn={() => store.createTurn()}
               onDeleteTurn={store.deleteTurn}
@@ -1435,6 +1523,107 @@ export default function App() {
                   notify(next ? 'Supply & Command view enabled' : 'Supply & Command view off');
                   return next;
                 });
+              }}
+              onSetLayers={(mode, keys) => {
+                setLayers((prev) => {
+                  if (mode === 'only') {
+                    const next = { ...prev };
+                    (Object.keys(next) as LayerKey[]).forEach((k) => {
+                      next[k] = k === 'relief' || k === 'hydro' || k === 'borders' || keys.includes(k);
+                    });
+                    return next;
+                  }
+                  const next = { ...prev };
+                  keys.forEach((k) => {
+                    next[k] = mode === 'show';
+                  });
+                  return next;
+                });
+              }}
+              onSwitchAge={(ageId) => {
+                store.setActiveAge(ageId);
+              }}
+              onOpenLocalPlan={(planId) => {
+                setOpenPlanId(planId);
+              }}
+              onCreateAndLaunchScene={(name, focus) => {
+                let centerLon = mapAnchor?.[0] ?? 26.5;
+                let centerLat = mapAnchor?.[1] ?? 41.2;
+                let bounds: [number, number, number, number] = [
+                  centerLon - 3.5,
+                  centerLat - 2.4,
+                  centerLon + 3.5,
+                  centerLat + 2.4,
+                ];
+                let includedLineIds: string[] = [];
+                let includedNodeIds: string[] = [];
+
+                if (focus === 'oil') {
+                  const oilLines = activeAge.lines.filter(
+                    (l) => l.category === 'oilFlow' || /oil|pipe|crude|fuel/i.test(l.label)
+                  );
+                  const oilNodes = activeAge.nodes.filter(
+                    (n) => n.category === 'oil' || /oil|refin|hassi/i.test(n.name)
+                  );
+                  includedLineIds = oilLines.map((l) => l.id);
+                  includedNodeIds = oilNodes.map((n) => n.id);
+                  const allPts: [number, number][] = [
+                    ...oilLines.flatMap((l) => l.pts),
+                    ...oilNodes.map((n) => [n.lon, n.lat] as [number, number]),
+                  ];
+                  if (allPts.length > 0) {
+                    const lons = allPts.map((p) => p[0]);
+                    const lats = allPts.map((p) => p[1]);
+                    bounds = [
+                      Math.min(...lons) - 3,
+                      Math.min(...lats) - 2.5,
+                      Math.max(...lons) + 3,
+                      Math.max(...lats) + 2.5,
+                    ];
+                    centerLon = (bounds[0] + bounds[2]) / 2;
+                    centerLat = (bounds[1] + bounds[3]) / 2;
+                  }
+                  ensureLayerOn('oil');
+                } else if (focus === 'front' && (activeAge.coupledFronts || []).length > 0) {
+                  const pts = activeAge.coupledFronts.flatMap((cf) => cf.arcPts || []);
+                  if (pts.length > 0) {
+                    const lons = pts.map((p) => p[0]);
+                    const lats = pts.map((p) => p[1]);
+                    bounds = [
+                      Math.min(...lons) - 2.2,
+                      Math.min(...lats) - 1.8,
+                      Math.max(...lons) + 2.2,
+                      Math.max(...lats) + 1.8,
+                    ];
+                    centerLon = (bounds[0] + bounds[2]) / 2;
+                    centerLat = (bounds[1] + bounds[3]) / 2;
+                  }
+                } else {
+                  bounds = [centerLon - 3.5, centerLat - 2.4, centerLon + 3.5, centerLat + 2.4];
+                }
+
+                const created = store.addScenario({
+                  name,
+                  subtitle: `Created via Verd-Bar · Yr ${activeAge.meta.year}`,
+                  briefing: `Playable turn-based scene centered on ${focus === 'oil' ? 'strategic oil corridors and fields' : focus === 'front' ? 'the active frontline sector' : `${centerLat.toFixed(2)}°N, ${centerLon.toFixed(2)}°E`}.`,
+                  ageId: activeAge.id,
+                  bounds,
+                  defaultView: { lon: centerLon, lat: centerLat, zoom: 2.2 },
+                  includedFactions: ['compact', 'turkey', 'greece', 'spain', 'france', 'other'],
+                  includedUnitIds: [],
+                  includedNodeIds,
+                  includedFrontIds: [],
+                  includedLineIds,
+                  playerFaction: 'gm',
+                  fogOfWar: false,
+                  reconRadiusKm: 120,
+                  turnNumber: 1,
+                  phase: 'orders',
+                  objectives: [],
+                  turnLog: [],
+                });
+                setActiveScenarioId(created.id);
+                setScenarioPlayerOpen(true);
               }}
               onRepairIntegrity={() => {
                 store.repairActiveAgeIntegrity();
@@ -1633,7 +1822,92 @@ export default function App() {
               onClose={() => setContextMenu(null)}
               onScoutTerrain={(lat, lon, r) => void runTerrainIntel(lat, lon, r)}
               onInspectEarthScout={(lon, lat) => inspectOnEarthScout(lon, lat, 12)}
+              onTalkHere={(lon, lat) => {
+                setMapAnchor([lon, lat]);
+                setChatOpen(true);
+              }}
               onQuickPlace={(kind, lon, lat) => handlePlaceAt(lon, lat, kind)}
+              onQuickPlaceLocalForce={(preset, lon, lat) => {
+                ensureLayerOn('units');
+                const meta: Record<
+                  typeof preset,
+                  {
+                    side: FactionId;
+                    type: 'tribe' | 'guerrilla' | 'pirate' | 'gang' | 'inf';
+                    label: string;
+                    echelon: string;
+                    strength: string;
+                    rangeKm: number;
+                    posture: 'neutral' | 'raiding' | 'defending' | 'smuggling';
+                  }
+                > = {
+                  tribe: {
+                    side: 'tribes',
+                    type: 'tribe',
+                    label: 'Local Tribe',
+                    echelon: 'Clan',
+                    strength: '1,200 fighters',
+                    rangeKm: 65,
+                    posture: 'defending',
+                  },
+                  guerrilla: {
+                    side: 'guerrillas',
+                    type: 'guerrilla',
+                    label: 'Local Guerrillas',
+                    echelon: 'Cell',
+                    strength: '600–1,500',
+                    rangeKm: 55,
+                    posture: 'raiding',
+                  },
+                  pirate: {
+                    side: 'pirates',
+                    type: 'pirate',
+                    label: 'Corsair / Pirate Band',
+                    echelon: 'Flot',
+                    strength: '6–10 fast craft',
+                    rangeKm: 95,
+                    posture: 'raiding',
+                  },
+                  gang: {
+                    side: 'gangs',
+                    type: 'gang',
+                    label: 'Local Gang / Warlord',
+                    echelon: 'Crew',
+                    strength: '400 armed',
+                    rangeKm: 35,
+                    posture: 'smuggling',
+                  },
+                  independent: {
+                    side: 'independent',
+                    type: 'inf',
+                    label: 'Independent Force',
+                    echelon: 'Ind',
+                    strength: '2,000',
+                    rangeKm: 50,
+                    posture: 'neutral',
+                  },
+                };
+                const m = meta[preset];
+                const created = store.addUnit({
+                  side: m.side,
+                  type: m.type,
+                  echelon: m.echelon,
+                  label: m.label,
+                  lon,
+                  lat,
+                  strength: m.strength,
+                  rangeKm: m.rangeKm,
+                  showRing: true,
+                  posture: m.posture,
+                  affiliation: 'No great-power patron',
+                  notes: '',
+                  isDraft: false,
+                  reviewStatus: 'canon',
+                });
+                setSelection({ kind: 'unit', id: created.id });
+                setTool('select');
+                notify(`Placed ${m.label} (non-aligned)`);
+              }}
               onStartDrawLine={(cat, coupled) => {
                 setDrawLineCategory(cat);
                 setDrawCoupledFrontMode(Boolean(coupled));
@@ -1641,7 +1915,13 @@ export default function App() {
                 setTool('drawLine');
               }}
               onStartDrawZone={(cat) => {
+                setDrawOperatingAreaMode(false);
                 setDrawZoneCategory(cat);
+                setTool('drawZone');
+              }}
+              onStartDrawOperatingArea={() => {
+                setDrawZoneCategory('zone');
+                setDrawOperatingAreaMode(true);
                 setTool('drawZone');
               }}
               onStartMeasure={() => setTool('measure')}
@@ -1651,7 +1931,33 @@ export default function App() {
                 notify(`Copied ${txt}`);
               }}
               onConvertBoxToZone={handleConvertBoxToZone}
+              onConvertBoxToOperatingArea={(box) => {
+                ensureLayerOn('zones');
+                const dims = computeGeoBoxDimensionsKm(box);
+                const pts: LonLat[] = [
+                  [box.minLon, box.maxLat],
+                  [box.maxLon, box.maxLat],
+                  [box.maxLon, box.minLat],
+                  [box.minLon, box.minLat],
+                ];
+                const created = store.addZone({
+                  category: 'zone',
+                  label: `Local Operating Area (${Math.round(dims.widthKm)}×${Math.round(dims.heightKm)} km)`,
+                  pts,
+                  side: 'tribes',
+                  subtype: 'operating_area',
+                  color: '#7c5c3e',
+                  reviewStatus: 'canon',
+                });
+                setSelection({ kind: 'zone', id: created.id });
+                setActiveGeoBox(null);
+                notify('Converted box to hatched local operating area');
+              }}
               onLaunchScenarioFromBox={handleLaunchScenarioFromBox}
+              onMergeIntoBox={(box) => {
+                setActiveGeoBox(box);
+                setMergeModalOpen(true);
+              }}
               onZoomToBox={handleZoomToBox}
               onGroupMultiSelection={handleGroupMultiSelection}
               onBulkFactionMultiSelection={(side) => {
@@ -1678,6 +1984,46 @@ export default function App() {
               }}
               onDeleteEntity={handleDeleteTarget}
             />
+
+            <MapChatPanel
+              open={chatOpen}
+              world={world}
+              activeAgeId={activeAge.id}
+              anchor={mapAnchor}
+              onChangeAnchor={(pt) => setMapAnchor(pt)}
+              onFlyTo={(lon, lat, zoom) => mapRef.current?.flyTo(lon, lat, zoom ?? 6.5)}
+              onStageProposal={(author, summary, command) => {
+                store.proposeCommand(command, author, summary);
+              }}
+              onNotify={notify}
+              onClose={() => setChatOpen(false)}
+            />
+
+            <WorldGuideModal
+              open={guideOpen}
+              world={world}
+              onClose={() => setGuideOpen(false)}
+            />
+
+            {/* Floating banner while drawing a region box specifically for Merge */}
+            {mergeAreaPickMode && (
+              <div className="glass-panel absolute top-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 rounded-2xl border border-[#8c7042]/45 px-4 py-2 text-xs text-[#2c2f33]">
+                <span>
+                  <strong>Mark Merge Area:</strong> Drag a rectangle on the map to choose the region to merge or replace.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMergeAreaPickMode(false);
+                    setTool('select');
+                    setMergeModalOpen(true);
+                  }}
+                  className="rounded-lg border border-[#2c2f33]/16 px-2.5 py-1 text-[11px] font-medium text-[#5f6367] hover:bg-[#ebe7dd] hover:text-[#2c2f33]"
+                >
+                  Back to Merge
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -1723,7 +2069,54 @@ export default function App() {
                 });
                 notify(`Authored unit "${label}" into ${activeAge.name}`);
               }}
-              onJumpToStylizedAtlas={(lon, lat, zoom) => jumpToMapLocation(lon, lat, zoom)}
+              onCameraChange={(cam) => {
+                earthCameraRef.current = cam;
+              }}
+              onJumpToStylizedAtlas={(lon, lat, atlasK) => {
+                setScenarioPlayerOpen(false);
+                pendingMapRestoreRef.current = { lon, lat, k: atlasK };
+                lastMapCameraRef.current = { lon, lat, k: atlasK };
+                setActiveTab('map');
+              }}
+            />
+          </div>
+        )}
+
+        {activeTab === 'transport' && (
+          <div className="h-full w-full">
+            <TransportStudio
+              age={activeAge}
+              onFocusOnMap={(lon, lat, zoom, sel) => jumpToMapLocation(lon, lat, zoom, sel)}
+              onOpenTransportMapView={() => {
+                setScenarioPlayerOpen(false);
+                toggleLayerBatch(
+                  ['rail', 'routes', 'supply', 'cargo', 'oil', 'serv', 'cross', 'bases', 'places', 'worldBorders', 'hydro', 'relief'],
+                  true
+                );
+                toggleLayerBatch(['units', 'fronts', 'axis', 'fourth'], false);
+                setActiveTab('map');
+                notify('Transport view active — sea lanes, rail & supply corridors');
+              }}
+              onAddLine={store.addLine}
+              onUpdateNode={(id, patch) => store.updateNode(id, patch, false)}
+            />
+          </div>
+        )}
+
+        {activeTab === 'industry' && (
+          <div className="h-full w-full">
+            <IndustryStudio
+              age={activeAge}
+              onFocusOnMap={(lon, lat, zoom, sel) => jumpToMapLocation(lon, lat, zoom, sel)}
+              onOpenResourceMapView={() => {
+                setScenarioPlayerOpen(false);
+                setMapStyle('resource');
+                applyLens('economic');
+                toggleLayerBatch(['ind', 'oil', 'serv', 'agri', 'mines', 'rail', 'cargo', 'places', 'worldBorders', 'hydro', 'relief'], true);
+                setActiveTab('map');
+                notify('Resource & industry view active');
+              }}
+              onUpdateNode={(id, patch) => store.updateNode(id, patch, false)}
             />
           </div>
         )}
@@ -1774,6 +2167,20 @@ export default function App() {
               onUpdateLine={(id, patch) => store.updateLine(id, patch, false)}
               onBatchUpdateAge={store.batchUpdateActiveAge}
               onFocusOnMap={(lon, lat, zoom, sel) => jumpToMapLocation(lon, lat, zoom, sel)}
+            />
+          </div>
+        )}
+
+        {activeTab === 'library' && (
+          <div className="h-full w-full">
+            <LibraryStudio
+              age={activeAge}
+              customDocs={world.libraryDocs || []}
+              onAddDoc={store.addLibraryDoc}
+              onUpdateDoc={store.updateLibraryDoc}
+              onDeleteDoc={store.deleteLibraryDoc}
+              onFocusOnMap={(lon, lat, zoom, sel) => jumpToMapLocation(lon, lat, zoom, sel)}
+              onOpenPowers={() => setActiveTab('powers')}
             />
           </div>
         )}
@@ -1840,6 +2247,35 @@ export default function App() {
         onCreate={store.createAge}
       />
 
+      {/* Selective Stage & JSON Merge Modal */}
+      <MergeStageModal
+        open={mergeModalOpen}
+        onClose={() => setMergeModalOpen(false)}
+        ages={world.ages}
+        targetAge={activeAge}
+        targetTimeline={world.timeline}
+        targetScenarios={world.scenarios}
+        activeGeoBox={activeGeoBox}
+        onGetViewportBounds={() => mapRef.current?.getViewportBounds() || null}
+        onRequestDrawArea={() => {
+          setMergeModalOpen(false);
+          setMergeAreaPickMode(true);
+          setTool('boxSelect');
+          setActiveTab('map');
+          notify('Drag a rectangle on the map to mark your merge area');
+        }}
+        onChangeGeoBox={setActiveGeoBox}
+        onApplyMerge={({ sourceAge, sourceLabel, options, sourceExtras }) => {
+          store.mergeIntoAge({
+            targetAgeId: activeAge.id,
+            sourceAge,
+            sourceLabel,
+            options,
+            sourceExtras,
+          });
+        }}
+      />
+
       {/* Nested Local Works Plan Studio Modal */}
       {activePlan && (
         <LocalPlanModal
@@ -1872,6 +2308,7 @@ export default function App() {
         onDeleteSnapshot={store.deleteSnapshot}
         onExportJson={store.exportWorldJson}
         onImportJson={store.importWorldJson}
+        onOpenMerge={() => setMergeModalOpen(true)}
         onResetBaseline={store.resetToBaseline}
       />
 

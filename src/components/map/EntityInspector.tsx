@@ -13,6 +13,8 @@ import {
 import {
   FACTION_LABELS,
   IND_LABELS,
+  isNonAlignedFaction,
+  LOCAL_FORCE_POSTURES,
   REVIEW_STATUS_META,
   SERV_LABELS,
   UNIT_TYPE_LABELS,
@@ -36,6 +38,7 @@ import type {
   FactionId,
   GraphEdge,
   GroupKind,
+  LocalForcePosture,
   LocalPlanTemplateId,
   MapLine,
   MapNode,
@@ -621,6 +624,51 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                     />
                   </div>
                 </div>
+
+                {(isNonAlignedFaction(unit.side) ||
+                  unit.type === 'tribe' ||
+                  unit.type === 'guerrilla' ||
+                  unit.type === 'pirate' ||
+                  unit.type === 'gang' ||
+                  unit.posture ||
+                  unit.affiliation) && (
+                  <div className="rounded-xl border border-dashed border-[#7c5c3e]/35 bg-[#f6efe2]/75 p-2.5 space-y-2">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#6e5235]">
+                      Local / Non-Aligned Force
+                    </div>
+                    <div className="grid grid-cols-1 gap-2">
+                      <div>
+                        <label className={labelCls}>Posture / Behavior</label>
+                        <select
+                          className={inputCls}
+                          value={unit.posture || 'neutral'}
+                          onChange={(e) =>
+                            onUpdateUnit(
+                              unit.id,
+                              { posture: e.target.value as LocalForcePosture },
+                              true
+                            )
+                          }
+                        >
+                          {Object.entries(LOCAL_FORCE_POSTURES).map(([k, v]) => (
+                            <option key={k} value={k}>
+                              {v}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className={labelCls}>Patron / Leaning (optional)</label>
+                        <input
+                          className={inputCls}
+                          placeholder="e.g. No patron, sells fuel to both sides"
+                          value={unit.affiliation || ''}
+                          onChange={(e) => onUpdateUnit(unit.id, { affiliation: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 <div className="border-t border-[#2c2f33]/10 pt-3">
                   <div className="flex items-center justify-between mb-2">

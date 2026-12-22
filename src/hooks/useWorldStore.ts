@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ITERATION_124_REVISION } from '../data/iteration124';
+import { mergeAges110to155IntoArrays } from '../data/ages110to155';
+import { applyPendingMarkerAddons } from '../data/markerAddons';
 import { buildBlankWorld, buildDefaultCatalog, buildSeedWorld } from '../data/seedWorld';
 import {
   applyAtlasCommand,
@@ -19,6 +20,12 @@ import {
   buildLocalPlanFromTemplate,
   templateForNodeCategory,
 } from '../engine/localPlans';
+import {
+  applyStageMergeToWorld,
+  type MergeOptions,
+  type MergePreview,
+  type MergeWorldExtras,
+} from '../engine/merge';
 import { createStarterScenarios } from '../engine/scenarios';
 import {
   deleteWorldFromDb,
@@ -43,6 +50,7 @@ import type {
   FactionId,
   GraphEdge,
   GroupKind,
+  LibraryDocument,
   LocalPlan,
   LocalPlanFeature,
   LonLat,
@@ -113,6 +121,12 @@ function normalizeAge(raw: Partial<AgeEra>, fallbackYear = 124): AgeEra {
 
 function normalizeWorld(raw: Partial<WorldState>): WorldState {
   const seed = buildSeedWorld();
+  const dismissed = raw.dismissedSeedIds || {};
+  const dismissedAges = new Set(dismissed.ages || []);
+  const dismissedTimeline = new Set(dismissed.timeline || []);
+  const dismissedScenarios = new Set(dismissed.scenarios || []);
+  const dismissedPlans = new Set(dismissed.localPlans || []);
+
   const baseAges =
     Array.isArray(raw.ages) && raw.ages.length > 0
       ? raw.ages.map((a) => normalizeAge(a))
@@ -121,17 +135,19 @@ function normalizeWorld(raw: Partial<WorldState>): WorldState {
   const isThraceWorld = (raw.baseMap?.preset ?? 'thrace_med') === 'thrace_med';
   const iter2Seed = seed.ages.find((a) => a.id === 'age-y124-iter2');
   let ages = baseAges;
+  // Never silently overwrite an existing age-y124-iter2 if the user edited its notes,
+  // and never re-insert it if the user explicitly deleted it.
   if (isThraceWorld && iter2Seed) {
     const existingIter2 = baseAges.find((a) => a.id === 'age-y124-iter2');
-    if (!existingIter2) {
+    if (!existingIter2 && !dismissedAges.has('age-y124-iter2')) {
       ages = [iter2Seed, ...baseAges];
-    } else if (!(existingIter2.meta.notes || '').includes(ITERATION_124_REVISION)) {
-      ages = baseAges.map((a) => (a.id === 'age-y124-iter2' ? iter2Seed : a));
     }
   }
 
   const activeAgeId = ages.some((a) => a.id === raw.activeAgeId) ? raw.activeAgeId! : ages[0].id;
-  const starterScenarios = isThraceWorld ? createStarterScenarios(activeAgeId) : [];
+  const starterScenarios = isThraceWorld
+    ? createStarterScenarios(activeAgeId).filter((s) => !dismissedScenarios.has(s.id))
+    : [];
   const rawScenarios = Array.isArray(raw.scenarios) ? raw.scenarios : [];
   const existingScenIds = new Set(rawScenarios.map((s) => s.id));
   const scenarios =
@@ -142,19 +158,44 @@ function normalizeWorld(raw: Partial<WorldState>): WorldState {
         ]
       : starterScenarios;
 
+  const filteredSeedPlans: Record<string, LocalPlan> = {};
+  if (isThraceWorld) {
+    for (const [k, v] of Object.entries(seed.localPlans)) {
+      if (!dismissedPlans.has(k)) filteredSeedPlans[k] = v;
+    }
+  }
   const mergedLocalPlans: Record<string, LocalPlan> = {
-    ...(isThraceWorld ? seed.localPlans : {}),
+    ...filteredSeedPlans,
     ...(raw.localPlans || {}),
   };
 
   const rawTimeline = Array.isArray(raw.timeline) ? raw.timeline : seed.timeline;
   const existingTlIds = new Set(rawTimeline.map((t) => t.id));
-  const mergedTimeline = isThraceWorld
+  let mergedTimeline = isThraceWorld
     ? [
         ...rawTimeline,
-        ...seed.timeline.filter((t) => !existingTlIds.has(t.id)),
+        ...seed.timeline.filter((t) => !existingTlIds.has(t.id) && !dismissedTimeline.has(t.id)),
       ].sort((a, b) => a.year - b.year)
     : rawTimeline;
+
+  let mergedAges = ages;
+  let mergedScenarios = scenarios;
+  let appliedAddonIds = Array.isArray(raw.appliedAddonIds) ? raw.appliedAddonIds : [];
+  if (isThraceWorld) {
+    const packMerged = mergeAges110to155IntoArrays({
+      ages: mergedAges,
+      timeline: mergedTimeline,
+      scenarios: mergedScenarios,
+      dismissed,
+    });
+    mergedAges = packMerged.ages;
+    mergedTimeline = packMerged.timeline;
+    mergedScenarios = packMerged.scenarios;
+
+    const addonRes = applyPendingMarkerAddons(mergedAges, appliedAddonIds);
+    mergedAges = addonRes.ages;
+    appliedAddonIds = addonRes.appliedAddonIds;
+  }
 
   return {
     id: raw.id || makeId('world'),
@@ -164,13 +205,16 @@ function normalizeWorld(raw: Partial<WorldState>): WorldState {
     updatedAt: raw.updatedAt || new Date().toISOString(),
     baseMap: raw.baseMap || { preset: 'thrace_med' },
     activeAgeId,
-    ages,
+    ages: mergedAges,
     catalog: Array.isArray(raw.catalog) ? raw.catalog : seed.catalog,
     localPlans: mergedLocalPlans,
     timeline: mergedTimeline,
     snapshots: Array.isArray(raw.snapshots) ? raw.snapshots : [],
     proposals: Array.isArray(raw.proposals) ? raw.proposals : [],
-    scenarios,
+    scenarios: mergedScenarios,
+    libraryDocs: Array.isArray(raw.libraryDocs) ? raw.libraryDocs : [],
+    appliedAddonIds,
+    dismissedSeedIds: dismissed,
   };
 }
 
@@ -608,16 +652,40 @@ export function useWorldStore(
       commit((w) => {
         if (w.ages.length <= 1) return w;
         const remaining = w.ages.filter((a) => a.id !== ageId);
+        const prevDismissed = w.dismissedSeedIds || {};
+        const nextAgesDismissed = Array.from(new Set([...(prevDismissed.ages || []), ageId]));
         return {
           ...w,
           ages: remaining,
           activeAgeId: w.activeAgeId === ageId ? remaining[0].id : w.activeAgeId,
+          dismissedSeedIds: { ...prevDismissed, ages: nextAgesDismissed },
         };
       });
       onNotify?.('Removed Age tab');
     },
     [commit, onNotify]
   );
+
+  const restoreDismissedSeedAges = useCallback(() => {
+    commit((w) => {
+      const prevDismissed = w.dismissedSeedIds || {};
+      const nextDismissed = { ...prevDismissed, ages: [] };
+      const packMerged = mergeAges110to155IntoArrays({
+        ages: w.ages,
+        timeline: w.timeline,
+        scenarios: w.scenarios,
+        dismissed: nextDismissed,
+      });
+      return {
+        ...w,
+        ages: packMerged.ages,
+        timeline: packMerged.timeline,
+        scenarios: packMerged.scenarios,
+        dismissedSeedIds: nextDismissed,
+      };
+    });
+    onNotify?.('Restored removed built-in age(s)');
+  }, [commit, onNotify]);
 
   // --- Short-Range Turns inside an Age ---
   const setActiveTurnIndex = useCallback(
@@ -1592,7 +1660,17 @@ export function useWorldStore(
 
   const deleteTimelineEvent = useCallback(
     (id: string) => {
-      commit((w) => ({ ...w, timeline: w.timeline.filter((e) => e.id !== id) }));
+      commit((w) => {
+        const prevDismissed = w.dismissedSeedIds || {};
+        return {
+          ...w,
+          timeline: w.timeline.filter((e) => e.id !== id),
+          dismissedSeedIds: {
+            ...prevDismissed,
+            timeline: Array.from(new Set([...(prevDismissed.timeline || []), id])),
+          },
+        };
+      });
     },
     [commit]
   );
@@ -1610,7 +1688,11 @@ export function useWorldStore(
         createdAt: new Date().toISOString(),
         data: deepClone(stripSnapshots(worldRef.current)),
       };
-      setWorld((w) => ({ ...w, snapshots: [snap, ...w.snapshots].slice(0, 15) }));
+      setWorld((w) => {
+        const locked = w.snapshots.filter((s) => s.locked);
+        const unlocked = w.snapshots.filter((s) => !s.locked);
+        return { ...w, snapshots: [snap, ...locked, ...unlocked.slice(0, Math.max(0, 15 - locked.length))] };
+      });
       onNotify?.(`Saved snapshot "${snap.name}"`);
     },
     [onNotify]
@@ -1682,6 +1764,41 @@ export function useWorldStore(
     onNotify?.('Reset world to Spring, Year 124 baseline');
   }, [commit, onNotify]);
 
+  const mergeIntoAge = useCallback(
+    (params: {
+      targetAgeId: string;
+      sourceAge: AgeEra;
+      sourceLabel: string;
+      options: MergeOptions;
+      sourceExtras?: MergeWorldExtras;
+    }): MergePreview | null => {
+      let resultPreview: MergePreview | null = null;
+      commit((prev) => {
+        const res = applyStageMergeToWorld(
+          prev,
+          params.targetAgeId,
+          params.sourceAge,
+          params.options,
+          params.sourceExtras
+        );
+        resultPreview = res.preview;
+        return res.world;
+      });
+      if (resultPreview) {
+        const p = resultPreview as MergePreview;
+        const parts: string[] = [];
+        if (p.totals.add > 0) parts.push(`+${p.totals.add} added`);
+        if (p.totals.update > 0) parts.push(`~${p.totals.update} updated`);
+        if (p.totals.remove > 0) parts.push(`-${p.totals.remove} cleared`);
+        const summary = parts.length ? parts.join(', ') : 'no changes';
+        appendLog('user', 'MERGE_STAGE', `Merged from ${params.sourceLabel} (${summary})`);
+        onNotify?.(`Merged from ${params.sourceLabel}: ${summary} (Ctrl+Z to undo)`);
+      }
+      return resultPreview;
+    },
+    [commit, appendLog, onNotify]
+  );
+
   const addScenario = useCallback(
     (scenario: Omit<WargameScenario, 'id' | 'updatedAt'>) => {
       const created: WargameScenario = {
@@ -1711,10 +1828,17 @@ export function useWorldStore(
 
   const deleteScenario = useCallback(
     (id: string) => {
-      commit((w) => ({
-        ...w,
-        scenarios: (w.scenarios || []).filter((s) => s.id !== id),
-      }));
+      commit((w) => {
+        const prevDismissed = w.dismissedSeedIds || {};
+        return {
+          ...w,
+          scenarios: (w.scenarios || []).filter((s) => s.id !== id),
+          dismissedSeedIds: {
+            ...prevDismissed,
+            scenarios: Array.from(new Set([...(prevDismissed.scenarios || []), id])),
+          },
+        };
+      });
       onNotify?.('Removed scenario');
     },
     [commit, onNotify]
@@ -1801,6 +1925,47 @@ export function useWorldStore(
     [updateActiveAge, onNotify]
   );
 
+  const addLibraryDoc = useCallback(
+    (doc: Omit<LibraryDocument, 'id' | 'updatedAt'> & { id?: string }) => {
+      const created: LibraryDocument = {
+        ...doc,
+        id: doc.id || makeId('doc'),
+        updatedAt: new Date().toISOString(),
+      };
+      commit((w) => ({
+        ...w,
+        libraryDocs: [created, ...(w.libraryDocs || []).filter((d) => d.id !== created.id)],
+      }));
+      onNotify?.(`Saved to Library: ${created.title}`);
+      return created;
+    },
+    [commit, onNotify]
+  );
+
+  const updateLibraryDoc = useCallback(
+    (id: string, patch: Partial<LibraryDocument>) => {
+      const now = new Date().toISOString();
+      commit((w) => ({
+        ...w,
+        libraryDocs: (w.libraryDocs || []).map((d) =>
+          d.id === id ? { ...d, ...patch, updatedAt: now } : d
+        ),
+      }));
+    },
+    [commit]
+  );
+
+  const deleteLibraryDoc = useCallback(
+    (id: string) => {
+      commit((w) => ({
+        ...w,
+        libraryDocs: (w.libraryDocs || []).filter((d) => d.id !== id),
+      }));
+      onNotify?.('Removed note from Library');
+    },
+    [commit, onNotify]
+  );
+
   return {
     world,
     activeAge,
@@ -1825,6 +1990,7 @@ export function useWorldStore(
     createAge,
     updateAgeGrowth,
     deleteAge,
+    restoreDismissedSeedAges,
     setActiveTurnIndex,
     createTurn,
     deleteTurn,
@@ -1877,6 +2043,9 @@ export function useWorldStore(
     addTimelineEvent,
     updateTimelineEvent,
     deleteTimelineEvent,
+    addLibraryDoc,
+    updateLibraryDoc,
+    deleteLibraryDoc,
     addScenario,
     updateScenario,
     deleteScenario,
@@ -1885,6 +2054,7 @@ export function useWorldStore(
     deleteSnapshot,
     exportWorldJson,
     importWorldJson,
+    mergeIntoAge,
     resetToBaseline,
   };
 }

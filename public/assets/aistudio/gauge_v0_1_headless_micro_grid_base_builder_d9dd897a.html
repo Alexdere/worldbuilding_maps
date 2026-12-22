@@ -1,0 +1,2879 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GAUGE // v0.1 — Headless Micro-Grid Base Builder</title>
+  <style>
+    :root {
+      --bg-void: #070a0f;
+      --bg-panel: rgba(11, 16, 24, 0.88);
+      --bg-card: rgba(16, 23, 35, 0.92);
+      --border-dim: #1c2636;
+      --border-bright: #2e3f58;
+      --text-main: #d8e2f0;
+      --text-dim: #7b8ca4;
+      --cyan: #4ce8ff;
+      --amber: #ffae42;
+      --emerald: #3ef09b;
+      --violet: #c084fc;
+      --coral: #ff5a6b;
+      --font-mono: 'JetBrains Mono', 'Fira Code', 'SFMono-Regular', 'Cascadia Code', 'Consolas', monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: var(--bg-void);
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Full-Viewport Interactive Canvas */
+    #viewport {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: rgba(7, 10, 15, 0.6); }
+    ::-webkit-scrollbar-thumb { background: var(--border-bright); border-radius: 3px; }
+
+    /* Glass Tactical HUD Panels */
+    .hud-glass {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-dim);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+    }
+
+    /* ==================== TOP COMMAND BAR ==================== */
+    #top-bar {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      height: 46px;
+      border-radius: 8px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      z-index: 20;
+      overflow-x: auto;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-right: 12px;
+      border-right: 1px solid var(--border-dim);
+      white-space: nowrap;
+    }
+
+    .brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 10px var(--cyan);
+    }
+
+    .brand-title {
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #f1f5f9;
+      font-size: 13px;
+    }
+
+    .res-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .res-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(7, 10, 15, 0.75);
+      border: 1px solid var(--border-dim);
+      border-radius: 6px;
+      padding: 4px 8px;
+      white-space: nowrap;
+    }
+
+    .res-label { font-weight: 700; font-size: 11px; }
+    .res-val { font-weight: 700; color: #f8fafc; min-width: 34px; text-align: right; }
+    .res-rate { font-size: 10px; min-width: 46px; text-align: right; opacity: 0.85; }
+
+    .c-amber { color: var(--amber); }
+    .c-cyan { color: var(--cyan); }
+    .c-emerald { color: var(--emerald); }
+    .c-violet { color: var(--violet); }
+    .c-coral { color: var(--coral); }
+    .c-dim { color: var(--text-dim); }
+
+    .controls-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .btn {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-main);
+      background: var(--bg-card);
+      border: 1px solid var(--border-dim);
+      border-radius: 6px;
+      padding: 5px 9px;
+      cursor: pointer;
+      transition: all 0.12s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      border-color: var(--border-bright);
+      background: #182334;
+      color: #ffffff;
+    }
+
+    .btn.active {
+      border-color: var(--cyan);
+      background: rgba(76, 232, 255, 0.14);
+      color: var(--cyan);
+    }
+
+    .btn-cyan { border-color: rgba(76, 232, 255, 0.45); color: var(--cyan); }
+    .btn-amber { border-color: rgba(255, 174, 66, 0.4); color: var(--amber); }
+    .btn-coral { border-color: rgba(255, 90, 107, 0.4); color: var(--coral); }
+
+    /* ==================== RIGHT COLLAPSIBLE TACTICAL PANEL ==================== */
+    #right-panel {
+      position: fixed;
+      top: 66px;
+      right: 10px;
+      bottom: 34px;
+      width: 280px;
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      z-index: 20;
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+
+    #right-panel.collapsed {
+      transform: translateX(292px);
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    #btn-toggle-panel {
+      position: fixed;
+      top: 66px;
+      right: 10px;
+      z-index: 21;
+      display: none;
+    }
+
+    #right-panel.collapsed + #btn-toggle-panel {
+      display: block;
+    }
+
+    .panel-section {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-dim);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+    }
+
+    .perf-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .perf-box {
+      background: rgba(7, 10, 15, 0.72);
+      border: 1px solid var(--border-dim);
+      border-radius: 5px;
+      padding: 4px 7px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+    }
+
+    .layer-toggles {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .layer-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-main);
+      cursor: pointer;
+      padding: 2px 4px;
+      border-radius: 4px;
+    }
+
+    .layer-toggle:hover { background: rgba(255, 255, 255, 0.04); }
+    .layer-toggle input { accent-color: var(--cyan); cursor: pointer; }
+
+    /* Node Inspector */
+    #inspector-body {
+      font-size: 11px;
+      line-height: 1.45;
+    }
+
+    .eff-bar-bg {
+      width: 100%;
+      height: 6px;
+      background: #121a26;
+      border-radius: 3px;
+      overflow: hidden;
+      margin: 4px 0 6px;
+    }
+
+    .eff-bar-fill {
+      height: 100%;
+      background: var(--emerald);
+      transition: width 0.15s ease;
+    }
+
+    /* Event Log */
+    .log-section {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 10px 12px;
+    }
+
+    #event-log {
+      flex: 1;
+      overflow-y: auto;
+      font-size: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    /* ==================== BOTTOM DOCK (BUILD PALETTE) ==================== */
+    #bottom-dock {
+      position: fixed;
+      bottom: 34px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: calc(100vw - 320px);
+      border-radius: 10px;
+      padding: 7px 8px;
+      display: flex;
+      align-items: stretch;
+      gap: 6px;
+      z-index: 20;
+      overflow-x: auto;
+    }
+
+    .dock-card {
+      font-family: var(--font-mono);
+      text-align: left;
+      min-width: 112px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-dim);
+      border-radius: 7px;
+      padding: 6px 8px;
+      color: var(--text-main);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      transition: all 0.12s ease;
+      flex-shrink: 0;
+    }
+
+    .dock-card:hover {
+      border-color: var(--cyan);
+      background: #162233;
+      transform: translateY(-2px);
+    }
+
+    .dock-card.active {
+      border-color: var(--cyan);
+      background: rgba(76, 232, 255, 0.15);
+      box-shadow: 0 0 14px rgba(76, 232, 255, 0.18);
+    }
+
+    .dock-card.tool-sm {
+      min-width: 74px;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+    }
+
+    .dock-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-weight: 700;
+      font-size: 11px;
+    }
+
+    .kbd {
+      font-size: 9px;
+      padding: 1px 4px;
+      border-radius: 3px;
+      background: #1c2636;
+      color: #94a3b8;
+    }
+
+    .dock-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 9.5px;
+      color: var(--text-dim);
+    }
+
+    .dock-desc {
+      font-size: 9px;
+      color: #9bb0cc;
+      white-space: nowrap;
+    }
+
+    /* ==================== FOOTER HINT BAR ==================== */
+    #footer-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 26px;
+      background: rgba(7, 10, 15, 0.92);
+      border-top: 1px solid var(--border-dim);
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--text-dim);
+      z-index: 20;
+    }
+
+    #footer-bar strong { color: #cbd5e1; }
+
+    /* Floating Ghost Rejection Tooltip */
+    #ghost-tooltip {
+      position: fixed;
+      pointer-events: none;
+      z-index: 30;
+      padding: 4px 8px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(15, 10, 14, 0.94);
+      border: 1px solid var(--coral);
+      color: var(--coral);
+      display: none;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.6);
+    }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 40;
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(11, 16, 24, 0.95);
+      border: 1px solid var(--cyan);
+      color: var(--cyan);
+      display: none;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.6);
+    }
+
+    /* ==================== CORE JSON MODAL ==================== */
+    #json-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(3, 5, 8, 0.78);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    #json-modal.open { display: flex; }
+
+    .modal-box {
+      width: 100%;
+      max-width: 780px;
+      max-height: 85vh;
+      background: #0c111a;
+      border: 1px solid var(--border-bright);
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 18px 50px rgba(0,0,0,0.75);
+    }
+
+    .modal-head {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-dim);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-stats {
+      padding: 8px 16px;
+      background: #070a0f;
+      border-bottom: 1px solid var(--border-dim);
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    .modal-body {
+      flex: 1;
+      overflow: auto;
+      padding: 14px 16px;
+      background: #05080c;
+    }
+
+    #json-pre {
+      user-select: text;
+      font-size: 11px;
+      line-height: 1.45;
+      color: #a5d8ff;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    @media (max-width: 900px) {
+      #bottom-dock {
+        left: 10px;
+        right: 10px;
+        transform: none;
+        max-width: none;
+      }
+      #right-panel { width: 240px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== FULL-VIEWPORT CANVAS ==================== -->
+  <div id="viewport">
+    <canvas id="game-canvas"></canvas>
+  </div>
+
+  <!-- ==================== TOP COMMAND BAR ==================== -->
+  <header id="top-bar" class="hud-glass">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span class="brand-title">GAUGE // v0.1</span>
+      </div>
+
+      <div class="res-group">
+        <div class="res-pill">
+          <span class="res-label c-amber">◆ ORE</span>
+          <span id="hud-ore" class="res-val">120</span>
+          <span id="hud-ore-rate" class="res-rate c-amber">+0.0/s</span>
+        </div>
+        <div class="res-pill">
+          <span class="res-label c-cyan">⚡ PWR</span>
+          <span id="hud-pwr" class="res-val" style="min-width:46px;">10/0</span>
+          <span id="hud-pwr-pct" class="res-rate c-emerald" style="min-width:34px;">100%</span>
+        </div>
+        <div class="res-pill">
+          <span class="res-label c-emerald">◈ ALY</span>
+          <span id="hud-alloy" class="res-val">0</span>
+          <span id="hud-alloy-rate" class="res-rate c-emerald">+0.0/s</span>
+        </div>
+        <div class="res-pill">
+          <span class="res-label c-violet">✦ RES</span>
+          <span id="hud-res" class="res-val">0</span>
+          <span id="hud-res-rate" class="res-rate c-violet">+0.0/s</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls-group">
+      <button id="btn-pause" class="btn" title="Space: Pause/Resume">⏸ PAUSE</button>
+      <button data-speed="1" class="btn btn-speed active">1x</button>
+      <button data-speed="2" class="btn btn-speed">2x</button>
+      <button data-speed="4" class="btn btn-speed">4x</button>
+      <span style="width:1px;height:20px;background:var(--border-dim);margin:0 3px;"></span>
+      <button id="btn-head-mode" class="btn btn-cyan" title="Shortcut: H">HEAD: ISO HYBRID [H]</button>
+      <button id="btn-json" class="btn btn-amber">{ } CORE JSON</button>
+      <button id="btn-new-map" class="btn">↻ NEW MAP</button>
+    </div>
+  </header>
+
+  <!-- ==================== RIGHT COLLAPSIBLE TACTICAL PANEL ==================== -->
+  <aside id="right-panel" class="hud-glass">
+    <!-- Render Performance & Layer Inspector -->
+    <div class="panel-section">
+      <div class="section-head">
+        <span>5-Layer Pipeline &amp; Perf</span>
+        <button id="btn-hide-panel" class="btn" style="padding:2px 6px;font-size:10px;">HIDE ▸</button>
+      </div>
+      <div class="perf-grid">
+        <div class="perf-box"><span class="c-dim">FPS</span><strong id="perf-fps" class="c-emerald">60</strong></div>
+        <div class="perf-box"><span class="c-dim">TICK</span><strong id="perf-tick" class="c-cyan">0000</strong></div>
+        <div class="perf-box"><span class="c-dim">L1 Terrain</span><strong id="perf-l1" class="c-amber">1</strong></div>
+        <div class="perf-box"><span class="c-dim">L2 Fields</span><strong id="perf-l2" class="c-cyan">1</strong></div>
+      </div>
+      <div class="layer-toggles">
+        <label class="layer-toggle"><span>L1: Terrain Slab (Baked)</span><input type="checkbox" data-layer="l1" checked></label>
+        <label class="layer-toggle"><span>L2: Fields &amp; Shadows</span><input type="checkbox" data-layer="l2" checked></label>
+        <label class="layer-toggle"><span>L3: Solids Atlas</span><input type="checkbox" data-layer="l3" checked></label>
+        <label class="layer-toggle"><span>L4: Elevated Conduits</span><input type="checkbox" data-layer="l4" checked></label>
+        <label class="layer-toggle"><span>L5: Terminal Billboards</span><input type="checkbox" data-layer="l5" checked></label>
+      </div>
+    </div>
+
+    <!-- Selected Node Inspector -->
+    <div class="panel-section">
+      <div class="section-head">
+        <span>Node Inspector</span>
+        <span id="insp-id" class="c-cyan">--</span>
+      </div>
+      <div id="inspector-body">
+        <div class="c-dim" style="text-align:center;padding:12px 4px;border:1px dashed var(--border-dim);border-radius:6px;">
+          Click any structure to inspect live state, efficiency &amp; links.
+        </div>
+      </div>
+    </div>
+
+    <!-- Membrane Event Log -->
+    <div class="log-section">
+      <div class="section-head">
+        <span>Membrane Event Bus</span>
+        <button id="btn-clear-log" class="btn" style="padding:1px 5px;font-size:9px;">CLR</button>
+      </div>
+      <div id="event-log"></div>
+    </div>
+  </aside>
+  <button id="btn-toggle-panel" class="btn hud-glass">◂ PANEL</button>
+
+  <!-- ==================== BOTTOM DOCK (BUILD PALETTE) ==================== -->
+  <nav id="bottom-dock" class="hud-glass">
+    <!-- Populated dynamically from BLUEPRINTS -->
+  </nav>
+
+  <!-- ==================== FOOTER HINT BAR ==================== -->
+  <footer id="footer-bar">
+    <div>
+      <strong>LMB:</strong> Place/Select &nbsp;•&nbsp;
+      <strong>RMB Drag / WASD:</strong> Pan &nbsp;•&nbsp;
+      <strong>Scroll:</strong> Zoom &nbsp;•&nbsp;
+      <strong>1-6:</strong> Build &nbsp;•&nbsp;
+      <strong>X:</strong> Demolish &nbsp;•&nbsp;
+      <strong>H:</strong> Swap Head &nbsp;•&nbsp;
+      <strong>Space:</strong> Pause
+    </div>
+    <div id="footer-coords">CELL: --, -- &nbsp;|&nbsp; ZOOM: 1.00x</div>
+  </footer>
+
+  <!-- Floating Tooltip & Toast -->
+  <div id="ghost-tooltip"></div>
+  <div id="toast"></div>
+
+  <!-- ==================== CORE JSON MODAL ==================== -->
+  <div id="json-modal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div>
+          <div style="font-weight:700;font-size:13px;color:#f8fafc;">Headless Core State Snapshot (<span class="c-cyan">WorldState</span>)</div>
+          <div class="c-dim" style="font-size:10px;margin-top:2px;">100% JSON-serializable. Zero references to canvas, colors, projection, or sprites.</div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button id="btn-copy-json" class="btn btn-cyan">Copy JSON</button>
+          <button id="btn-close-json" class="btn">Close</button>
+        </div>
+      </div>
+      <div id="modal-stats" class="modal-stats"></div>
+      <div class="modal-body">
+        <pre id="json-pre"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== JAVASCRIPT: STRICT 4-LAYER ARCHITECTURE ==================== -->
+  <script>
+    'use strict';
+
+    /* ==========================================================================
+     * MODULE 1: BLUEPRINTS (STATIC PURE DATA — ZERO GRAPHICS / COLORS)
+     * --------------------------------------------------------------------------
+     * Square footprints (2x2, 4x4, 6x6) guarantee Painter's Order (x + y)
+     * never encounters cyclic isometric overlap bugs.
+     * ========================================================================== */
+    const GRID_SIZE = 52;
+    const BASE_TICKS_PER_SEC = 5;
+
+    const TERRAIN = {
+      CHASM: 0,
+      GROUND: 1,
+      ORE: 2,
+      ROCK: 3
+    };
+
+    const BLUEPRINTS = {
+      command_core: {
+        id: 'command_core',
+        name: 'Command Core',
+        footprint: { w: 6, h: 6 },
+        placement: {
+          allowedTerrain: [TERRAIN.GROUND],
+          cost: { ore: 0 },
+          buildTicks: 1,
+          maxHp: 600,
+          indestructible: true
+        },
+        fields: [
+          { field: 'territory', radius: 15, strength: 1.0, falloff: 'flat' },
+          { field: 'power_aura', radius: 12, strength: 1.0, falloff: 'flat' }
+        ],
+        linking: {
+          autoLinkRadius: 14,
+          channels: { ore: 30, alloy: 20, power: 40 }
+        },
+        transducer: {
+          inputs: {},
+          outputs: { power: 10, ore: 1 },
+          sourceScope: 'global',
+          sinkScope: 'global',
+          isGlobalSinkFor: ['ore', 'alloy']
+        }
+      },
+      relay_pylon: {
+        id: 'relay_pylon',
+        name: 'Relay Pylon',
+        hotkey: '1',
+        summary: 'Extends Territory & Links',
+        footprint: { w: 2, h: 2 },
+        placement: {
+          allowedTerrain: [TERRAIN.GROUND],
+          requiredField: 'territory',
+          cost: { ore: 15 },
+          buildTicks: 10,
+          maxHp: 60
+        },
+        fields: [
+          { field: 'territory', radius: 13, strength: 1.0, falloff: 'flat' },
+          { field: 'power_aura', radius: 11, strength: 1.0, falloff: 'flat' }
+        ],
+        linking: {
+          autoLinkRadius: 13,
+          channels: { ore: 14, alloy: 10, power: 20 }
+        },
+        relayBufferCap: { ore: 28, alloy: 20 }
+      },
+      solar_array: {
+        id: 'solar_array',
+        name: 'Solar Array',
+        hotkey: '2',
+        summary: '+6 PWR • Power Aura',
+        footprint: { w: 4, h: 4 },
+        placement: {
+          allowedTerrain: [TERRAIN.GROUND],
+          requiredField: 'territory',
+          cost: { ore: 25 },
+          buildTicks: 16,
+          maxHp: 90
+        },
+        fields: [
+          { field: 'power_aura', radius: 8, strength: 1.0, falloff: 'flat' }
+        ],
+        transducer: {
+          inputs: {},
+          outputs: { power: 6 },
+          sourceScope: 'global',
+          sinkScope: 'global'
+        }
+      },
+      ore_extractor: {
+        id: 'ore_extractor',
+        name: 'Ore Extractor',
+        hotkey: '3',
+        summary: '-2 PWR → +4 ORE (Routed)',
+        footprint: { w: 4, h: 4 },
+        placement: {
+          allowedTerrain: [TERRAIN.GROUND, TERRAIN.ORE],
+          requireAnyCellTerrain: TERRAIN.ORE,
+          requiredField: 'territory',
+          cost: { ore: 35 },
+          buildTicks: 20,
+          maxHp: 130
+        },
+        linking: {
+          autoLinkRadius: 13,
+          channels: { ore: 12 }
+        },
+        transducer: {
+          inputs: { power: 2 },
+          outputs: { ore: 4 },
+          sourceScope: 'global',
+          sinkScope: 'local',
+          localCapacity: { ore: 24 },
+          fieldModifiers: [
+            { field: 'power_aura', mode: 'require', factor: 1.0 }
+          ]
+        }
+      },
+      thermal_foundry: {
+        id: 'thermal_foundry',
+        name: 'Thermal Foundry',
+        hotkey: '4',
+        summary: '-3 ORE -3 PWR → +2 ALY',
+        footprint: { w: 4, h: 4 },
+        placement: {
+          allowedTerrain: [TERRAIN.GROUND],
+          requiredField: 'territory',
+          cost: { ore: 50 },
+          buildTicks: 26,
+          maxHp: 170
+        },
+        fields: [
+          { field: 'heat', radius: 9, strength: 1.0, falloff: 'linear' }
+        ],
+        transducer: {
+          inputs: { ore: 3, power: 3 },
+          outputs: { alloy: 2 },
+          sourceScope: 'global',
+          sinkScope: 'global',
+          fieldModifiers: [
+            { field: 'power_aura', mode: 'require', factor: 1.0 },
+            { field: 'heat', mode: 'external_boost', factor: 0.20 }
+          ]
+        }
+      },
+      flux_reactor: {
+        id: 'flux_reactor',
+        name: 'Flux Reactor',
+        hotkey: '5',
+        summary: '-1 ALY → +20 PWR +Heat',
+        footprint: { w: 4, h: 4 },
+        placement: {
+          allowedTerrain: [TERRAIN.GROUND],
+          requiredField: 'territory',
+          cost: { ore: 40, alloy: 15 },
+          buildTicks: 30,
+          maxHp: 210
+        },
+        fields: [
+          { field: 'power_aura', radius: 15, strength: 1.0, falloff: 'flat' },
+          { field: 'heat', radius: 7, strength: 1.0, falloff: 'linear' }
+        ],
+        transducer: {
+          inputs: { alloy: 1 },
+          outputs: { power: 20 },
+          sourceScope: 'global',
+          sinkScope: 'global'
+        }
+      },
+      signal_lab: {
+        id: 'signal_lab',
+        name: 'Signal Lab',
+        hotkey: '6',
+        summary: '-2 ALY -4 PWR → +1.5 RES',
+        footprint: { w: 4, h: 4 },
+        placement: {
+          allowedTerrain: [TERRAIN.GROUND],
+          requiredField: 'territory',
+          cost: { ore: 60, alloy: 25 },
+          buildTicks: 35,
+          maxHp: 160
+        },
+        transducer: {
+          inputs: { alloy: 2, power: 4 },
+          outputs: { research: 1.5 },
+          sourceScope: 'global',
+          sinkScope: 'global',
+          fieldModifiers: [
+            { field: 'power_aura', mode: 'require', factor: 1.0 }
+          ]
+        }
+      }
+    };
+
+    const FIELD_IDS = ['territory', 'power_aura', 'heat'];
+
+    /* ==========================================================================
+     * MODULE 2: THE HEADLESS CORE (4-INVARIANT GAUGE)
+     * --------------------------------------------------------------------------
+     * 100% JSON-serializable WorldState. Zero canvas/color/DOM references.
+     * ========================================================================== */
+
+    // Mulberry32 deterministic PRNG for reproducible map seeds
+    function createRng(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0;
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function generateProceduralTerrain(size, seed) {
+      const rng = createRng(seed);
+      const terrain = new Array(size * size).fill(TERRAIN.GROUND);
+      const cx = Math.floor(size / 2);
+      const cy = Math.floor(size / 2);
+      const idx = (x, y) => y * size + x;
+
+      function paintCluster(bx, by, radius, type, density) {
+        const rCeil = Math.ceil(radius);
+        for (let dy = -rCeil; dy <= rCeil; dy++) {
+          for (let dx = -rCeil; dx <= rCeil; dx++) {
+            const nx = bx + dx;
+            const ny = by + dy;
+            if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+            const d = Math.hypot(dx, dy);
+            if (d <= radius && rng() < density * (1 - (d / (radius + 1.8)) * 0.45)) {
+              terrain[idx(nx, ny)] = type;
+            }
+          }
+        }
+      }
+
+      // 1. Edge & interior dramatic chasms
+      for (let i = 0; i < 8; i++) {
+        const angle = (i / 8) * Math.PI * 2 + rng() * 0.4;
+        const dist = 20 + rng() * 7;
+        const vx = Math.round(cx + Math.cos(angle) * dist);
+        const vy = Math.round(cy + Math.sin(angle) * dist);
+        paintCluster(vx, vy, 2.8 + rng() * 2.4, TERRAIN.CHASM, 0.88);
+      }
+      // 2 interior chasm fissures (outside core plateau)
+      for (let i = 0; i < 2; i++) {
+        const a = rng() * Math.PI * 2;
+        const d = 13 + rng() * 5;
+        paintCluster(Math.round(cx + Math.cos(a) * d), Math.round(cy + Math.sin(a) * d), 2.3, TERRAIN.CHASM, 0.85);
+      }
+
+      // 2. Rocky ridges
+      for (let i = 0; i < 14; i++) {
+        const rx = 3 + Math.floor(rng() * (size - 6));
+        const ry = 3 + Math.floor(rng() * (size - 6));
+        if (Math.hypot(rx - cx, ry - cy) < 10) continue;
+        paintCluster(rx, ry, 1.8 + rng() * 1.9, TERRAIN.ROCK, 0.78);
+      }
+
+      // 3. Guaranteed 2 rich ore veins inside initial Command Core territory
+      const a0 = rng() * Math.PI * 2;
+      const a1 = a0 + Math.PI * (0.75 + rng() * 0.5);
+      const nearVeins = [
+        [Math.round(cx + Math.cos(a0) * 10.5), Math.round(cy + Math.sin(a0) * 10.5)],
+        [Math.round(cx + Math.cos(a1) * 11.5), Math.round(cy + Math.sin(a1) * 11.5)]
+      ];
+      for (const [ox, oy] of nearVeins) {
+        paintCluster(ox, oy, 2.5, TERRAIN.ORE, 0.92);
+      }
+
+      // 4. Outer ring ore veins (encourage Relay Pylon expansion)
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + rng() * 0.35;
+        const d = 17 + rng() * 6;
+        const ox = Math.max(4, Math.min(size - 5, Math.round(cx + Math.cos(a) * d)));
+        const oy = Math.max(4, Math.min(size - 5, Math.round(cy + Math.sin(a) * d)));
+        paintCluster(ox, oy, 2.7 + rng() * 1.1, TERRAIN.ORE, 0.90);
+      }
+
+      // 5. Clear central plateau for Command Core
+      for (let y = cy - 6; y <= cy + 6; y++) {
+        for (let x = cx - 6; x <= cx + 6; x++) {
+          if (Math.hypot(x - cx, y - cy) <= 6.2) {
+            terrain[idx(x, y)] = TERRAIN.GROUND;
+          }
+        }
+      }
+
+      return terrain;
+    }
+
+    function createInitialWorld(seed = Math.floor(Math.random() * 999999)) {
+      const terrain = generateProceduralTerrain(GRID_SIZE, seed);
+      const occupancy = new Array(GRID_SIZE * GRID_SIZE).fill(null);
+
+      const world = {
+        seed,
+        tick: 0,
+        nextEntitySeq: 1,
+        grid: {
+          width: GRID_SIZE,
+          height: GRID_SIZE,
+          terrain,
+          occupancy
+        },
+        nodes: {},
+        links: {},
+        hopDistances: {},
+        globalPool: {
+          ore: 120,
+          alloy: 0,
+          research: 0
+        },
+        powerStats: {
+          produced: 10,
+          consumed: 0,
+          ratio: 1.0
+        },
+        netRates: {
+          ore: 1,
+          alloy: 0,
+          research: 0,
+          power: 10
+        },
+        topologyDirty: true
+      };
+
+      // Place Command Core at exact center
+      const coreBp = BLUEPRINTS.command_core;
+      const sx = Math.floor(GRID_SIZE / 2 - coreBp.footprint.w / 2);
+      const sy = Math.floor(GRID_SIZE / 2 - coreBp.footprint.h / 2);
+      const coreId = 'node_0';
+
+      world.nodes[coreId] = {
+        id: coreId,
+        blueprintId: 'command_core',
+        x: sx,
+        y: sy,
+        state: 'active',
+        enabled: true,
+        hp: coreBp.placement.maxHp,
+        buildProgress: coreBp.placement.buildTicks,
+        efficiency: 1.0,
+        heatBoost: 0,
+        localBuffer: { ore: 0, alloy: 0 },
+        stallReason: null
+      };
+
+      for (let dy = 0; dy < coreBp.footprint.h; dy++) {
+        for (let dx = 0; dx < coreBp.footprint.w; dx++) {
+          world.grid.occupancy[(sy + dy) * GRID_SIZE + (sx + dx)] = coreId;
+        }
+      }
+
+      return world;
+    }
+
+    function createFieldCache(size) {
+      const fields = {};
+      for (const f of FIELD_IDS) fields[f] = new Float32Array(size * size);
+      return { width: size, height: size, fields };
+    }
+
+    function getNodeCenter(node) {
+      const bp = BLUEPRINTS[node.blueprintId];
+      return {
+        cx: node.x + bp.footprint.w / 2,
+        cy: node.y + bp.footprint.h / 2
+      };
+    }
+
+    function validatePlacement(world, cache, blueprintId, x, y) {
+      const bp = BLUEPRINTS[blueprintId];
+      if (!bp) return { valid: false, reason: 'Unknown blueprint' };
+      const { w, h } = bp.footprint;
+      if (x < 0 || y < 0 || x + w > world.grid.width || y + h > world.grid.height) {
+        return { valid: false, reason: 'Out of bounds' };
+      }
+
+      for (const [res, amt] of Object.entries(bp.placement.cost)) {
+        if ((world.globalPool[res] || 0) < amt) {
+          return { valid: false, reason: `Need ${amt} ${res.toUpperCase()}` };
+        }
+      }
+
+      let hasReqTerrain = bp.placement.requireAnyCellTerrain === undefined;
+      let inReqField = !bp.placement.requiredField;
+
+      for (let dy = 0; dy < h; dy++) {
+        for (let dx = 0; dx < w; dx++) {
+          const i = (y + dy) * world.grid.width + (x + dx);
+          if (world.grid.occupancy[i] !== null) {
+            return { valid: false, reason: 'Space occupied' };
+          }
+          const t = world.grid.terrain[i];
+          if (!bp.placement.allowedTerrain.includes(t)) {
+            return { valid: false, reason: t === TERRAIN.CHASM ? 'Chasm' : 'Blocked by rock' };
+          }
+          if (t === bp.placement.requireAnyCellTerrain) hasReqTerrain = true;
+          if (bp.placement.requiredField && cache.fields[bp.placement.requiredField][i] > 0) {
+            inReqField = true;
+          }
+        }
+      }
+
+      if (!inReqField) return { valid: false, reason: 'Outside territory field' };
+      if (!hasReqTerrain) return { valid: false, reason: 'Must overlap ore vein' };
+      return { valid: true, reason: null };
+    }
+
+    function rebuildFieldsAndLinks(world, cache) {
+      const { width, height } = world.grid;
+      for (const f of FIELD_IDS) cache.fields[f].fill(0);
+
+      const onlineNodes = Object.values(world.nodes).filter(
+        n => n.state === 'active' || n.state === 'stalled'
+      );
+
+      // 1. Rasterize FieldEmitters into Float32Arrays
+      for (const node of onlineNodes) {
+        const bp = BLUEPRINTS[node.blueprintId];
+        if (!bp.fields) continue;
+        const { cx, cy } = getNodeCenter(node);
+
+        for (const em of bp.fields) {
+          const arr = cache.fields[em.field];
+          const r = em.radius;
+          const minX = Math.max(0, Math.floor(cx - r));
+          const maxX = Math.min(width - 1, Math.ceil(cx + r));
+          const minY = Math.max(0, Math.floor(cy - r));
+          const maxY = Math.min(height - 1, Math.ceil(cy + r));
+
+          for (let y = minY; y <= maxY; y++) {
+            for (let x = minX; x <= maxX; x++) {
+              const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
+              if (d <= r) {
+                const val = em.falloff === 'flat' ? em.strength : em.strength * (1 - d / r);
+                const i = y * width + x;
+                if (val > arr[i]) arr[i] = val;
+              }
+            }
+          }
+        }
+      }
+
+      // 2. Implicit Auto-Linking & BFS shortest-hop routing toward command_core
+      const linkable = onlineNodes.filter(n => BLUEPRINTS[n.blueprintId].linking);
+      const adj = {};
+      for (const n of linkable) adj[n.id] = [];
+
+      const pairs = [];
+      for (let i = 0; i < linkable.length; i++) {
+        for (let j = i + 1; j < linkable.length; j++) {
+          const a = linkable[i];
+          const b = linkable[j];
+          const bpA = BLUEPRINTS[a.blueprintId];
+          const bpB = BLUEPRINTS[b.blueprintId];
+          const ca = getNodeCenter(a);
+          const cb = getNodeCenter(b);
+          const d = Math.hypot(ca.cx - cb.cx, ca.cy - cb.cy);
+          const maxR = Math.min(bpA.linking.autoLinkRadius, bpB.linking.autoLinkRadius);
+
+          if (d <= maxR) {
+            const shared = [];
+            for (const res of Object.keys(bpA.linking.channels)) {
+              if (bpB.linking.channels[res]) {
+                shared.push({
+                  res,
+                  cap: Math.min(bpA.linking.channels[res], bpB.linking.channels[res])
+                });
+              }
+            }
+            if (shared.length > 0) {
+              adj[a.id].push(b.id);
+              adj[b.id].push(a.id);
+              pairs.push({ a, b, d, shared });
+            }
+          }
+        }
+      }
+
+      // BFS from node_0 (command_core)
+      const hops = {};
+      const q = [];
+      if (world.nodes['node_0']) {
+        hops['node_0'] = 0;
+        q.push('node_0');
+      }
+      while (q.length > 0) {
+        const cur = q.shift();
+        const nd = hops[cur] + 1;
+        for (const nb of (adj[cur] || [])) {
+          if (hops[nb] === undefined) {
+            hops[nb] = nd;
+            q.push(nb);
+          }
+        }
+      }
+      world.hopDistances = hops;
+
+      // Orient FlowLinks downhill toward command_core
+      const nextLinks = {};
+      const coreCenter = world.nodes['node_0'] ? getNodeCenter(world.nodes['node_0']) : { cx: 26, cy: 26 };
+
+      for (const { a, b, d, shared } of pairs) {
+        const ha = hops[a.id] ?? 999;
+        const hb = hops[b.id] ?? 999;
+        let from = a, to = b;
+        if (ha < hb) { from = b; to = a; }
+        else if (ha === hb) {
+          const da = Math.hypot(getNodeCenter(a).cx - coreCenter.cx, getNodeCenter(a).cy - coreCenter.cy);
+          const db = Math.hypot(getNodeCenter(b).cx - coreCenter.cx, getNodeCenter(b).cy - coreCenter.cy);
+          if (da < db) { from = b; to = a; }
+        }
+
+        // Primary channel selection (prefer ore, else power)
+        const primary = shared.find(s => s.res === 'ore') || shared[0];
+        const linkId = `lnk_${from.id}_${to.id}_${primary.res}`;
+        const prev = world.links[linkId];
+        nextLinks[linkId] = {
+          id: linkId,
+          fromId: from.id,
+          toId: to.id,
+          resource: primary.res,
+          capacity: primary.cap,
+          activeFlow: prev ? prev.activeFlow : 0,
+          distance: Number(d.toFixed(2))
+        };
+      }
+
+      world.links = nextLinks;
+    }
+
+    function stepTick(world, cache, commandQueue, eventOut) {
+      let layoutChanged = false;
+
+      // PHASE 1: Validate & Execute Commands
+      while (commandQueue.length > 0) {
+        const cmd = commandQueue.shift();
+        if (cmd.type === 'PLACE_NODE') {
+          const check = validatePlacement(world, cache, cmd.blueprintId, cmd.x, cmd.y);
+          if (!check.valid) {
+            eventOut.push({ type: 'COMMAND_REJECTED', tick: world.tick, reason: check.reason });
+            continue;
+          }
+          const bp = BLUEPRINTS[cmd.blueprintId];
+          for (const [res, amt] of Object.entries(bp.placement.cost)) {
+            world.globalPool[res] = Number(((world.globalPool[res] || 0) - amt).toFixed(3));
+          }
+          const entityId = `node_${world.nextEntitySeq++}`;
+          world.nodes[entityId] = {
+            id: entityId,
+            blueprintId: cmd.blueprintId,
+            x: cmd.x,
+            y: cmd.y,
+            state: 'constructing',
+            enabled: true,
+            hp: bp.placement.maxHp,
+            buildProgress: 0,
+            efficiency: 0,
+            heatBoost: 0,
+            localBuffer: { ore: 0, alloy: 0 },
+            stallReason: null
+          };
+          for (let dy = 0; dy < bp.footprint.h; dy++) {
+            for (let dx = 0; dx < bp.footprint.w; dx++) {
+              world.grid.occupancy[(cmd.y + dy) * world.grid.width + (cmd.x + dx)] = entityId;
+            }
+          }
+          world.topologyDirty = true;
+          layoutChanged = true;
+          eventOut.push({
+            type: 'NODE_PLACED',
+            tick: world.tick,
+            entityId,
+            blueprintId: cmd.blueprintId,
+            x: cmd.x,
+            y: cmd.y
+          });
+        } else if (cmd.type === 'REMOVE_NODE') {
+          const node = world.nodes[cmd.entityId];
+          if (!node) continue;
+          const bp = BLUEPRINTS[node.blueprintId];
+          if (bp.placement.indestructible) {
+            eventOut.push({ type: 'COMMAND_REJECTED', tick: world.tick, reason: 'Command Core is indestructible' });
+            continue;
+          }
+          for (const [res, amt] of Object.entries(bp.placement.cost)) {
+            world.globalPool[res] = Number(((world.globalPool[res] || 0) + Math.floor(amt * 0.5)).toFixed(3));
+          }
+          for (let dy = 0; dy < bp.footprint.h; dy++) {
+            for (let dx = 0; dx < bp.footprint.w; dx++) {
+              world.grid.occupancy[(node.y + dy) * world.grid.width + (node.x + dx)] = null;
+            }
+          }
+          delete world.nodes[cmd.entityId];
+          world.topologyDirty = true;
+          layoutChanged = true;
+          eventOut.push({ type: 'NODE_REMOVED', tick: world.tick, entityId: cmd.entityId });
+        } else if (cmd.type === 'TOGGLE_NODE') {
+          const node = world.nodes[cmd.entityId];
+          if (node && !BLUEPRINTS[node.blueprintId].placement.indestructible) {
+            node.enabled = cmd.enabled;
+          }
+        }
+      }
+
+      // PHASE 2: Lifecycle & Construction
+      for (const node of Object.values(world.nodes)) {
+        if (node.state === 'constructing') {
+          const bp = BLUEPRINTS[node.blueprintId];
+          node.buildProgress += 1;
+          if (node.buildProgress >= bp.placement.buildTicks) {
+            node.state = 'active';
+            node.efficiency = 1.0;
+            world.topologyDirty = true;
+            layoutChanged = true;
+            eventOut.push({
+              type: 'NODE_COMPLETED',
+              tick: world.tick,
+              entityId: node.id,
+              blueprintId: node.blueprintId
+            });
+          }
+        }
+      }
+
+      // PHASE 3: Lazy Topology & Field Projection
+      if (world.topologyDirty) {
+        rebuildFieldsAndLinks(world, cache);
+        world.topologyDirty = false;
+        layoutChanged = true;
+      }
+
+      // PHASE 4: Flow & Transduction Solver
+      world.netRates = { ore: 0, alloy: 0, research: 0, power: 0 };
+      for (const link of Object.values(world.links)) link.activeFlow = 0;
+
+      // 4A. Power Balance (flux_reactor only produces power if alloy available)
+      let pProd = 0;
+      let pCons = 0;
+      for (const node of Object.values(world.nodes)) {
+        if (node.state === 'constructing' || !node.enabled) continue;
+        const bp = BLUEPRINTS[node.blueprintId];
+        if (!bp.transducer) continue;
+        if (bp.transducer.outputs.power) {
+          // Check if power generator has fuel input (e.g. flux_reactor needs alloy)
+          let fuelOk = true;
+          for (const [res, req] of Object.entries(bp.transducer.inputs)) {
+            if (res !== 'power' && (world.globalPool[res] || 0) < req * 0.1) fuelOk = false;
+          }
+          if (fuelOk) pProd += bp.transducer.outputs.power;
+        }
+        if (bp.transducer.inputs.power) {
+          pCons += bp.transducer.inputs.power;
+        }
+      }
+
+      const powerRatio = pCons > 0 ? Math.min(1.0, pProd / pCons) : 1.0;
+      world.powerStats = { produced: pProd, consumed: pCons, ratio: Number(powerRatio.toFixed(3)) };
+      world.netRates.power = pProd - pCons;
+
+      // 4B. Downhill Local Link Transport (furthest hop -> command_core)
+      const linksByFrom = {};
+      for (const link of Object.values(world.links)) {
+        if (!linksByFrom[link.fromId]) linksByFrom[link.fromId] = [];
+        linksByFrom[link.fromId].push(link);
+      }
+
+      const sortedIds = Object.keys(world.nodes).sort(
+        (a, b) => (world.hopDistances[b] ?? 999) - (world.hopDistances[a] ?? 999)
+      );
+
+      for (const nid of sortedIds) {
+        const node = world.nodes[nid];
+        if (node.state === 'constructing') continue;
+        const outLinks = linksByFrom[nid];
+        if (!outLinks) continue;
+
+        for (const link of outLinks) {
+          const res = link.resource;
+          if (res === 'power') continue;
+          const avail = node.localBuffer[res] || 0;
+          if (avail <= 0) continue;
+
+          const target = world.nodes[link.toId];
+          if (!target || target.state === 'constructing') continue;
+          const hFrom = world.hopDistances[nid] ?? 999;
+          const hTo = world.hopDistances[link.toId] ?? 999;
+          if (hTo >= hFrom && target.blueprintId !== 'command_core') continue;
+
+          const tBp = BLUEPRINTS[target.blueprintId];
+          const isSink = tBp.transducer?.isGlobalSinkFor?.includes(res);
+          let maxAccept = link.capacity;
+          if (!isSink) {
+            const cap = tBp.relayBufferCap?.[res] ?? tBp.transducer?.localCapacity?.[res] ?? 0;
+            maxAccept = Math.min(maxAccept, Math.max(0, cap - (target.localBuffer[res] || 0)));
+          }
+
+          const moved = Math.min(avail, maxAccept);
+          if (moved > 0) {
+            node.localBuffer[res] = Number((node.localBuffer[res] - moved).toFixed(3));
+            link.activeFlow = Number(moved.toFixed(2));
+            if (isSink) {
+              world.globalPool[res] = Number(((world.globalPool[res] || 0) + moved).toFixed(3));
+              world.netRates[res] = Number(((world.netRates[res] || 0) + moved).toFixed(2));
+            } else {
+              target.localBuffer[res] = Number(((target.localBuffer[res] || 0) + moved).toFixed(3));
+            }
+          }
+        }
+      }
+
+      // 4C. Node Transduction
+      const activeHeatNodes = Object.values(world.nodes).filter(
+        n => n.state !== 'constructing' && n.enabled && BLUEPRINTS[n.blueprintId].fields?.some(f => f.field === 'heat')
+      );
+
+      for (const node of Object.values(world.nodes)) {
+        if (node.state === 'constructing') continue;
+        const bp = BLUEPRINTS[node.blueprintId];
+        const prevState = node.state;
+
+        if (!node.enabled) {
+          node.state = 'stalled';
+          node.efficiency = 0;
+          node.stallReason = 'PAUSED';
+          if (prevState !== node.state) {
+            eventOut.push({ type: 'NODE_STATE_CHANGED', tick: world.tick, entityId: node.id, to: 'stalled', reason: 'PAUSED' });
+          }
+          continue;
+        }
+
+        if (!bp.transducer) {
+          node.state = 'active';
+          node.efficiency = 1.0;
+          node.stallReason = null;
+          continue;
+        }
+
+        const tr = bp.transducer;
+        const { cx, cy } = getNodeCenter(node);
+        const centerIdx = Math.floor(cy) * world.grid.width + Math.floor(cx);
+
+        let missingField = false;
+        let multiplier = 1.0;
+        node.heatBoost = 0;
+
+        if (tr.fieldModifiers) {
+          for (const mod of tr.fieldModifiers) {
+            if (mod.mode === 'require') {
+              if ((cache.fields[mod.field][centerIdx] || 0) <= 0) missingField = true;
+            } else if (mod.mode === 'external_boost' && mod.field === 'heat') {
+              // Check overlapping heat from OTHER active buildings
+              let hasExternalHeat = false;
+              for (const other of activeHeatNodes) {
+                if (other.id === node.id) continue;
+                const oBp = BLUEPRINTS[other.blueprintId];
+                const hEm = oBp.fields.find(f => f.field === 'heat');
+                const oc = getNodeCenter(other);
+                if (Math.hypot(cx - oc.cx, cy - oc.cy) <= hEm.radius) {
+                  hasExternalHeat = true;
+                  break;
+                }
+              }
+              if (hasExternalHeat) {
+                multiplier += mod.factor;
+                node.heatBoost = mod.factor;
+              }
+            }
+          }
+        }
+
+        if (missingField) {
+          node.state = 'stalled';
+          node.efficiency = 0;
+          node.stallReason = 'NO PWR AURA';
+        } else if (tr.inputs.power && powerRatio <= 0) {
+          node.state = 'stalled';
+          node.efficiency = 0;
+          node.stallReason = 'NO PWR';
+        } else {
+          let inputRatio = tr.inputs.power ? powerRatio : 1.0;
+          let missingRes = null;
+
+          for (const [res, req] of Object.entries(tr.inputs)) {
+            if (res === 'power') continue;
+            const avail = world.globalPool[res] || 0;
+            if (avail < req * 0.1) {
+              missingRes = res.toUpperCase();
+              inputRatio = 0;
+              break;
+            }
+            inputRatio = Math.min(inputRatio, avail / req);
+          }
+
+          if (missingRes) {
+            node.state = 'stalled';
+            node.efficiency = 0;
+            node.stallReason = `NO ${missingRes}`;
+          } else {
+            let outputFull = false;
+            if (tr.sinkScope === 'local') {
+              for (const [res, cap] of Object.entries(tr.localCapacity || {})) {
+                if ((node.localBuffer[res] || 0) >= cap - 0.05) outputFull = true;
+              }
+            }
+
+            if (outputFull) {
+              node.state = 'stalled';
+              node.efficiency = 0;
+              node.stallReason = 'OUT FULL';
+            } else {
+              for (const [res, req] of Object.entries(tr.inputs)) {
+                if (res === 'power') continue;
+                const used = req * inputRatio;
+                world.globalPool[res] = Math.max(0, Number((world.globalPool[res] - used).toFixed(3)));
+                world.netRates[res] = Number(((world.netRates[res] || 0) - used).toFixed(2));
+              }
+              for (const [res, outAmt] of Object.entries(tr.outputs)) {
+                if (res === 'power') continue;
+                const produced = outAmt * inputRatio * multiplier;
+                if (tr.sinkScope === 'local') {
+                  const cap = tr.localCapacity?.[res] ?? 999;
+                  node.localBuffer[res] = Math.min(cap, Number(((node.localBuffer[res] || 0) + produced).toFixed(3)));
+                } else {
+                  world.globalPool[res] = Number(((world.globalPool[res] || 0) + produced).toFixed(3));
+                  world.netRates[res] = Number(((world.netRates[res] || 0) + produced).toFixed(2));
+                }
+              }
+              node.state = 'active';
+              node.efficiency = Number((inputRatio * multiplier).toFixed(2));
+              node.stallReason = null;
+            }
+          }
+        }
+
+        if (prevState !== node.state) {
+          eventOut.push({
+            type: 'NODE_STATE_CHANGED',
+            tick: world.tick,
+            entityId: node.id,
+            to: node.state,
+            reason: node.stallReason || 'ONLINE'
+          });
+        }
+      }
+
+      world.tick += 1;
+      return layoutChanged;
+    }
+
+    /* ==========================================================================
+     * MODULE 3: THE MEMBRANE (COMMANDS IN, EVENTS & READ-ONLY SNAPSHOTS OUT)
+     * ========================================================================== */
+    const Membrane = (() => {
+      let world = createInitialWorld();
+      let cache = createFieldCache(GRID_SIZE);
+      const commandQueue = [];
+      const eventStream = [];
+
+      rebuildFieldsAndLinks(world, cache);
+      world.topologyDirty = false;
+
+      return {
+        dispatch(cmd) {
+          if (cmd.type === 'RESET_WORLD') {
+            world = createInitialWorld(cmd.seed);
+            cache = createFieldCache(GRID_SIZE);
+            commandQueue.length = 0;
+            eventStream.length = 0;
+            rebuildFieldsAndLinks(world, cache);
+            world.topologyDirty = false;
+            eventStream.push({ type: 'WORLD_RESET', tick: 0, seed: world.seed });
+            return true;
+          }
+          commandQueue.push(cmd);
+          return false;
+        },
+        step() {
+          return stepTick(world, cache, commandQueue, eventStream);
+        },
+        getView() {
+          return { world, fields: cache };
+        },
+        queryPlacement(blueprintId, x, y) {
+          return validatePlacement(world, cache, blueprintId, x, y);
+        },
+        drainEvents() {
+          return eventStream.splice(0, eventStream.length);
+        }
+      };
+    })();
+
+    /* ==========================================================================
+     * MODULE 4: THE HYBRID HEAD (5-LAYER ISO 2.5D PIPELINE + ASCII TERMINAL)
+     * --------------------------------------------------------------------------
+     * Strictly read-only projection of Membrane.getView().
+     * ========================================================================== */
+
+    // Visual Registry (Strictly outside Core)
+    const VISUAL_META = {
+      command_core:    { code: 'CMD', roofZ: 54, accent: '#4ce8ff', base: '#152436', ascii: ['╔════╗','║┌──┐║','║│◈◈│║','║│◈◈│║','║└──┘║','╚════╝'] },
+      relay_pylon:     { code: 'PYL', roofZ: 34, accent: '#4ce8ff', base: '#122233', ascii: ['┌┐','└┘'] },
+      solar_array:     { code: 'SOL', roofZ: 18, accent: '#38bdf8', base: '#112238', ascii: ['╔══╗','║//║','║//║','╚══╝'] },
+      ore_extractor:   { code: 'EXT', roofZ: 32, accent: '#ffae42', base: '#2b1e12', ascii: ['╔══╗','║▒▒║','║▒▒║','╚══╝'] },
+      thermal_foundry: { code: 'FND', roofZ: 36, accent: '#ff7b42', base: '#2c1816', ascii: ['╔══╗','║▓▓║','║◈◈║','╚══╝'] },
+      flux_reactor:    { code: 'FLX', roofZ: 42, accent: '#3ef09b', base: '#102820', ascii: ['╔══╗','║◎◎║','║⚡⚡║','╚══╝'] },
+      signal_lab:      { code: 'LAB', roofZ: 40, accent: '#c084fc', base: '#231632', ascii: ['╔══╗','║✦✦║','║══║','╚══╝'] }
+    };
+
+    // Isometric Projection Constants (2:1 Dimetric)
+    const TILE_W = 24;
+    const TILE_H = 12;
+    const HALF_W = TILE_W / 2;
+    const HALF_H = TILE_H / 2;
+
+    // Offscreen Cache Dimensions for 52x52 Diamond Slab + Rim + Tall Roof Margin
+    const SLAB_PAD_X = 90;
+    const SLAB_PAD_TOP = 110;
+    const SLAB_PAD_BOT = 90;
+    const SLAB_CANVAS_W = GRID_SIZE * TILE_W + SLAB_PAD_X * 2;
+    const SLAB_CANVAS_H = GRID_SIZE * TILE_H + SLAB_PAD_TOP + SLAB_PAD_BOT;
+    const SLAB_ORIGIN_X = SLAB_CANVAS_W / 2;
+    const SLAB_ORIGIN_Y = SLAB_PAD_TOP;
+
+    // Forward 2:1 Isometric Projection (Local Slab Space)
+    function isoLocal(gx, gy, z = 0) {
+      return {
+        x: SLAB_ORIGIN_X + (gx - gy) * HALF_W,
+        y: SLAB_ORIGIN_Y + (gx + gy) * HALF_H - z
+      };
+    }
+
+    // Head State
+    const Head = {
+      mode: 'ISO', // 'ISO' | 'ASCII'
+      activeTool: 'SELECT', // 'SELECT' | 'DEMOLISH' | blueprintId
+      selectedNodeId: 'node_0',
+      hoverCell: null,
+      paused: false,
+      speed: 1,
+      animTime: 0,
+      layers: { l1: true, l2: true, l3: true, l4: true, l5: true },
+      stats: { fps: 60, l1Draws: 0, l2Draws: 0 },
+      cam: {
+        x: SLAB_ORIGIN_X,
+        y: SLAB_ORIGIN_Y + (GRID_SIZE * TILE_H) / 2,
+        zoom: 1.0
+      },
+      panDrag: null,
+      keys: {}
+    };
+
+    // World <-> Screen Coordinate Transforms
+    function slabToScreen(sx, sy) {
+      return {
+        x: (sx - Head.cam.x) * Head.cam.zoom + canvasCssW / 2,
+        y: (sy - Head.cam.y) * Head.cam.zoom + canvasCssH / 2
+      };
+    }
+
+    function screenToSlab(px, py) {
+      return {
+        x: (px - canvasCssW / 2) / Head.cam.zoom + Head.cam.x,
+        y: (py - canvasCssH / 2) / Head.cam.zoom + Head.cam.y
+      };
+    }
+
+    // Exact O(1) Inverse 2:1 Isometric Picking
+    function screenToGridIso(px, py) {
+      const s = screenToSlab(px, py);
+      const dx = s.x - SLAB_ORIGIN_X;
+      const dy = s.y - SLAB_ORIGIN_Y;
+      const gx = Math.floor((dy / HALF_H + dx / HALF_W) / 2);
+      const gy = Math.floor((dy / HALF_H - dx / HALF_W) / 2);
+      if (gx < 0 || gy < 0 || gx >= GRID_SIZE || gy >= GRID_SIZE) return null;
+      return { x: gx, y: gy };
+    }
+
+    function projectGridToScreen(gx, gy, z = 0) {
+      const p = isoLocal(gx, gy, z);
+      return slabToScreen(p.x, p.y);
+    }
+
+    /* --------------------------------------------------------------------------
+     * STARTUP PROCEDURAL TEXTURE ATLAS BAKER (Layer 3 Solids)
+     * Pre-renders beveled / slice-stacked 2:1 isometric sprites for every
+     * (blueprintId, state) onto an offscreen canvas so gameplay just stamps!
+     * -------------------------------------------------------------------------- */
+    const Atlas = {
+      canvas: document.createElement('canvas'),
+      entries: {} // key: `${bpId}_${state}` -> { sx, sy, sw, sh, anchorX, anchorY }
+    };
+
+    function drawIsoBox(c, ox, oy, wCells, hCells, zBase, zHeight, topCol, leftCol, rightCol, strokeCol) {
+      const p0 = { x: ox, y: oy - zBase };
+      const p1 = { x: ox + wCells * HALF_W, y: oy + wCells * HALF_H - zBase };
+      const p2 = { x: ox + (wCells - hCells) * HALF_W, y: oy + (wCells + hCells) * HALF_H - zBase };
+      const p3 = { x: ox - hCells * HALF_W, y: oy + hCells * HALF_H - zBase };
+
+      const t0 = { x: p0.x, y: p0.y - zHeight };
+      const t1 = { x: p1.x, y: p1.y - zHeight };
+      const t2 = { x: p2.x, y: p2.y - zHeight };
+      const t3 = { x: p3.x, y: p3.y - zHeight };
+
+      // Left-facing wall (south-west)
+      c.fillStyle = leftCol;
+      c.beginPath();
+      c.moveTo(p3.x, p3.y); c.lineTo(p2.x, p2.y); c.lineTo(t2.x, t2.y); c.lineTo(t3.x, t3.y);
+      c.closePath(); c.fill();
+
+      // Right-facing wall (south-east, deeper shadow)
+      c.fillStyle = rightCol;
+      c.beginPath();
+      c.moveTo(p2.x, p2.y); c.lineTo(p1.x, p1.y); c.lineTo(t1.x, t1.y); c.lineTo(t2.x, t2.y);
+      c.closePath(); c.fill();
+
+      // Top face
+      c.fillStyle = topCol;
+      c.beginPath();
+      c.moveTo(t0.x, t0.y); c.lineTo(t1.x, t1.y); c.lineTo(t2.x, t2.y); c.lineTo(t3.x, t3.y);
+      c.closePath(); c.fill();
+
+      // Crisp architectural rim highlight
+      if (strokeCol) {
+        c.strokeStyle = strokeCol;
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(t3.x, t3.y); c.lineTo(t0.x, t0.y); c.lineTo(t1.x, t1.y);
+        c.stroke();
+      }
+    }
+
+    function bakeBuildingAtlas() {
+      const states = ['active', 'stalled', 'constructing', 'disabled'];
+      const bpIds = Object.keys(BLUEPRINTS);
+      const cellW = 190;
+      const cellH = 170;
+
+      Atlas.canvas.width = cellW * states.length;
+      Atlas.canvas.height = cellH * bpIds.length;
+      const c = Atlas.canvas.getContext('2d');
+      c.clearRect(0, 0, Atlas.canvas.width, Atlas.canvas.height);
+
+      bpIds.forEach((bpId, row) => {
+        const bp = BLUEPRINTS[bpId];
+        const meta = VISUAL_META[bpId];
+        const w = bp.footprint.w;
+        const h = bp.footprint.h;
+
+        states.forEach((st, col) => {
+          const sx = col * cellW;
+          const sy = row * cellH;
+          const anchorX = Math.floor(cellW / 2);
+          const anchorY = 82; // Top corner (0,0) of footprint inside sprite cell
+
+          c.save();
+          c.translate(sx + anchorX, sy + anchorY);
+
+          // State palette modulation
+          const isConst = st === 'constructing';
+          const isStall = st === 'stalled';
+          const isDis = st === 'disabled';
+
+          const accent = isStall ? '#ff5a6b' : isDis ? '#64748b' : isConst ? '#38bdf8' : meta.accent;
+          const topBase = isConst ? 'rgba(30, 58, 86, 0.55)' : isDis ? '#1e2736' : '#26354a';
+          const leftBase = isConst ? 'rgba(20, 42, 66, 0.55)' : isDis ? '#141b26' : '#1b2738';
+          const rightBase = isConst ? 'rgba(13, 28, 46, 0.55)' : isDis ? '#0e131c' : '#121b28';
+          const rim = isConst ? 'rgba(76, 232, 255, 0.6)' : 'rgba(216, 232, 255, 0.25)';
+
+          // Ambient occlusion dark pad directly under footprint
+          if (!isConst) {
+            c.fillStyle = 'rgba(0, 0, 0, 0.42)';
+            c.beginPath();
+            c.moveTo(0, -1);
+            c.lineTo(w * HALF_W + 3, w * HALF_H + 1);
+            c.lineTo((w - h) * HALF_W, (w + h) * HALF_H + 3);
+            c.lineTo(-h * HALF_W - 3, h * HALF_H + 1);
+            c.closePath();
+            c.fill();
+          }
+
+          // Distinct Procedural Slice-Stacked Silhouettes
+          if (bpId === 'command_core') {
+            drawIsoBox(c, 0, 0, 6, 6, 0, 12, topBase, leftBase, rightBase, rim);
+            drawIsoBox(c, 0, 12, 4, 4, 12, 16, '#2d4059', '#1e2c40', '#141e2e', rim);
+            drawIsoBox(c, 0, 24, 2, 2, 28, 22, '#344c69', '#22344a', '#162333', accent);
+            // Glowing spire core
+            drawIsoBox(c, 0, 28, 1.2, 1.2, 50, 6, accent, accent, '#1a6b80', '#ffffff');
+          } else if (bpId === 'relay_pylon') {
+            drawIsoBox(c, 0, 0, 2, 2, 0, 7, topBase, leftBase, rightBase, rim);
+            drawIsoBox(c, 0, 5, 1.1, 1.1, 7, 22, '#2d4059', '#1d2b3d', '#131d2b', rim);
+            drawIsoBox(c, 0, 6, 0.9, 0.9, 29, 5, accent, accent, '#196c82', '#ffffff');
+          } else if (bpId === 'solar_array') {
+            drawIsoBox(c, 0, 0, 4, 4, 0, 6, topBase, leftBase, rightBase, rim);
+            // Twin angled photovoltaic deck panels
+            drawIsoBox(c, 0, 4, 3.3, 3.3, 6, 5, isDis ? '#1b2838' : '#0f3b5c', '#142a40', '#0c1c2e', accent);
+            // Grid lines on solar panel
+            c.strokeStyle = 'rgba(76, 232, 255, 0.35)';
+            c.lineWidth = 1;
+            for (let k = 1; k <= 2; k++) {
+              c.beginPath();
+              c.moveTo(k * HALF_W, 4 - 11 + k * HALF_H);
+              c.lineTo(k * HALF_W - 3.3 * HALF_W, 4 - 11 + (k + 3.3) * HALF_H);
+              c.stroke();
+            }
+          } else if (bpId === 'ore_extractor') {
+            drawIsoBox(c, 0, 0, 4, 4, 0, 10, '#33281e', '#241c15', '#18120e', rim);
+            drawIsoBox(c, 0, 6, 2.8, 2.8, 10, 14, '#3e3024', '#2a2018', '#1c1510', rim);
+            // Drill gantry cap
+            drawIsoBox(c, 0, 12, 1.5, 1.5, 24, 8, accent, '#a8691e', '#6e4210', '#ffe3b3');
+          } else if (bpId === 'thermal_foundry') {
+            drawIsoBox(c, 0, 0, 4, 4, 0, 11, '#362320', '#261816', '#1a100e', rim);
+            drawIsoBox(c, 0, 6, 2.8, 2.8, 11, 13, '#422925', '#2d1c19', '#1e1210', rim);
+            // Glowing furnace crucible
+            drawIsoBox(c, 0, 11, 1.7, 1.7, 24, 9, accent, '#b3461e', '#75290f', '#ffd2b3');
+          } else if (bpId === 'flux_reactor') {
+            drawIsoBox(c, 0, 0, 4, 4, 0, 10, '#1c302b', '#13221e', '#0c1714', rim);
+            drawIsoBox(c, 0, 5, 3.0, 3.0, 10, 10, '#223d36', '#162a25', '#0f1d19', accent);
+            drawIsoBox(c, 0, 10, 2.0, 2.0, 20, 14, '#294c43', '#19332c', '#10221d', accent);
+            drawIsoBox(c, 0, 13, 1.2, 1.2, 34, 7, accent, '#1a9e62', '#10663f', '#d4ffea');
+          } else if (bpId === 'signal_lab') {
+            drawIsoBox(c, 0, 0, 4, 4, 0, 10, '#2b2038', '#1e1629', '#140f1c', rim);
+            drawIsoBox(c, 0, 7, 2.6, 2.6, 10, 16, '#362747', '#251b33', '#191224', rim);
+            // Dish / beacon spire
+            drawIsoBox(c, 0, 13, 1.2, 1.2, 26, 12, accent, '#7a44ad', '#4e2873', '#f3e3ff');
+          }
+
+          c.restore();
+
+          Atlas.entries[`${bpId}_${st}`] = { sx, sy, sw: cellW, sh: cellH, anchorX, anchorY };
+        });
+      });
+    }
+
+    /* --------------------------------------------------------------------------
+     * LAYER 1 & LAYER 2 OFFSCREEN CACHES
+     * -------------------------------------------------------------------------- */
+    const L1Canvas = document.createElement('canvas');
+    L1Canvas.width = SLAB_CANVAS_W;
+    L1Canvas.height = SLAB_CANVAS_H;
+    const L1Ctx = L1Canvas.getContext('2d');
+
+    const L2Canvas = document.createElement('canvas');
+    L2Canvas.width = SLAB_CANVAS_W;
+    L2Canvas.height = SLAB_CANVAS_H;
+    const L2Ctx = L2Canvas.getContext('2d');
+
+    /**
+     * LAYER 1: Bake Static Floating Terrain Slab ONCE per map.
+     */
+    function bakeLayer1Terrain(world) {
+      const c = L1Ctx;
+      c.clearRect(0, 0, SLAB_CANVAS_W, SLAB_CANVAS_H);
+
+      const N = world.grid.width;
+      const top = isoLocal(0, 0);
+      const right = isoLocal(N, 0);
+      const bot = isoLocal(N, N);
+      const left = isoLocal(0, N);
+      const slabDepth = 26;
+
+      // Floating slab cast shadow into console void
+      c.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      c.beginPath();
+      c.moveTo(left.x, left.y + slabDepth + 18);
+      c.lineTo(bot.x, bot.y + slabDepth + 24);
+      c.lineTo(right.x, right.y + slabDepth + 18);
+      c.lineTo(top.x, top.y + 30);
+      c.closePath();
+      c.fill();
+
+      // Thick beveled cliff sides (bottom-left & bottom-right)
+      c.fillStyle = '#131b26';
+      c.beginPath();
+      c.moveTo(left.x, left.y);
+      c.lineTo(bot.x, bot.y);
+      c.lineTo(bot.x, bot.y + slabDepth);
+      c.lineTo(left.x, left.y + slabDepth);
+      c.closePath();
+      c.fill();
+
+      c.fillStyle = '#0c121a';
+      c.beginPath();
+      c.moveTo(bot.x, bot.y);
+      c.lineTo(right.x, right.y);
+      c.lineTo(right.x, right.y + slabDepth);
+      c.lineTo(bot.x, bot.y + slabDepth);
+      c.closePath();
+      c.fill();
+
+      // Base slab top face
+      c.fillStyle = '#101722';
+      c.beginPath();
+      c.moveTo(top.x, top.y);
+      c.lineTo(right.x, right.y);
+      c.lineTo(bot.x, bot.y);
+      c.lineTo(left.x, left.y);
+      c.closePath();
+      c.fill();
+
+      // Subtle 4-cell tactical grid lines
+      c.strokeStyle = 'rgba(46, 63, 88, 0.28)';
+      c.lineWidth = 1;
+      c.beginPath();
+      for (let i = 0; i <= N; i += 2) {
+        const a = isoLocal(i, 0), b = isoLocal(i, N);
+        c.moveTo(a.x, a.y); c.lineTo(b.x, b.y);
+        const d = isoLocal(0, i), e = isoLocal(N, i);
+        c.moveTo(d.x, d.y); c.lineTo(e.x, e.y);
+      }
+      c.stroke();
+
+      // Terrain Features (Painter's Order)
+      for (let y = 0; y < N; y++) {
+        for (let x = 0; x < N; x++) {
+          const t = world.grid.terrain[y * N + x];
+          if (t === TERRAIN.GROUND) continue;
+
+          const p = isoLocal(x, y);
+          if (t === TERRAIN.CHASM) {
+            c.fillStyle = '#05070b';
+            c.beginPath();
+            c.moveTo(p.x, p.y);
+            c.lineTo(p.x + HALF_W, p.y + HALF_H);
+            c.lineTo(p.x, p.y + TILE_H);
+            c.lineTo(p.x - HALF_W, p.y + HALF_H);
+            c.closePath();
+            c.fill();
+          } else if (t === TERRAIN.ORE) {
+            // Faceted crystalline amber ore vein
+            c.fillStyle = 'rgba(255, 174, 66, 0.25)';
+            c.beginPath();
+            c.moveTo(p.x, p.y);
+            c.lineTo(p.x + HALF_W, p.y + HALF_H);
+            c.lineTo(p.x, p.y + TILE_H);
+            c.lineTo(p.x - HALF_W, p.y + HALF_H);
+            c.closePath();
+            c.fill();
+
+            drawIsoBox(c, p.x, p.y + 2, 0.55, 0.55, 0, 5, '#ffbe55', '#d97706', '#92400e', '#fff0cc');
+          } else if (t === TERRAIN.ROCK) {
+            // Extruded rocky outcrop
+            const hRock = 6 + ((x * 7 + y * 13) % 6);
+            drawIsoBox(c, p.x, p.y + 1, 0.85, 0.85, 0, hRock, '#283548', '#1d2736', '#141c27', 'rgba(148,163,184,0.18)');
+          }
+        }
+      }
+
+      // Crisp slab rim highlight
+      c.strokeStyle = 'rgba(76, 232, 255, 0.22)';
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.moveTo(left.x, left.y);
+      c.lineTo(top.x, top.y);
+      c.lineTo(right.x, right.y);
+      c.stroke();
+
+      Head.stats.l1Draws += 1;
+    }
+
+    /**
+     * LAYER 2: Bake Fields, Ground Drop-Shadows & Conduit Ground Shadows
+     * Redrawn ONLY when topologyDirty flips!
+     */
+    function bakeLayer2FieldsAndShadows(world, fields) {
+      const c = L2Ctx;
+      c.clearRect(0, 0, SLAB_CANVAS_W, SLAB_CANVAS_H);
+
+      const N = world.grid.width;
+      const fTerr = fields.fields.territory;
+      const fPwr = fields.fields.power_aura;
+      const fHeat = fields.fields.heat;
+
+      // 1. Isometric Field Tints & Territory Perimeter
+      for (let y = 0; y < N; y++) {
+        for (let x = 0; x < N; x++) {
+          const i = y * N + x;
+          if (world.grid.terrain[i] === TERRAIN.CHASM) continue;
+
+          const tv = fTerr[i];
+          const pv = fPwr[i];
+          const hv = fHeat[i];
+          if (tv <= 0 && pv <= 0 && hv <= 0) continue;
+
+          const p = isoLocal(x, y);
+          c.beginPath();
+          c.moveTo(p.x, p.y);
+          c.lineTo(p.x + HALF_W, p.y + HALF_H);
+          c.lineTo(p.x, p.y + TILE_H);
+          c.lineTo(p.x - HALF_W, p.y + HALF_H);
+          c.closePath();
+
+          if (tv > 0) {
+            c.fillStyle = 'rgba(76, 232, 255, 0.055)';
+            c.fill();
+          }
+          if (pv > 0) {
+            c.fillStyle = 'rgba(76, 232, 255, 0.045)';
+            c.fill();
+          }
+          if (hv > 0) {
+            c.fillStyle = `rgba(255, 130, 50, ${(hv * 0.24).toFixed(3)})`;
+            c.fill();
+          }
+
+          // Crisp Territory Perimeter Edge
+          if (tv > 0) {
+            c.strokeStyle = 'rgba(76, 232, 255, 0.48)';
+            c.lineWidth = 1.2;
+            if (y === 0 || fTerr[i - N] <= 0) {
+              c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x + HALF_W, p.y + HALF_H); c.stroke();
+            }
+            if (x === N - 1 || fTerr[i + 1] <= 0) {
+              c.beginPath(); c.moveTo(p.x + HALF_W, p.y + HALF_H); c.lineTo(p.x, p.y + TILE_H); c.stroke();
+            }
+            if (y === N - 1 || fTerr[i + N] <= 0) {
+              c.beginPath(); c.moveTo(p.x, p.y + TILE_H); c.lineTo(p.x - HALF_W, p.y + HALF_H); c.stroke();
+            }
+            if (x === 0 || fTerr[i - 1] <= 0) {
+              c.beginPath(); c.moveTo(p.x - HALF_W, p.y + HALF_H); c.lineTo(p.x, p.y); c.stroke();
+            }
+          }
+        }
+      }
+
+      // 2. Directional Ground Drop-Shadows cast to bottom-right from each building
+      c.fillStyle = 'rgba(0, 0, 0, 0.34)';
+      for (const node of Object.values(world.nodes)) {
+        const bp = BLUEPRINTS[node.blueprintId];
+        const meta = VISUAL_META[node.blueprintId];
+        const shOffset = meta.roofZ * 0.45;
+        const p1 = isoLocal(node.x + bp.footprint.w, node.y);
+        const p2 = isoLocal(node.x + bp.footprint.w, node.y + bp.footprint.h);
+        const p3 = isoLocal(node.x, node.y + bp.footprint.h);
+
+        c.beginPath();
+        c.moveTo(p1.x, p1.y);
+        c.lineTo(p1.x + shOffset, p1.y + shOffset * 0.35);
+        c.lineTo(p2.x + shOffset, p2.y + shOffset * 0.35);
+        c.lineTo(p3.x + shOffset * 0.6, p3.y + shOffset * 0.25);
+        c.lineTo(p3.x, p3.y);
+        c.lineTo(p2.x, p2.y);
+        c.closePath();
+        c.fill();
+      }
+
+      // 3. Flat Ground Shadow Lines beneath every overhead conduit
+      c.strokeStyle = 'rgba(0, 0, 0, 0.42)';
+      c.lineWidth = 2;
+      for (const link of Object.values(world.links)) {
+        const a = world.nodes[link.fromId];
+        const b = world.nodes[link.toId];
+        if (!a || !b) continue;
+        const ca = getNodeCenter(a);
+        const cb = getNodeCenter(b);
+        const pa = isoLocal(ca.cx, ca.cy, 0);
+        const pb = isoLocal(cb.cx, cb.cy, 0);
+        c.beginPath();
+        c.moveTo(pa.x, pa.y);
+        c.lineTo(pb.x, pb.y);
+        c.stroke();
+      }
+
+      Head.stats.l2Draws += 1;
+    }
+
+    /* --------------------------------------------------------------------------
+     * MAIN CANVAS RENDERER (ISO 2.5D HYBRID + ASCII TERMINAL)
+     * -------------------------------------------------------------------------- */
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+    let canvasCssW = window.innerWidth;
+    let canvasCssH = window.innerHeight;
+    let dpr = window.devicePixelRatio || 1;
+
+    function resizeCanvas() {
+      canvasCssW = window.innerWidth;
+      canvasCssH = window.innerHeight;
+      dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(canvasCssW * dpr);
+      canvas.height = Math.round(canvasCssH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function renderIsoHybrid(world, fields, t) {
+      ctx.fillStyle = '#070a0f';
+      ctx.fillRect(0, 0, canvasCssW, canvasCssH);
+
+      // Apply Camera Transform for Layers 1-4
+      ctx.save();
+      ctx.translate(canvasCssW / 2, canvasCssH / 2);
+      ctx.scale(Head.cam.zoom, Head.cam.zoom);
+      ctx.translate(-Head.cam.x, -Head.cam.y);
+
+      // LAYER 1: Static Terrain Slab (1 instant image copy!)
+      if (Head.layers.l1) {
+        ctx.drawImage(L1Canvas, 0, 0);
+      }
+
+      // LAYER 2: Fields & Ground Shadows (1 instant image copy!)
+      if (Head.layers.l2) {
+        ctx.drawImage(L2Canvas, 0, 0);
+      }
+
+      // Placement Ghost Ground Footprint & Projected Range Ring (under solids)
+      renderIsoGhostGround(world);
+
+      // LAYER 3: Architectural Solids (Painter's Order: (x + w) + (y + h))
+      if (Head.layers.l3) {
+        const sortedNodes = Object.values(world.nodes).sort((a, b) => {
+          const bpA = BLUEPRINTS[a.blueprintId];
+          const bpB = BLUEPRINTS[b.blueprintId];
+          return (a.x + bpA.footprint.w + a.y + bpA.footprint.h) - (b.x + bpB.footprint.w + b.y + bpB.footprint.h);
+        });
+
+        for (const node of sortedNodes) {
+          const stKey = !node.enabled ? 'disabled' : node.state;
+          const entry = Atlas.entries[`${node.blueprintId}_${stKey}`];
+          if (!entry) continue;
+
+          const p = isoLocal(node.x, node.y, 0);
+          ctx.drawImage(
+            Atlas.canvas,
+            entry.sx, entry.sy, entry.sw, entry.sh,
+            p.x - entry.anchorX, p.y - entry.anchorY, entry.sw, entry.sh
+          );
+
+          // Live construction scanline wipe
+          if (node.state === 'constructing') {
+            const bp = BLUEPRINTS[node.blueprintId];
+            const meta = VISUAL_META[node.blueprintId];
+            const pct = node.buildProgress / bp.placement.buildTicks;
+            const scanZ = pct * meta.roofZ;
+            const c0 = isoLocal(node.x, node.y, scanZ);
+            const c1 = isoLocal(node.x + bp.footprint.w, node.y, scanZ);
+            const c2 = isoLocal(node.x + bp.footprint.w, node.y + bp.footprint.h, scanZ);
+            const c3 = isoLocal(node.x, node.y + bp.footprint.h, scanZ);
+            ctx.strokeStyle = 'rgba(76, 232, 255, 0.85)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(c0.x, c0.y); ctx.lineTo(c1.x, c1.y); ctx.lineTo(c2.x, c2.y); ctx.lineTo(c3.x, c3.y);
+            ctx.closePath();
+            ctx.stroke();
+          } else if (node.state === 'active') {
+            // Subtle live emissive pulse at roof socket
+            const meta = VISUAL_META[node.blueprintId];
+            const center = getNodeCenter(node);
+            const roof = isoLocal(center.cx, center.cy, meta.roofZ);
+            const pulse = 0.35 + 0.35 * Math.sin(t * 4.5 + node.x);
+            ctx.fillStyle = meta.accent;
+            ctx.globalAlpha = pulse;
+            ctx.beginPath();
+            ctx.arc(roof.x, roof.y, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          }
+
+          // Selection highlight ring
+          if (Head.selectedNodeId === node.id) {
+            const bp = BLUEPRINTS[node.blueprintId];
+            const p0 = isoLocal(node.x, node.y);
+            const p1 = isoLocal(node.x + bp.footprint.w, node.y);
+            const p2 = isoLocal(node.x + bp.footprint.w, node.y + bp.footprint.h);
+            const p3 = isoLocal(node.x, node.y + bp.footprint.h);
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y);
+            ctx.closePath();
+            ctx.stroke();
+          }
+        }
+      }
+
+      // LAYER 4: Elevated Conduits & Animated Flow Pulses
+      if (Head.layers.l4) {
+        for (const link of Object.values(world.links)) {
+          const from = world.nodes[link.fromId];
+          const to = world.nodes[link.toId];
+          if (!from || !to) continue;
+
+          const c1 = getNodeCenter(from);
+          const c2 = getNodeCenter(to);
+          const z1 = VISUAL_META[from.blueprintId].roofZ;
+          const z2 = VISUAL_META[to.blueprintId].roofZ;
+
+          const p1 = isoLocal(c1.cx, c1.cy, z1);
+          const p2 = isoLocal(c2.cx, c2.cy, z2);
+          const midX = (p1.x + p2.x) / 2;
+          const midY = (p1.y + p2.y) / 2 - 14; // Subtle elevated catenary arch
+
+          const isFlow = link.activeFlow > 0;
+          const col = link.resource === 'ore' ? '#ffae42' : '#4ce8ff';
+
+          ctx.strokeStyle = isFlow ? col : 'rgba(76, 232, 255, 0.28)';
+          ctx.lineWidth = isFlow ? 1.8 : 1.1;
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.quadraticCurveTo(midX, midY, p2.x, p2.y);
+          ctx.stroke();
+
+          // Animated glowing flow packets scaled by link.activeFlow
+          if (isFlow) {
+            const count = Math.max(1, Math.min(5, Math.ceil(link.activeFlow / 2.2)));
+            const speed = 0.28 + (link.activeFlow / link.capacity) * 0.65;
+            for (let k = 0; k < count; k++) {
+              const u = ((t * speed) + (k / count)) % 1;
+              const inv = 1 - u;
+              const bx = inv * inv * p1.x + 2 * inv * u * midX + u * u * p2.x;
+              const by = inv * inv * p1.y + 2 * inv * u * midY + u * u * p2.y;
+
+              ctx.fillStyle = col;
+              ctx.beginPath();
+              ctx.arc(bx, by, 3.2, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.arc(bx, by, 1.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+      }
+
+      ctx.restore();
+
+      // LAYER 5: Flat Screen-Space Terminal Billboards (100% horizontal & razor sharp)
+      if (Head.layers.l5) {
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        for (const node of Object.values(world.nodes)) {
+          const bp = BLUEPRINTS[node.blueprintId];
+          const meta = VISUAL_META[node.blueprintId];
+          const center = getNodeCenter(node);
+          const pin = projectGridToScreen(center.cx, center.cy, meta.roofZ + 12);
+
+          if (pin.x < -60 || pin.x > canvasCssW + 60 || pin.y < -40 || pin.y > canvasCssH + 40) continue;
+
+          if (node.state === 'constructing') {
+            const pct = Math.round((node.buildProgress / bp.placement.buildTicks) * 100);
+            ctx.fillStyle = 'rgba(7, 10, 15, 0.85)';
+            ctx.fillRect(pin.x - 22, pin.y - 8, 44, 15);
+            ctx.strokeStyle = '#4ce8ff';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(pin.x - 22, pin.y - 8, 44, 15);
+            ctx.fillStyle = '#4ce8ff';
+            ctx.font = '700 9px var(--font-mono)';
+            ctx.fillText(`${pct}%`, pin.x, pin.y);
+          } else if (node.state === 'stalled') {
+            const tag = `!${node.stallReason || 'STALL'}`;
+            ctx.font = '700 9.5px var(--font-mono)';
+            const tw = ctx.measureText(tag).width + 10;
+            ctx.fillStyle = 'rgba(28, 10, 14, 0.92)';
+            ctx.fillRect(pin.x - tw / 2, pin.y - 8, tw, 16);
+            ctx.strokeStyle = '#ff5a6b';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(pin.x - tw / 2, pin.y - 8, tw, 16);
+            ctx.fillStyle = '#ff5a6b';
+            ctx.fillText(tag, pin.x, pin.y + 0.5);
+          } else if (Head.cam.zoom >= 0.7 || Head.selectedNodeId === node.id) {
+            const effPct = Math.round(node.efficiency * 100);
+            const label = bp.transducer ? `${meta.code} ${effPct}%` : meta.code;
+            ctx.font = '700 9.5px var(--font-mono)';
+            const tw = ctx.measureText(label).width + 10;
+            ctx.fillStyle = 'rgba(7, 10, 15, 0.78)';
+            ctx.fillRect(pin.x - tw / 2, pin.y - 7, tw, 14);
+            ctx.strokeStyle = node.heatBoost > 0 ? '#ffae42' : 'rgba(76, 232, 255, 0.35)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(pin.x - tw / 2, pin.y - 7, tw, 14);
+            ctx.fillStyle = node.heatBoost > 0 ? '#ffbe55' : '#d8e2f0';
+            ctx.fillText(label, pin.x, pin.y + 0.5);
+          }
+        }
+      }
+    }
+
+    function renderIsoGhostGround(world) {
+      const tip = document.getElementById('ghost-tooltip');
+      if (!Head.hoverCell || Head.activeTool === 'SELECT' || Head.activeTool === 'DEMOLISH') {
+        tip.style.display = 'none';
+        return;
+      }
+      const bp = BLUEPRINTS[Head.activeTool];
+      if (!bp) return;
+
+      const gx = Head.hoverCell.x - Math.floor(bp.footprint.w / 2);
+      const gy = Head.hoverCell.y - Math.floor(bp.footprint.h / 2);
+      const check = Membrane.queryPlacement(bp.id, gx, gy);
+
+      const cx = gx + bp.footprint.w / 2;
+      const cy = gy + bp.footprint.h / 2;
+      const cIso = isoLocal(cx, cy, 0);
+
+      // Projected elliptical field radius ring on ground
+      if (bp.fields) {
+        for (const em of bp.fields) {
+          ctx.save();
+          ctx.strokeStyle = em.field === 'heat' ? 'rgba(255, 130, 50, 0.6)' : 'rgba(76, 232, 255, 0.55)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.ellipse(cIso.x, cIso.y, em.radius * HALF_W * 1.414, em.radius * HALF_H * 1.414, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // Preview dotted auto-links
+      if (bp.linking) {
+        const roofZ = VISUAL_META[bp.id].roofZ;
+        const pFrom = isoLocal(cx, cy, roofZ);
+        ctx.save();
+        ctx.strokeStyle = check.valid ? 'rgba(62, 240, 155, 0.85)' : 'rgba(255, 90, 107, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        for (const node of Object.values(world.nodes)) {
+          if (node.state === 'constructing') continue;
+          const nBp = BLUEPRINTS[node.blueprintId];
+          if (!nBp.linking) continue;
+          const nc = getNodeCenter(node);
+          const d = Math.hypot(cx - nc.cx, cy - nc.cy);
+          if (d <= Math.min(bp.linking.autoLinkRadius, nBp.linking.autoLinkRadius)) {
+            const pTo = isoLocal(nc.cx, nc.cy, VISUAL_META[node.blueprintId].roofZ);
+            ctx.beginPath();
+            ctx.moveTo(pFrom.x, pFrom.y);
+            ctx.lineTo(pTo.x, pTo.y);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+
+      // Isometric Footprint Diamond
+      const p0 = isoLocal(gx, gy);
+      const p1 = isoLocal(gx + bp.footprint.w, gy);
+      const p2 = isoLocal(gx + bp.footprint.w, gy + bp.footprint.h);
+      const p3 = isoLocal(gx, gy + bp.footprint.h);
+
+      ctx.fillStyle = check.valid ? 'rgba(62, 240, 155, 0.28)' : 'rgba(255, 90, 107, 0.34)';
+      ctx.strokeStyle = check.valid ? '#3ef09b' : '#ff5a6b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      if (!check.valid) {
+        const scr = slabToScreen(p1.x, p1.y);
+        tip.textContent = `✕ ${check.reason}`;
+        tip.style.left = `${Math.min(canvasCssW - 180, Math.max(12, scr.x + 12))}px`;
+        tip.style.top = `${Math.max(62, scr.y - 12)}px`;
+        tip.style.display = 'block';
+      } else {
+        tip.style.display = 'none';
+      }
+    }
+
+    /* --------------------------------------------------------------------------
+     * SECONDARY HEAD MODE: ASCII TERMINAL (Proves 100% Gauge-Freedom)
+     * -------------------------------------------------------------------------- */
+    function getAsciiMetrics() {
+      const availW = canvasCssW - 310;
+      const availH = canvasCssH - 160;
+      const cs = Math.max(8, Math.floor(Math.min(availW / GRID_SIZE, availH / GRID_SIZE)));
+      const ox = Math.floor((canvasCssW - 260 - cs * GRID_SIZE) / 2);
+      const oy = Math.floor((canvasCssH - 60 - cs * GRID_SIZE) / 2) + 24;
+      return { cs, ox, oy };
+    }
+
+    function screenToGridAscii(px, py) {
+      const { cs, ox, oy } = getAsciiMetrics();
+      const gx = Math.floor((px - ox) / cs);
+      const gy = Math.floor((py - oy) / cs);
+      if (gx < 0 || gy < 0 || gx >= GRID_SIZE || gy >= GRID_SIZE) return null;
+      return { x: gx, y: gy };
+    }
+
+    function renderAsciiTerminal(world, fields, t) {
+      ctx.fillStyle = '#070a0f';
+      ctx.fillRect(0, 0, canvasCssW, canvasCssH);
+
+      const { cs, ox, oy } = getAsciiMetrics();
+      const N = world.grid.width;
+
+      ctx.strokeStyle = '#1c2636';
+      ctx.strokeRect(ox - 1, oy - 1, N * cs + 2, N * cs + 2);
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `600 ${Math.max(7, Math.floor(cs * 0.88))}px var(--font-mono)`;
+
+      // Terrain & Field Tints
+      for (let y = 0; y < N; y++) {
+        for (let x = 0; x < N; x++) {
+          const i = y * N + x;
+          const terr = world.grid.terrain[i];
+          const px = ox + x * cs;
+          const py = oy + y * cs;
+
+          if (terr === TERRAIN.CHASM) {
+            ctx.fillStyle = '#030508';
+            ctx.fillRect(px, py, cs, cs);
+            continue;
+          }
+
+          let r = 10, g = 14, b = 22;
+          if (fields.fields.territory[i] > 0) { r += 4; g += 22; b += 34; }
+          if (fields.fields.heat[i] > 0) { r += Math.round(fields.fields.heat[i] * 55); g += 10; }
+          ctx.fillStyle = `rgb(${r},${g},${b})`;
+          ctx.fillRect(px, py, cs, cs);
+
+          if (world.grid.occupancy[i] !== null) continue;
+          if (terr === TERRAIN.ORE) {
+            ctx.fillStyle = '#ffae42';
+            ctx.fillText(':', px + cs / 2, py + cs / 2);
+          } else if (terr === TERRAIN.ROCK) {
+            ctx.fillStyle = '#334155';
+            ctx.fillText('▲', px + cs / 2, py + cs / 2);
+          }
+        }
+      }
+
+      // Flow Links
+      for (const link of Object.values(world.links)) {
+        const a = world.nodes[link.fromId], b = world.nodes[link.toId];
+        if (!a || !b) continue;
+        const c1 = getNodeCenter(a), c2 = getNodeCenter(b);
+        const x1 = ox + c1.cx * cs, y1 = oy + c1.cy * cs;
+        const x2 = ox + c2.cx * cs, y2 = oy + c2.cy * cs;
+        const isFlow = link.activeFlow > 0;
+        ctx.strokeStyle = isFlow ? '#ffae42' : 'rgba(76, 232, 255, 0.25)';
+        ctx.lineWidth = isFlow ? 1.5 : 1;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+
+        if (isFlow) {
+          const prog = (t * 0.6) % 1;
+          ctx.fillStyle = '#ffae42';
+          ctx.fillText('•', x1 + (x2 - x1) * prog, y1 + (y2 - y1) * prog);
+        }
+      }
+
+      // Nodes
+      for (const node of Object.values(world.nodes)) {
+        const bp = BLUEPRINTS[node.blueprintId];
+        const meta = VISUAL_META[node.blueprintId];
+        const fg = node.state === 'stalled' ? '#ff5a6b' : node.state === 'constructing' ? '#64748b' : meta.accent;
+
+        for (let dy = 0; dy < bp.footprint.h; dy++) {
+          for (let dx = 0; dx < bp.footprint.w; dx++) {
+            const px = ox + (node.x + dx) * cs;
+            const py = oy + (node.y + dy) * cs;
+            ctx.fillStyle = meta.base;
+            ctx.fillRect(px, py, cs, cs);
+            ctx.fillStyle = fg;
+            ctx.fillText(meta.ascii[dy]?.[dx] || '#', px + cs / 2, py + cs / 2);
+          }
+        }
+        if (Head.selectedNodeId === node.id) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.strokeRect(ox + node.x * cs, oy + node.y * cs, bp.footprint.w * cs, bp.footprint.h * cs);
+        }
+      }
+
+      // ASCII Placement Ghost
+      const tip = document.getElementById('ghost-tooltip');
+      if (Head.hoverCell && Head.activeTool !== 'SELECT' && Head.activeTool !== 'DEMOLISH') {
+        const bp = BLUEPRINTS[Head.activeTool];
+        const gx = Head.hoverCell.x - Math.floor(bp.footprint.w / 2);
+        const gy = Head.hoverCell.y - Math.floor(bp.footprint.h / 2);
+        const check = Membrane.queryPlacement(bp.id, gx, gy);
+        ctx.fillStyle = check.valid ? 'rgba(62, 240, 155, 0.25)' : 'rgba(255, 90, 107, 0.3)';
+        ctx.strokeStyle = check.valid ? '#3ef09b' : '#ff5a6b';
+        ctx.fillRect(ox + gx * cs, oy + gy * cs, bp.footprint.w * cs, bp.footprint.h * cs);
+        ctx.strokeRect(ox + gx * cs, oy + gy * cs, bp.footprint.w * cs, bp.footprint.h * cs);
+        if (!check.valid) {
+          tip.textContent = `✕ ${check.reason}`;
+          tip.style.left = `${ox + (gx + bp.footprint.w) * cs + 8}px`;
+          tip.style.top = `${oy + gy * cs}px`;
+          tip.style.display = 'block';
+        } else {
+          tip.style.display = 'none';
+        }
+      } else {
+        tip.style.display = 'none';
+      }
+    }
+
+    /* ==========================================================================
+     * UI BINDINGS, BUILD DOCK, INSPECTOR & INPUT HANDLERS
+     * ========================================================================== */
+    function buildDockUI() {
+      const dock = document.getElementById('bottom-dock');
+      dock.innerHTML = '';
+
+      const buildable = ['relay_pylon', 'solar_array', 'ore_extractor', 'thermal_foundry', 'flux_reactor', 'signal_lab'];
+      for (const id of buildable) {
+        const bp = BLUEPRINTS[id];
+        const meta = VISUAL_META[id];
+        const costStr = Object.entries(bp.placement.cost)
+          .map(([r, a]) => `${a} ${r === 'ore' ? 'ORE' : 'ALY'}`).join(' + ');
+
+        const btn = document.createElement('button');
+        btn.className = 'dock-card';
+        btn.dataset.tool = id;
+        btn.innerHTML = `
+          <div class="dock-top">
+            <span style="color:${meta.accent}">■ ${bp.name}</span>
+            <span class="kbd">${bp.hotkey}</span>
+          </div>
+          <div class="dock-meta">
+            <span>${bp.footprint.w}×${bp.footprint.h}</span>
+            <span class="c-amber">${costStr}</span>
+          </div>
+          <div class="dock-desc">${bp.summary}</div>
+        `;
+        btn.addEventListener('click', () => setTool(id));
+        dock.appendChild(btn);
+      }
+
+      const inspBtn = document.createElement('button');
+      inspBtn.className = 'dock-card tool-sm active';
+      inspBtn.dataset.tool = 'SELECT';
+      inspBtn.innerHTML = `<div style="font-weight:700;">Inspect</div><span class="kbd">Q / Esc</span>`;
+      inspBtn.addEventListener('click', () => setTool('SELECT'));
+      dock.appendChild(inspBtn);
+
+      const demBtn = document.createElement('button');
+      demBtn.className = 'dock-card tool-sm';
+      demBtn.dataset.tool = 'DEMOLISH';
+      demBtn.innerHTML = `<div style="font-weight:700;color:var(--coral);">Demolish</div><span class="kbd">X</span>`;
+      demBtn.addEventListener('click', () => setTool('DEMOLISH'));
+      dock.appendChild(demBtn);
+    }
+
+    function setTool(tool) {
+      Head.activeTool = tool;
+      document.querySelectorAll('.dock-card').forEach(el => {
+        el.classList.toggle('active', el.dataset.tool === tool);
+      });
+      if (tool === 'SELECT' || tool === 'DEMOLISH') {
+        document.getElementById('ghost-tooltip').style.display = 'none';
+      }
+    }
+
+    function updateHUD(world) {
+      const mul = BASE_TICKS_PER_SEC * Head.speed;
+      document.getElementById('hud-ore').textContent = Math.floor(world.globalPool.ore || 0);
+      document.getElementById('hud-alloy').textContent = Math.floor(world.globalPool.alloy || 0);
+      document.getElementById('hud-res').textContent = Math.floor(world.globalPool.research || 0);
+
+      const fmtRate = (v) => `${v >= 0 ? '+' : ''}${(v * mul).toFixed(1)}/s`;
+      document.getElementById('hud-ore-rate').textContent = fmtRate(world.netRates.ore || 0);
+      document.getElementById('hud-alloy-rate').textContent = fmtRate(world.netRates.alloy || 0);
+      document.getElementById('hud-res-rate').textContent = fmtRate(world.netRates.research || 0);
+
+      const { produced, consumed, ratio } = world.powerStats;
+      document.getElementById('hud-pwr').textContent = `${produced}/${consumed}`;
+      const pEl = document.getElementById('hud-pwr-pct');
+      pEl.textContent = `${Math.round(ratio * 100)}%`;
+      pEl.className = `res-rate ${ratio < 0.99 ? 'c-coral' : 'c-emerald'}`;
+
+      document.getElementById('perf-tick').textContent = String(world.tick).padStart(4, '0');
+      document.getElementById('perf-l1').textContent = Head.stats.l1Draws;
+      document.getElementById('perf-l2').textContent = Head.stats.l2Draws;
+    }
+
+    function updateInspector(world) {
+      const idEl = document.getElementById('insp-id');
+      const body = document.getElementById('inspector-body');
+      const node = world.nodes[Head.selectedNodeId];
+      if (!node) {
+        idEl.textContent = '--';
+        body.innerHTML = `<div class="c-dim" style="text-align:center;padding:12px 4px;border:1px dashed var(--border-dim);border-radius:6px;">Click any structure to inspect live state, efficiency &amp; links.</div>`;
+        return;
+      }
+
+      const bp = BLUEPRINTS[node.blueprintId];
+      const meta = VISUAL_META[node.blueprintId];
+      const effPct = Math.round(node.efficiency * 100);
+      idEl.textContent = node.id;
+
+      body.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <strong style="color:${meta.accent}">${bp.name}</strong>
+          <span class="${node.state === 'active' ? 'c-emerald' : node.state === 'stalled' ? 'c-coral' : 'c-cyan'}" style="font-weight:700;font-size:10px;text-transform:uppercase;">${node.state}</span>
+        </div>
+        ${node.stallReason ? `<div class="c-coral" style="font-size:10px;margin-bottom:4px;">⚠ Stall: ${node.stallReason}</div>` : ''}
+        <div style="display:flex;justify-content:space-between;font-size:10px;">
+          <span class="c-dim">Efficiency</span>
+          <span class="${effPct > 100 ? 'c-amber' : 'c-emerald'}">${effPct}% ${node.heatBoost > 0 ? '(+Heat!)' : ''}</span>
+        </div>
+        <div class="eff-bar-bg"><div class="eff-bar-fill" style="width:${Math.min(100, effPct)}%;background:${node.state === 'stalled' ? 'var(--coral)' : 'var(--emerald)'};"></div></div>
+        <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text-dim);margin-bottom:8px;">
+          <span>Buf Ore: <strong style="color:var(--amber)">${(node.localBuffer.ore || 0).toFixed(1)}</strong></span>
+          <span>Hops: <strong style="color:var(--cyan)">${world.hopDistances[node.id] ?? '∞'}</strong></span>
+        </div>
+        ${!bp.placement.indestructible ? `
+          <div style="display:flex;gap:6px;">
+            <button id="btn-node-toggle" class="btn" style="flex:1;">${node.enabled ? 'Disable' : 'Enable'}</button>
+            <button id="btn-node-del" class="btn btn-coral">Demolish</button>
+          </div>
+        ` : `<div class="c-dim" style="font-size:10px;">Indestructible HQ Sink</div>`}
+      `;
+
+      document.getElementById('btn-node-toggle')?.addEventListener('click', () => {
+        Membrane.dispatch({ type: 'TOGGLE_NODE', entityId: node.id, enabled: !node.enabled });
+      });
+      document.getElementById('btn-node-del')?.addEventListener('click', () => {
+        Membrane.dispatch({ type: 'REMOVE_NODE', entityId: node.id });
+        Head.selectedNodeId = null;
+      });
+    }
+
+    function appendEvents(events) {
+      if (!events.length) return;
+      const log = document.getElementById('event-log');
+      for (const ev of events) {
+        const div = document.createElement('div');
+        let cls = 'c-dim';
+        let txt = ev.type;
+        if (ev.type === 'NODE_PLACED') { cls = 'c-cyan'; txt = `PLACED ${ev.blueprintId} (${ev.x},${ev.y})`; }
+        else if (ev.type === 'NODE_COMPLETED') { cls = 'c-emerald'; txt = `ONLINE ${ev.entityId}`; }
+        else if (ev.type === 'NODE_STATE_CHANGED') { cls = ev.to === 'stalled' ? 'c-coral' : 'c-emerald'; txt = `${ev.entityId} → ${ev.to} (${ev.reason})`; }
+        else if (ev.type === 'COMMAND_REJECTED') { cls = 'c-amber'; txt = `REJECT: ${ev.reason}`; }
+        else if (ev.type === 'NODE_REMOVED') { cls = 'c-dim'; txt = `REMOVED ${ev.entityId}`; }
+        else if (ev.type === 'WORLD_RESET') { cls = 'c-cyan'; txt = `MAP SEED #${ev.seed}`; }
+
+        div.className = cls;
+        div.innerHTML = `<span class="c-dim">[${String(ev.tick).padStart(4, '0')}]</span> ${txt}`;
+        log.prepend(div);
+      }
+      while (log.children.length > 70) log.removeChild(log.lastChild);
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.style.display = 'none'; }, 1800);
+    }
+
+    // Mouse & Camera Events
+    canvas.addEventListener('mousedown', (e) => {
+      if (e.button === 1 || e.button === 2) {
+        Head.panDrag = { startX: e.clientX, startY: e.clientY, camX: Head.cam.x, camY: Head.cam.y, moved: false };
+        return;
+      }
+      if (e.button !== 0) return;
+
+      const cell = Head.mode === 'ISO'
+        ? screenToGridIso(e.clientX, e.clientY)
+        : screenToGridAscii(e.clientX, e.clientY);
+      if (!cell) return;
+
+      const { world } = Membrane.getView();
+      const occ = world.grid.occupancy[cell.y * GRID_SIZE + cell.x];
+
+      if (Head.activeTool === 'SELECT') {
+        Head.selectedNodeId = occ;
+        updateInspector(world);
+      } else if (Head.activeTool === 'DEMOLISH') {
+        if (occ) {
+          Membrane.dispatch({ type: 'REMOVE_NODE', entityId: occ });
+          if (Head.selectedNodeId === occ) Head.selectedNodeId = null;
+        }
+      } else {
+        const bp = BLUEPRINTS[Head.activeTool];
+        if (!bp) return;
+        const gx = cell.x - Math.floor(bp.footprint.w / 2);
+        const gy = cell.y - Math.floor(bp.footprint.h / 2);
+        Membrane.dispatch({ type: 'PLACE_NODE', blueprintId: bp.id, x: gx, y: gy });
+      }
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (Head.panDrag) {
+        const dx = e.clientX - Head.panDrag.startX;
+        const dy = e.clientY - Head.panDrag.startY;
+        if (Math.hypot(dx, dy) > 4) Head.panDrag.moved = true;
+        Head.cam.x = Head.panDrag.camX - dx / Head.cam.zoom;
+        Head.cam.y = Head.panDrag.camY - dy / Head.cam.zoom;
+        return;
+      }
+
+      const cell = Head.mode === 'ISO'
+        ? screenToGridIso(e.clientX, e.clientY)
+        : screenToGridAscii(e.clientX, e.clientY);
+      Head.hoverCell = cell;
+      document.getElementById('footer-coords').textContent =
+        `CELL: ${cell ? `${String(cell.x).padStart(2,'0')}, ${String(cell.y).padStart(2,'0')}` : '--, --'}  |  ZOOM: ${Head.cam.zoom.toFixed(2)}x`;
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (Head.panDrag) {
+        // Right-click without drag cancels active build tool
+        if (e.button === 2 && !Head.panDrag.moved && Head.activeTool !== 'SELECT') {
+          setTool('SELECT');
+        }
+        Head.panDrag = null;
+      }
+    });
+
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+    // Zoom-to-Cursor (0.45x - 2.4x)
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (Head.mode !== 'ISO') return;
+      const before = screenToSlab(e.clientX, e.clientY);
+      const factor = e.deltaY < 0 ? 1.12 : 0.89;
+      Head.cam.zoom = Math.max(0.45, Math.min(2.4, Head.cam.zoom * factor));
+      const after = screenToSlab(e.clientX, e.clientY);
+      Head.cam.x += before.x - after.x;
+      Head.cam.y += before.y - after.y;
+    }, { passive: false });
+
+    // Keyboard Shortcuts
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      Head.keys[k] = true;
+      if (k === '1') setTool('relay_pylon');
+      else if (k === '2') setTool('solar_array');
+      else if (k === '3') setTool('ore_extractor');
+      else if (k === '4') setTool('thermal_foundry');
+      else if (k === '5') setTool('flux_reactor');
+      else if (k === '6') setTool('signal_lab');
+      else if (k === 'x') setTool('DEMOLISH');
+      else if (k === 'q' || k === 'escape') {
+        setTool('SELECT');
+        document.getElementById('json-modal').classList.remove('open');
+      } else if (k === ' ') {
+        e.preventDefault();
+        togglePause();
+      } else if (k === 'h') {
+        toggleHeadMode();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => { Head.keys[e.key.toLowerCase()] = false; });
+
+    function togglePause() {
+      Head.paused = !Head.paused;
+      const btn = document.getElementById('btn-pause');
+      btn.textContent = Head.paused ? '▶ PLAY' : '⏸ PAUSE';
+      btn.classList.toggle('active', Head.paused);
+    }
+
+    function toggleHeadMode() {
+      Head.mode = Head.mode === 'ISO' ? 'ASCII' : 'ISO';
+      document.getElementById('btn-head-mode').textContent =
+        Head.mode === 'ISO' ? 'HEAD: ISO HYBRID [H]' : 'HEAD: ASCII TERMINAL [H]';
+      showToast(`Swapped Head → ${Head.mode === 'ISO' ? 'ISO 2.5D HYBRID' : 'ASCII TERMINAL'} (Core Untouched)`);
+    }
+
+    // Top & Panel Button Wiring
+    document.getElementById('btn-pause').addEventListener('click', togglePause);
+    document.getElementById('btn-head-mode').addEventListener('click', toggleHeadMode);
+    document.getElementById('btn-clear-log').addEventListener('click', () => {
+      document.getElementById('event-log').innerHTML = '';
+    });
+
+    document.querySelectorAll('.btn-speed').forEach(btn => {
+      btn.addEventListener('click', () => {
+        Head.speed = Number(btn.dataset.speed);
+        document.querySelectorAll('.btn-speed').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+      });
+    });
+
+    document.querySelectorAll('input[data-layer]').forEach(cb => {
+      cb.addEventListener('change', () => { Head.layers[cb.dataset.layer] = cb.checked; });
+    });
+
+    const rightPanel = document.getElementById('right-panel');
+    document.getElementById('btn-hide-panel').addEventListener('click', () => rightPanel.classList.add('collapsed'));
+    document.getElementById('btn-toggle-panel').addEventListener('click', () => rightPanel.classList.remove('collapsed'));
+
+    document.getElementById('btn-new-map').addEventListener('click', () => {
+      const seed = Math.floor(Math.random() * 999999);
+      Membrane.dispatch({ type: 'RESET_WORLD', seed });
+      Head.selectedNodeId = 'node_0';
+      Head.stats.l1Draws = 0;
+      Head.stats.l2Draws = 0;
+      const { world, fields } = Membrane.getView();
+      bakeLayer1Terrain(world);
+      bakeLayer2FieldsAndShadows(world, fields);
+      appendEvents(Membrane.drainEvents());
+      updateHUD(world);
+      updateInspector(world);
+      showToast(`Generated New Map (Seed #${seed})`);
+    });
+
+    // Core JSON Modal
+    const jsonModal = document.getElementById('json-modal');
+    document.getElementById('btn-json').addEventListener('click', () => {
+      const { world } = Membrane.getView();
+      const raw = JSON.stringify(world);
+      const compact = {
+        ...world,
+        grid: {
+          width: world.grid.width,
+          height: world.grid.height,
+          terrain: `[Array(${world.grid.terrain.length}) of TerrainId 0..3]`,
+          occupancy: `[Array(${world.grid.occupancy.length}) of EntityId | null]`
+        }
+      };
+      document.getElementById('modal-stats').innerHTML = `
+        <span>Seed: <strong class="c-cyan">#${world.seed}</strong></span>
+        <span>Tick: <strong class="c-cyan">${world.tick}</strong></span>
+        <span>Nodes: <strong class="c-emerald">${Object.keys(world.nodes).length}</strong></span>
+        <span>Links: <strong class="c-amber">${Object.keys(world.links).length}</strong></span>
+        <span>Full JSON Size: <strong class="c-violet">${(raw.length / 1024).toFixed(1)} KB</strong></span>
+      `;
+      document.getElementById('json-pre').textContent = JSON.stringify(compact, null, 2);
+      jsonModal.classList.add('open');
+    });
+
+    document.getElementById('btn-close-json').addEventListener('click', () => jsonModal.classList.remove('open'));
+    document.getElementById('btn-copy-json').addEventListener('click', () => {
+      const { world } = Membrane.getView();
+      const ta = document.createElement('textarea');
+      ta.value = JSON.stringify(world);
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast('Copied full headless WorldState JSON');
+    });
+
+    /* ==========================================================================
+     * MAIN LOOP (FIXED-TICK SIMULATION + 60FPS RENDER + CAMERA PAN)
+     * ========================================================================== */
+    let lastTime = 0;
+    let tickAcc = 0;
+    let fpsFrames = 0;
+    let fpsTimer = 0;
+
+    function mainLoop(ts) {
+      if (!lastTime) lastTime = ts;
+      const dt = Math.min(100, ts - lastTime);
+      lastTime = ts;
+      Head.animTime += dt / 1000;
+
+      // FPS counter
+      fpsFrames++;
+      fpsTimer += dt;
+      if (fpsTimer >= 500) {
+        Head.stats.fps = Math.round((fpsFrames * 1000) / fpsTimer);
+        document.getElementById('perf-fps').textContent = Head.stats.fps;
+        fpsFrames = 0;
+        fpsTimer = 0;
+      }
+
+      // WASD / Arrow smooth camera pan
+      const panSpeed = (420 / Head.cam.zoom) * (dt / 1000);
+      if (Head.keys['w'] || Head.keys['arrowup']) Head.cam.y -= panSpeed;
+      if (Head.keys['s'] || Head.keys['arrowdown']) Head.cam.y += panSpeed;
+      if (Head.keys['a'] || Head.keys['arrowleft']) Head.cam.x -= panSpeed;
+      if (Head.keys['d'] || Head.keys['arrowright']) Head.cam.x += panSpeed;
+
+      // Fixed-timestep Headless Core
+      const tickMs = 1000 / BASE_TICKS_PER_SEC;
+      if (!Head.paused) {
+        tickAcc += dt * Head.speed;
+        let stepped = false;
+        let layoutDirty = false;
+        while (tickAcc >= tickMs) {
+          if (Membrane.step()) layoutDirty = true;
+          tickAcc -= tickMs;
+          stepped = true;
+        }
+        if (stepped) {
+          const { world, fields } = Membrane.getView();
+          if (layoutDirty) bakeLayer2FieldsAndShadows(world, fields);
+          appendEvents(Membrane.drainEvents());
+          updateHUD(world);
+          updateInspector(world);
+        }
+      } else {
+        // Still process queued commands immediately while paused? Keep strictly deterministic on unpause,
+        // or drain any immediate UI events.
+        const evs = Membrane.drainEvents();
+        if (evs.length) appendEvents(evs);
+      }
+
+      // Render Active Head
+      const { world, fields } = Membrane.getView();
+      if (Head.mode === 'ISO') {
+        renderIsoHybrid(world, fields, Head.animTime);
+      } else {
+        renderAsciiTerminal(world, fields, Head.animTime);
+      }
+
+      requestAnimationFrame(mainLoop);
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+
+    window.onload = function () {
+      resizeCanvas();
+      buildDockUI();
+      bakeBuildingAtlas();
+
+      const { world, fields } = Membrane.getView();
+      bakeLayer1Terrain(world);
+      bakeLayer2FieldsAndShadows(world, fields);
+      updateHUD(world);
+      updateInspector(world);
+      appendEvents([{ type: 'WORLD_RESET', tick: 0, seed: world.seed }]);
+      requestAnimationFrame(mainLoop);
+    };
+  </script>
+</body>
+</html>

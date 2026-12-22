@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import crypto from 'node:crypto';
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,7 +34,7 @@ const KERNEL_RESPONSE_SCHEMA = {
           zoom: { type: 'number' },
           mapStyle: {
             type: 'string',
-            enum: ['maritime', 'biome', 'resource', 'gallery', 'tactical'],
+            enum: ['maritime', 'biome', 'resource', 'gallery', 'tactical', 'pastel_relief'],
           },
           lens: {
             type: 'string',
@@ -41,7 +42,7 @@ const KERNEL_RESPONSE_SCHEMA = {
           },
           tab: {
             type: 'string',
-            enum: ['map', 'earth', 'powers', 'timeline', 'regions', 'settings'],
+            enum: ['map', 'earth', 'transport', 'industry', 'powers', 'timeline', 'regions', 'library', 'settings'],
           },
           scenarioId: { type: 'string' },
           cleanArt: { type: 'boolean' },
@@ -1034,6 +1035,330 @@ out geom 260;
       const message = err instanceof Error ? err.message : 'Failed to contact AI kernel.';
       console.error('[kernel] error:', message);
       res.status(502).json({ error: message });
+    }
+  });
+
+  // --- Separate Map Chat API (/api/chat) ---
+  // Provider, key, model, and optional passcode live strictly on the server.
+  type ChatProviderName = 'gemini' | 'claude' | 'openrouter';
+  interface ChatTurnMsg {
+    role: 'user' | 'assistant';
+    text: string;
+  }
+  interface ProviderSendArgs {
+    system: string;
+    contextBlock?: string;
+    messages: ChatTurnMsg[];
+    apiKey: string;
+    model: string;
+    jsonMode?: boolean;
+  }
+
+  const resolveChatConfig = (): {
+    provider: ChatProviderName;
+    apiKey: string;
+    model: string;
+    passcodeRequired: boolean;
+  } => {
+    const rawProv = (process.env.CHAT_PROVIDER || '').trim().toLowerCase();
+    const rawModel = (process.env.CHAT_MODEL || '').trim();
+    const customKey = (process.env.CHAT_API_KEY || '').trim();
+    const openRouterKey = (process.env.OPENROUTER_API_KEY || '').trim();
+
+    let provider: ChatProviderName = 'gemini';
+    if (
+      rawProv === 'openrouter' ||
+      (!rawProv && (openRouterKey || customKey.startsWith('sk-or-')))
+    ) {
+      provider = 'openrouter';
+    } else if (
+      rawProv === 'claude' ||
+      rawProv === 'anthropic' ||
+      (!rawProv && rawModel.toLowerCase().includes('claude'))
+    ) {
+      provider = 'claude';
+    }
+
+    const apiKey =
+      provider === 'openrouter'
+        ? customKey || openRouterKey
+        : customKey || (provider === 'gemini' ? (process.env.GEMINI_API_KEY || '').trim() : '');
+
+    const model =
+      rawModel ||
+      (provider === 'openrouter'
+        ? (process.env.OPENROUTER_MODEL || '').trim() || 'openrouter/auto'
+        : provider === 'claude'
+          ? 'claude-sonnet-4-20250514'
+          : 'gemini-helium');
+
+    const passcodeRequired = Boolean((process.env.CHAT_PASSCODE || '').trim());
+    return { provider, apiKey, model, passcodeRequired };
+  };
+
+  const verifyChatPasscode = (provided: string | undefined): boolean => {
+    const expected = (process.env.CHAT_PASSCODE || '').trim();
+    if (!expected) return true;
+    if (!provided) return false;
+    const a = Buffer.from(provided.trim(), 'utf8');
+    const b = Buffer.from(expected, 'utf8');
+    if (a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+  };
+
+  const CHAT_PROVIDERS: Record<ChatProviderName, (args: ProviderSendArgs) => Promise<string>> = {
+    gemini: async ({ system, contextBlock, messages, apiKey, model, jsonMode }) => {
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      });
+      const steps: Array<Record<string, unknown>> = [];
+      if (contextBlock) {
+        steps.push({ type: 'user_input', content: [{ type: 'text', text: contextBlock }] });
+        steps.push({
+          type: 'model_output',
+          content: [{ type: 'text', text: 'Context loaded.' }],
+        });
+      }
+      for (const m of messages) {
+        if (m.role === 'user') {
+          steps.push({ type: 'user_input', content: [{ type: 'text', text: m.text }] });
+        } else {
+          steps.push({ type: 'model_output', content: [{ type: 'text', text: m.text }] });
+        }
+      }
+      const interaction = await ai.interactions.create({
+        model,
+        input: steps as unknown as Parameters<typeof ai.interactions.create>[0]['input'],
+        system_instruction: system,
+        ...(jsonMode
+          ? {
+              response_format: {
+                type: 'text',
+                mime_type: 'application/json',
+              },
+            }
+          : {}),
+        generation_config: {
+          thinking_level: jsonMode ? 'low' : 'medium',
+        },
+        store: false,
+      });
+      return (interaction.output_text || '').trim();
+    },
+
+    claude: async ({ system, contextBlock, messages, apiKey, model }) => {
+      const systemBlocks: Array<Record<string, unknown>> = [
+        { type: 'text', text: system },
+      ];
+      if (contextBlock) {
+        systemBlocks.push({
+          type: 'text',
+          text: contextBlock,
+          cache_control: { type: 'ephemeral' },
+        });
+      }
+      const resp = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 2048,
+          system: systemBlocks,
+          messages: messages.map((m) => ({
+            role: m.role,
+            content: m.text,
+          })),
+        }),
+      });
+      if (!resp.ok) {
+        const errBody = await resp.text().catch(() => '');
+        throw new Error(`Claude API returned HTTP ${resp.status}${errBody ? `: ${errBody.slice(0, 200)}` : ''}`);
+      }
+      const data = (await resp.json()) as { content?: Array<{ type: string; text?: string }> };
+      return (data.content || [])
+        .filter((c) => c.type === 'text' && typeof c.text === 'string')
+        .map((c) => c.text)
+        .join('\n')
+        .trim();
+    },
+
+    openrouter: async ({ system, contextBlock, messages, apiKey, model, jsonMode }) => {
+      const openAiMessages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
+        { role: 'system', content: contextBlock ? `${system}\n\n${contextBlock}` : system },
+        ...messages.map((m) => ({ role: m.role, content: m.text })),
+      ];
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+        'X-Title': 'Atlas Studio Map Chat',
+      };
+      const appUrl = (process.env.APP_URL || '').trim();
+      if (appUrl && /^https?:\/\//i.test(appUrl)) {
+        headers['HTTP-Referer'] = appUrl;
+      }
+
+      const sendRequest = async (withJsonFormat: boolean) => {
+        const payload: Record<string, unknown> = {
+          model,
+          messages: openAiMessages,
+          max_tokens: 2048,
+        };
+        if (withJsonFormat) {
+          payload.response_format = { type: 'json_object' };
+        }
+        return fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(payload),
+        });
+      };
+
+      let resp = await sendRequest(Boolean(jsonMode));
+      if (!resp.ok && jsonMode && resp.status === 400) {
+        const errText = await resp.text().catch(() => '');
+        if (/response_format|json_object/i.test(errText)) {
+          resp = await sendRequest(false);
+        } else {
+          throw new Error(`OpenRouter API returned HTTP 400${errText ? `: ${errText.slice(0, 200)}` : ''}`);
+        }
+      }
+      if (!resp.ok) {
+        const errBody = await resp.text().catch(() => '');
+        throw new Error(`OpenRouter API returned HTTP ${resp.status}${errBody ? `: ${errBody.slice(0, 200)}` : ''}`);
+      }
+      const data = (await resp.json()) as {
+        choices?: Array<{ message?: { content?: string | Array<{ type?: string; text?: string }> } }>;
+      };
+      const content = data.choices?.[0]?.message?.content;
+      if (typeof content === 'string') return content.trim();
+      if (Array.isArray(content)) {
+        return content
+          .map((part) => (typeof part?.text === 'string' ? part.text : ''))
+          .join('\n')
+          .trim();
+      }
+      return '';
+    },
+  };
+
+  app.get('/api/chat/status', (_req, res) => {
+    const cfg = resolveChatConfig();
+    res.json({
+      configured: Boolean(cfg.apiKey),
+      provider: cfg.provider,
+      model: cfg.model,
+      passcodeRequired: cfg.passcodeRequired,
+    });
+  });
+
+  app.post('/api/chat', async (req, res) => {
+    const cfg = resolveChatConfig();
+    const providedPass = typeof req.headers['x-chat-passcode'] === 'string'
+      ? req.headers['x-chat-passcode']
+      : undefined;
+    if (!verifyChatPasscode(providedPass)) {
+      res.status(401).json({
+        error: 'A valid chat passcode is required on this server.',
+        passcodeRequired: true,
+      });
+      return;
+    }
+    if (!cfg.apiKey) {
+      res.status(503).json({
+        error: `Chat API key is not configured for provider "${cfg.provider}". Set CHAT_API_KEY (or GEMINI_API_KEY for Gemini) in Settings -> Secrets.`,
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      mode?: 'chat' | 'extract_proposals';
+      system?: string;
+      contextBlock?: string;
+      messages?: Array<{ role?: string; text?: string }>;
+      replyText?: string;
+      targetYear?: number;
+      startingVersion?: string;
+      anchor?: [number, number];
+    };
+
+    try {
+      const sendFn = CHAT_PROVIDERS[cfg.provider];
+      if (body.mode === 'extract_proposals') {
+        const replyText = typeof body.replyText === 'string' ? body.replyText.trim() : '';
+        if (!replyText) {
+          res.status(400).json({ error: 'replyText is required.' });
+          return;
+        }
+        const extractSystem = [
+          'Extract concrete, optional map proposals from the assistant reply as pure JSON.',
+          'Return ONLY a JSON object with shape: { "proposals": [ { "summary": string, "actionType": "PLACE_UNIT"|"PLACE_NODE"|"ADD_LINE"|"NOTE_ONLY", "name": string, "side": "compact"|"turkey"|"greece"|"spain"|"france"|"host"|"hungary"|"vienna_linz"|"rebels"|"independent"|"tribes"|"guerrillas"|"pirates"|"gangs"|"other"|"plan", "unitType": "inf"|"mech"|"arty"|"rocket"|"hq"|"garrison"|"marine"|"air"|"naval"|"tribe"|"guerrilla"|"pirate"|"gang", "echelon": string, "strength": string, "nodeCategory": "place"|"base"|"fort"|"airfield"|"industry"|"oil"|"depot"|"crossing"|"story"|"pin", "lineCategory": "front"|"axis"|"supply"|"border"|"rail"|"route", "lon": number, "lat": number, "pts": [[number,number]], "notes": string } ] }.',
+          'Keep it concise (at most 5 proposals). If an item has no map location (like a person, doctrine, or rule), use actionType "NOTE_ONLY".',
+          `Context year: ${body.targetYear ?? 'unknown'}. Starting version: ${body.startingVersion || 'unknown'}. Anchor: ${JSON.stringify(body.anchor || null)}.`,
+        ].join(' ');
+        const raw = await sendFn({
+          system: extractSystem,
+          messages: [{ role: 'user', text: replyText }],
+          apiKey: cfg.apiKey,
+          model: cfg.model,
+          jsonMode: true,
+        });
+        const cleaned = raw.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+        let parsed: { proposals?: unknown[] } = { proposals: [] };
+        try {
+          parsed = JSON.parse(cleaned) as { proposals?: unknown[] };
+        } catch {
+          parsed = { proposals: [] };
+        }
+        res.json({
+          proposals: Array.isArray(parsed.proposals) ? parsed.proposals : [],
+          provider: cfg.provider,
+          model: cfg.model,
+        });
+        return;
+      }
+
+      const system = typeof body.system === 'string' && body.system.trim()
+        ? body.system.trim()
+        : 'You are exploring a worldbuilding atlas with its creator.';
+      const contextBlock = typeof body.contextBlock === 'string' ? body.contextBlock : '';
+      const rawMessages = Array.isArray(body.messages) ? body.messages : [];
+      const messages: ChatTurnMsg[] = rawMessages
+        .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim().length > 0)
+        .slice(-24)
+        .map((m) => ({
+          role: m.role as 'user' | 'assistant',
+          text: m.text!.trim(),
+        }));
+      if (messages.length === 0) {
+        res.status(400).json({ error: 'At least one message is required.' });
+        return;
+      }
+
+      const reply = await sendFn({
+        system,
+        contextBlock,
+        messages,
+        apiKey: cfg.apiKey,
+        model: cfg.model,
+      });
+      if (!reply) {
+        res.status(502).json({ error: 'Chat provider returned an empty reply.' });
+        return;
+      }
+      res.json({
+        reply,
+        provider: cfg.provider,
+        model: cfg.model,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Chat provider request failed.';
+      console.error('[chat] error:', msg);
+      res.status(502).json({ error: msg });
     }
   });
 

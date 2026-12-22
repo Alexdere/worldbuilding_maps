@@ -1,0 +1,514 @@
+{
+ "about": "The same real thing across ages of the-compact.world.json. A gap is a question, not proof of an error. 124 means age-y124-iter2.",
+ "things": [
+  {
+   "thing": "The Square",
+   "idByYear": {
+    "134": "y134-floran",
+    "142": "y142-square",
+    "155": "y155-square"
+   },
+   "absentAfterFirstYear": [
+    "138"
+   ],
+   "sameIdThroughout": false,
+   "note": "Works under way in 134, a finished fort in 142 and 155, nothing in 138."
+  },
+  {
+   "thing": "Uman",
+   "idByYear": {
+    "138": "y138-uman",
+    "142": "y142-uman"
+   },
+   "absentAfterFirstYear": [
+    "155"
+   ],
+   "sameIdThroughout": false,
+   "note": "A town. Not placed in 155."
+  },
+  {
+   "thing": "Lviv",
+   "idByYear": {
+    "138": "y138-lviv",
+    "142": "y142-lviv"
+   },
+   "absentAfterFirstYear": [
+    "155"
+   ],
+   "sameIdThroughout": false,
+   "note": "A town. Not placed in 155."
+  },
+  {
+   "thing": "Cherkasy",
+   "idByYear": {
+    "138": "y138-cherkasy",
+    "142": "y142-cherkasy"
+   },
+   "absentAfterFirstYear": [
+    "155"
+   ],
+   "sameIdThroughout": false,
+   "note": "A town. Not placed in 155."
+  },
+  {
+   "thing": "Kaniv",
+   "idByYear": {
+    "138": "y138-kaniv"
+   },
+   "absentAfterFirstYear": [
+    "142",
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "A town on the river push. Not placed in 142 or 155."
+  },
+  {
+   "thing": "Korsun",
+   "idByYear": {
+    "138": "y138-korsun"
+   },
+   "absentAfterFirstYear": [
+    "142",
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "A town on the river push. Not placed in 142 or 155."
+  },
+  {
+   "thing": "Zhashkiv",
+   "idByYear": {
+    "138": "y138-zhash"
+   },
+   "absentAfterFirstYear": [
+    "142",
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "A town on the Kiev road. Not placed in 142 or 155."
+  },
+  {
+   "thing": "The Kiev road",
+   "idByYear": {
+    "138": "y138-road"
+   },
+   "absentAfterFirstYear": [
+    "142",
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "Drawn only in 138."
+  },
+  {
+   "thing": "Dnieper (river)",
+   "idByYear": {
+    "138": "y138-dnieper",
+    "142": "y142-dnieper",
+    "155": "y155-dnieper"
+   },
+   "absentAfterFirstYear": [],
+   "sameIdThroughout": false,
+   "note": "A river, so it belongs in every age. Drawn by hand because the app's rivers stop at 48 N."
+  },
+  {
+   "thing": "Southern Bug (river)",
+   "idByYear": {
+    "138": "y138-bug",
+    "142": "y142-bug",
+    "155": "y155-bug"
+   },
+   "absentAfterFirstYear": [],
+   "sameIdThroughout": false,
+   "note": "Same as the Dnieper."
+  },
+  {
+   "thing": "Hungarian north: the Lviv–Kiev line",
+   "idByYear": {
+    "138": "y138-hunline",
+    "142": "y142-hunline"
+   },
+   "absentAfterFirstYear": [
+    "155"
+   ],
+   "sameIdThroughout": false,
+   "note": "No sign of it in 155, kept or changed."
+  },
+  {
+   "thing": "Perekop wall",
+   "idByYear": {
+    "142": "y142-perekop"
+   },
+   "absentAfterFirstYear": [
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "155 has the front \"The Crimean trenches\" and no marker for the wall."
+  },
+  {
+   "thing": "Arabian road: Tabuk to Jubail",
+   "idByYear": {
+    "134": "y134-gulfroad",
+    "142": "y142-gulfroad"
+   },
+   "absentAfterFirstYear": [
+    "138",
+    "155"
+   ],
+   "sameIdThroughout": false,
+   "note": "Skips 138, then missing in 155."
+  },
+  {
+   "thing": "Gulf watch line",
+   "idByYear": {
+    "134": "y134-watch"
+   },
+   "absentAfterFirstYear": [
+    "138",
+    "142",
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "Drawn only in 134."
+  },
+  {
+   "thing": "The Niger road",
+   "idByYear": {
+    "142": "y142-niger",
+    "155": "y155-niger"
+   },
+   "absentAfterFirstYear": [],
+   "sameIdThroughout": false,
+   "note": "134 has a story marker, \"The road to Niger opens\" (y134-raid). 138 has nothing."
+  },
+  {
+   "thing": "The southern line of works",
+   "idByYear": {
+    "142": "y142-southline"
+   },
+   "absentAfterFirstYear": [
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "Drawn only in 142."
+  },
+  {
+   "thing": "Kano road office",
+   "idByYear": {
+    "142": "y142-kano"
+   },
+   "absentAfterFirstYear": [
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "The Niger road is still there in 155, this stop on it is not."
+  },
+  {
+   "thing": "Agadez outpost and yard",
+   "idByYear": {
+    "142": "y142-agadez"
+   },
+   "absentAfterFirstYear": [
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "The older trading post (house-post-6) is in every age from 124. The outpost is only in 142."
+  },
+  {
+   "thing": "Raid airhead, now a road halt",
+   "idByYear": {
+    "142": "y142-airhead"
+   },
+   "absentAfterFirstYear": [
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "Only in 142."
+  },
+  {
+   "thing": "Oran",
+   "idByYear": {
+    "110": "place-oran",
+    "124": "place-oran",
+    "134": "y134-oran-a",
+    "138": "place-oran",
+    "142": "y142-oran",
+    "155": "y155-oran"
+   },
+   "absentAfterFirstYear": [],
+   "sameIdThroughout": false,
+   "note": "Always on the map, under four ids. 134 and 142 show it as a Compact holding and 138 shows the plain background town."
+  },
+  {
+   "thing": "Mers-el-Kébir",
+   "idByYear": {
+    "142": "y142-mek"
+   },
+   "absentAfterFirstYear": [
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "Naval base beside Oran. Not placed in 155."
+  },
+  {
+   "thing": "Es Sénia air strip",
+   "idByYear": {
+    "142": "y142-esenia"
+   },
+   "absentAfterFirstYear": [
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "Not placed in 155."
+  },
+  {
+   "thing": "Syracuse (Isula) bastion",
+   "idByYear": {
+    "110": "y110-isula",
+    "124": "site-10",
+    "134": "site-10",
+    "138": "site-10",
+    "142": "y142-bastion",
+    "155": "site-10"
+   },
+   "absentAfterFirstYear": [],
+   "sameIdThroughout": false,
+   "note": "Grows to about 6 km in 142, then falls back in 155 to the Year 124 marker that says 2×3 km."
+  },
+  {
+   "thing": "Tripoli, tripled",
+   "idByYear": {
+    "142": "y142-tripoli"
+   },
+   "absentAfterFirstYear": [
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "The town is in every age. Its new size is only in 142, and 155 has the Year 124 markers again."
+  },
+  {
+   "thing": "Cartagena",
+   "idByYear": {
+    "110": "place-cartagena",
+    "124": "place-cartagena",
+    "134": "place-cartagena",
+    "138": "place-cartagena",
+    "142": "y142-cartagena",
+    "155": "place-cartagena"
+   },
+   "absentAfterFirstYear": [],
+   "sameIdThroughout": false,
+   "note": "Same harbour, different id in 142."
+  },
+  {
+   "thing": "Gibraltar",
+   "idByYear": {
+    "110": "place-gibraltar",
+    "124": "place-gibraltar",
+    "134": "place-gibraltar",
+    "138": "place-gibraltar",
+    "142": "place-gibraltar",
+    "155": "y155-gib"
+   },
+   "absentAfterFirstYear": [],
+   "sameIdThroughout": false,
+   "note": "Same place, different id in 155."
+  },
+  {
+   "thing": "Burgas naval port",
+   "idByYear": {
+    "142": "y142-burgas"
+   },
+   "absentAfterFirstYear": [
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "The town (place-burgas) is in every age. The port is only in 142."
+  },
+  {
+   "thing": "Varna deep river yard",
+   "idByYear": {
+    "142": "y142-varnayard"
+   },
+   "absentAfterFirstYear": [
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "Only in 142."
+  },
+  {
+   "thing": "Constanța river yard",
+   "idByYear": {
+    "142": "y142-constyard"
+   },
+   "absentAfterFirstYear": [
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "Only in 142."
+  },
+  {
+   "thing": "Galați hidden works",
+   "idByYear": {
+    "142": "y142-galatiyard"
+   },
+   "absentAfterFirstYear": [
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "Only in 142."
+  },
+  {
+   "thing": "Linz heavy works",
+   "idByYear": {
+    "142": "y142-linz"
+   },
+   "absentAfterFirstYear": [
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "Only in 142. Vienna–Linz fields regiments in 138 and has no place on that map."
+  },
+  {
+   "thing": "Vienna–Linz area",
+   "idByYear": {
+    "142": "y142-vlz"
+   },
+   "absentAfterFirstYear": [
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "Only in 142."
+  },
+  {
+   "thing": "Latakia free port",
+   "idByYear": {
+    "142": "y142-latakia"
+   },
+   "absentAfterFirstYear": [
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "The town is in every age. The free port is only in 142."
+  },
+  {
+   "thing": "Fort Gardel",
+   "idByYear": {
+    "110": "y110-gardel",
+    "124": "node-it2-18",
+    "134": "node-it2-18",
+    "138": "node-it2-18",
+    "142": "node-it2-18",
+    "155": "node-it2-18"
+   },
+   "absentAfterFirstYear": [],
+   "sameIdThroughout": false,
+   "note": "Same fort, different id in 110. Not in the second 124 map."
+  },
+  {
+   "thing": "Ithaki free port",
+   "idByYear": {
+    "110": "y110-ithaki",
+    "124": "node-it2-7",
+    "134": "node-it2-7",
+    "138": "node-it2-7",
+    "142": "node-it2-7",
+    "155": "node-it2-7"
+   },
+   "absentAfterFirstYear": [],
+   "sameIdThroughout": false,
+   "note": "A free port in 110 and a trade house (Trans-Trade) from 124. Different ids. Not in the second 124 map."
+  },
+  {
+   "thing": "Lipari free port",
+   "idByYear": {
+    "110": "y110-lipari"
+   },
+   "absentAfterFirstYear": [
+    "124",
+    "134",
+    "138",
+    "142",
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "The town is in every age. The free port is only in 110."
+  },
+  {
+   "thing": "Green Node, older-map position",
+   "idByYear": {
+    "110": "y110-green-a"
+   },
+   "absentAfterFirstYear": [
+    "124",
+    "134",
+    "138",
+    "142",
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "Both positions are shown in 110. Every other age draws only the one this app came with."
+  },
+  {
+   "thing": "Blue-X, older-map position",
+   "idByYear": {
+    "110": "y110-bx-a"
+   },
+   "absentAfterFirstYear": [
+    "124",
+    "134",
+    "138",
+    "142",
+    "155"
+   ],
+   "sameIdThroughout": true,
+   "note": "Same as Green Node."
+  },
+  {
+   "thing": "Brașov–Onești road",
+   "idByYear": {
+    "134": "y134-onesti-road",
+    "138": "y138-onesti-road",
+    "142": "y142-onesti-road",
+    "155": "y155-onesti-road"
+   },
+   "absentAfterFirstYear": [],
+   "sameIdThroughout": false,
+   "note": "In every age from 134. The id changes with the year."
+  },
+  {
+   "thing": "Compact arc, Timișoara to Onești",
+   "idByYear": {
+    "134": "y134-arc",
+    "138": "y138-arc",
+    "142": "y142-arc",
+    "155": "y155-arc"
+   },
+   "absentAfterFirstYear": [],
+   "sameIdThroughout": false,
+   "note": "In every age from 134. The id changes with the year."
+  },
+  {
+   "thing": "Empty buffer north of the arc",
+   "idByYear": {
+    "134": "y134-buffer",
+    "138": "y138-buffer",
+    "142": "y142-buffer",
+    "155": "y155-buffer"
+   },
+   "absentAfterFirstYear": [],
+   "sameIdThroughout": false,
+   "note": "In every age from 134. The id changes with the year."
+  },
+  {
+   "thing": "Galați–Iași–Bacău triangle",
+   "idByYear": {
+    "134": "y134-triangle",
+    "138": "y138-triangle",
+    "142": "y142-triangle",
+    "155": "y155-triangle"
+   },
+   "absentAfterFirstYear": [],
+   "sameIdThroughout": false,
+   "note": "In every age from 134. The id changes with the year."
+  }
+ ]
+}

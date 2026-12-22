@@ -70,6 +70,7 @@ import {
 
 const SCENARIO_STYLE_ORDER: MapStyleId[] = [
   'maritime',
+  'pastel_relief',
   'biome',
   'resource',
   'gallery',

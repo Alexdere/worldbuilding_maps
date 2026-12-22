@@ -1,0 +1,2977 @@
+{
+"branches": [
+{
+"col": "#d4a24a",
+"from": "w-hinge",
+"id": "strait",
+"name": "Strait"
+},
+{
+"col": "#7aa0c4",
+"from": "w-hinge",
+"id": "deal",
+"name": "Deal"
+},
+{
+"col": "#c46a6a",
+"from": "w-hinge",
+"id": "break",
+"name": "Break"
+},
+{
+"col": "#8fae7a",
+"from": "w-hinge",
+"id": "long-spring",
+"name": "Long Spring"
+},
+{
+"col": "#b98ad0",
+"from": "w-hinge",
+"id": "two-weeks",
+"name": "Two Weeks"
+}
+],
+"events": [
+{
+"by": "Claude · docs",
+"id": "d00",
+"s": "",
+"text": "The existential war: about 9,000 dead in months, under real risk of extinction. The reason the peacetime Compact is still built like a country at war.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 40
+},
+{
+"by": "Claude · docs",
+"id": "d01",
+"s": "",
+"text": "Gliders at scale — catapult-, hillside-, rocket- and pulse-jet-launched. The glider culture every later airframe inherits.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 47
+},
+{
+"by": "Claude · docs",
+"id": "d02",
+"s": "",
+"text": "First Phoenix flies at 30 hp; first piston aircraft of the late 50s.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 58
+},
+{
+"by": "Claude · docs",
+"id": "d03",
+"s": "",
+"text": "Prices settle and stay stable from here. A beer drifts from 2 scrip toward 1 by the 110s — slight deflation, no hoarding.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 60
+},
+{
+"by": "Claude · docs",
+"id": "d04",
+"s": "",
+"text": "Small and medium artillery rockets and the light rocket tube standardised; thermal seekers become a commodity part. Vandi twin-engine fighter flies in the 70s.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 70
+},
+{
+"by": "Claude · docs",
+"id": "d05",
+"s": "",
+"text": "Neptune family begins; fifty years of continuous production by 122 (5:2:1 — the 7, the 11, the 13).",
+"ts": "2026-09-29T12:00:00Z",
+"y": 75
+},
+{
+"by": "Claude · docs",
+"id": "d06",
+"s": "",
+"text": "Sten-pattern SMG mass run; phased out, tens of thousands oiled into lockers until the Foreign Legion needs them.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 83
+},
+{
+"by": "Claude · docs",
+"id": "d07",
+"s": "",
+"text": "SMG roundtable → SX-1, later SX-1 LT; the same team later makes the SX-3 SR.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 94
+},
+{
+"by": "Claude · docs",
+"id": "d08",
+"s": "",
+"text": "Economic baseline — the economy more than doubles from here to 118.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 106
+},
+{
+"by": "Claude · docs",
+"id": "d09",
+"p": [
+14.72,
+36.93
+],
+"s": "spring",
+"text": "Sicily: Ragusa surrenders after the thermobaric bombardment; the dam at Monterosso Almo; Isula bastion (2×3 km, 22 km guns) begun south of Syracuse.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 107
+},
+{
+"by": "Claude · docs",
+"id": "d10",
+"p": [
+13.19,
+32.89
+],
+"s": "summer",
+"text": "The Tenebris Draconis strikes Tripoli alone; Commodore Voss holds the harbour with fifteen hulls.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 107
+},
+{
+"by": "Claude · docs",
+"id": "d11",
+"p": [
+10.62,
+24.95
+],
+"s": "summer",
+"text": "The Fezzan door opens: Karv, Etan Vander Floris, the tomb of Alexandrius Vander Dorn. 45 more ships and 1,500 personnel follow; the dynasty's 200 km hunt; oil prospects found.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 107
+},
+{
+"by": "Claude · docs",
+"id": "d12",
+"p": [
+10.62,
+25.08
+],
+"s": "autumn",
+"text": "FOB 37 becomes the army's southern limit; Pieper's crews take the pills. Egypt declares war and almost nobody notices.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 107
+},
+{
+"by": "Claude · docs",
+"id": "d13",
+"s": "",
+"text": "Tunisia landing, about 12,000 (2 PSG mech bn, 2 army light mech, 1,200 marines, 2,000 inf, 3,000 F.L.).",
+"ts": "2026-09-29T12:00:00Z",
+"y": 107
+},
+{
+"by": "Claude · docs",
+"id": "d14",
+"s": "",
+"text": "First light-tank tranche (about 80); ~4,000 light chassis built by 120. The Rhino emergency run — about 1,200 hurried gun carriers.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 108
+},
+{
+"by": "Claude · docs",
+"id": "d15",
+"s": "",
+"text": "Libyan campaigns; 1,200 great siege mortars cast from mid-grade steel and the Death Corps of Krieg forms around them. Late 108: region ≈12k proper, ~50k with auxiliaries and penal.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 108
+},
+{
+"by": "Claude · docs",
+"id": "d16",
+"p": [
+8.48,
+26.5
+],
+"s": "autumn",
+"text": "The Lynxes thread begins (late 108 – early 109): Polignac, the Fera, Lodi's peak.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 108
+},
+{
+"by": "Claude · docs",
+"id": "d17",
+"p": [
+8.1,
+26.4
+],
+"s": "winter/wet",
+"text": "The creature war — the first battle of song and horror. Waves out of Tamanrasset; flares over the southern wadis; thermobarics in the channels.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 110
+},
+{
+"by": "Claude · docs",
+"id": "d18",
+"p": [
+9.5,
+30.13
+],
+"s": "spring",
+"text": "Pieper at Ghadames; 'rabid animals and the like'. Then the Green Node, the QRF and the Vault; Fort Gardel becomes the cleanup base.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 110
+},
+{
+"by": "Claude · docs",
+"id": "d19",
+"p": [
+24.95,
+35.22
+],
+"s": "",
+"text": "Crete: eastern settlers pushed out with Greek blessing; mainland Greeks and Compact citizens resettle it (more than a decade before 120).",
+"ts": "2026-09-29T12:00:00Z",
+"y": 110
+},
+{
+"by": "Claude · docs",
+"id": "d20",
+"p": [
+15.05,
+44.44
+],
+"s": "autumn",
+"text": "Pag stops working as a free port; Ithaki and Lipari open as its successors.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 110
+},
+{
+"by": "Claude · docs",
+"id": "d21",
+"p": [
+31.24,
+30.04
+],
+"s": "",
+"text": "Egypt taken — one night of hell after Egypt's all-in air strike; by month four Alexandria is upgraded and the Baris–Aswan line held. ~30k F.L. over the first year.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 111
+},
+{
+"by": "Claude · docs",
+"id": "d22",
+"s": "",
+"text": "Hungary builds its air force (112–118) as the Romanian corridor opens.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 112
+},
+{
+"by": "Claude · docs",
+"id": "d23",
+"p": [
+33.75,
+29.9
+],
+"s": "",
+"text": "Nekhel strip upgraded to full length with secondaries; the eastern forward defended line drawn.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 115
+},
+{
+"by": "Claude · docs",
+"id": "d24",
+"s": "",
+"text": "Core ~5M citizens and growing fast (it was ~1.2M in the 70s); ~5M near-citizens in the inner hinterland; Libya 2M+; Egypt 8–10M in early integration. First helicopters delivered (60 by 122).",
+"ts": "2026-09-29T12:00:00Z",
+"y": 118
+},
+{
+"by": "Claude · docs",
+"id": "d25",
+"p": [
+13.36,
+38.12
+],
+"s": "",
+"text": "Sicilian settlement: Tunisia aligned, France steps back, the Concord withdraws to Genoa and Sardinia; Palermo kept as a nominal city-state.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 118
+},
+{
+"by": "Claude · docs",
+"id": "d26",
+"p": [
+22.93,
+37.94
+],
+"s": "",
+"text": "Year of celebrations and new alliances. Greek common council at Korinth (free city), the canal funded, Lamia spine and Amfissa road begun, two leased bases.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 120
+},
+{
+"by": "Claude · docs",
+"id": "d27",
+"s": "",
+"text": "Militia training goes from 3 months to 12 (militia + civil service); the light mobility platform (UTUP) announced; budget for 12 new carriers and ~1,200 navy aircraft over five years.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 120
+},
+{
+"by": "Claude · docs",
+"id": "d28",
+"s": "",
+"text": "First workforce cohort — about 250,000; the goal is a million over ten years.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 121
+},
+{
+"by": "Claude · docs",
+"id": "d29",
+"p": [
+36.95,
+25.55
+],
+"s": "",
+"text": "Red Sea: the Khuff wadi engagement; Nova Gorica reads Persian steel — 'the sameness of it is'.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 122
+},
+{
+"by": "Claude · docs",
+"id": "d30",
+"p": [
+36.57,
+28.38
+],
+"s": "",
+"text": "Operation Tabuk — the plateau taken in one night; jet prototypes fly desert trials from Nekhel.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 122
+},
+{
+"by": "Claude · docs",
+"id": "d31",
+"s": "",
+"text": "Three submarine programs launched; the S-line rushed out of the fuel-hull yards.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 123
+},
+{
+"by": "Claude · docs",
+"id": "d32",
+"p": [
+26.56,
+41.68
+],
+"s": "summer",
+"text": "Greece attacks Edirne; the siege stalls into a line war within two months as Turkish relief digs in to the east.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 123
+},
+{
+"by": "Claude · docs",
+"id": "d33",
+"p": [
+26.62,
+42.35
+],
+"s": "summer",
+"text": "Turkey answers by pushing into unclaimed eastern Bulgaria as a buffer, up to the Stara Planina; the Compact pushes it back off the Shumen road but never uses the casus belli to enter officially.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 123
+},
+{
+"by": "Claude · docs",
+"id": "d34",
+"p": [
+26.03,
+41.72
+],
+"s": "autumn",
+"text": "The Compact takes the 20 km Maritsa strip and stops at the river; a security battalion seals it. Dabovets–Valche Pole grows into a staging ground; autumn gains secure the 76/55 junction.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 123
+},
+{
+"by": "Claude · docs",
+"id": "d35",
+"p": [
+27.89,
+42.87
+],
+"s": "autumn",
+"text": "Turkish coastal push reaches Byala, not Varna, and pulls back to hardened positions as the wet season closes in.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 123
+},
+{
+"by": "Claude · docs",
+"id": "d36",
+"p": [
+26.02,
+40.96
+],
+"s": "winter/wet",
+"text": "Loutrous and Kotronia — the Turkish Evros crossing broken by the Death Corps battery; infiltrators with Persian signals sets destroyed.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 124
+},
+{
+"by": "Claude · docs",
+"id": "d37",
+"p": [
+26.1,
+42.3
+],
+"s": "winter/wet",
+"text": "Turkish winter counterattack (~20,000) toward Polski Gradets and Glaven; the new mixed mechanized battalion's stand.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 124
+},
+{
+"by": "Claude · docs",
+"id": "d38",
+"p": [
+33.36,
+35.17
+],
+"s": "winter/wet",
+"text": "Cyprus taken in about two weeks; the Nicosia compound and the trader hold.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 124
+},
+{
+"by": "Claude · docs",
+"id": "d39",
+"p": [
+22.94,
+40.64
+],
+"s": "winter/wet",
+"text": "War council in Thessaloniki; bruisers work up at Taranto; the guardian-clause debate moves through the Moot.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 124
+},
+{
+"by": "Claude · docs",
+"id": "d40",
+"p": [
+22.94,
+39.36
+],
+"s": "winter/wet",
+"text": "Ultimatum to Turkey — denied. Hydrogen rams at Volos and ballistic rockets near Sofia; strikes begin before spring. The first S-boats in the water.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 124
+},
+{
+"by": "Claude · docs",
+"id": "d41",
+"s": "winter/wet",
+"text": "Board \"now\" — before the thaw (late winter 124).",
+"ts": "2026-09-29T12:00:00Z",
+"y": 124
+},
+{
+"by": "Claude · docs",
+"id": "d42",
+"s": "",
+"text": "Projected: 20–30 S-boats; the V class and the underwater relay stations begin.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 125
+},
+{
+"by": "Claude · docs",
+"id": "d43",
+"s": "",
+"text": "Projected: V class maiden voyage.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 126
+},
+{
+"by": "Claude · docs",
+"id": "d44",
+"s": "",
+"text": "First Voice Elak Vander dissolves the Moot and Senate — the Augustus moment. The guardian-clause essay written in 124 is found in 157.",
+"ts": "2026-09-29T12:00:00Z",
+"y": 156
+},
+{
+"b": "",
+"by": "Claude · chat Oct 30",
+"id": "i01",
+"k": "prog",
+"m": 10,
+"p": [
+14.36,
+46.24
+],
+"s": "",
+"text": "Stamped-steel SMG runs from secondary metal shops in the inner hinterland — auxiliaries and penal battalions armed without opening the lockers.",
+"tier": "base",
+"ts": "2026-10-30T16:30:00Z",
+"y": 123
+},
+{
+"b": "",
+"by": "Claude · chat Oct 30",
+"id": "i02",
+"k": "prog",
+"m": 11,
+"p": [
+25.97,
+43.85
+],
+"s": "",
+"text": "Concrete barges and lighters poured on the Danube and at Varna — ballast, ammunition and grain move while steel hulls stay at sea.",
+"tier": "base",
+"ts": "2026-10-30T16:30:00Z",
+"y": 123
+},
+{
+"b": "",
+"by": "Claude · chat Oct 30",
+"id": "i03",
+"k": "prog",
+"m": 11,
+"s": "",
+"text": "Cheap Death Corps rounds (slag and ANFO) so the RDX rounds stay in reserve; cast-iron and concrete mines.",
+"tier": "base",
+"ts": "2026-10-30T16:30:00Z",
+"y": 123
+},
+{
+"b": "",
+"by": "Claude · chat Oct 30",
+"id": "i04",
+"k": "prog",
+"m": 12,
+"s": "",
+"text": "Cargo-glider revival, Neptune-towed — the Year-47 glider lineage brought back.",
+"tier": "mid",
+"ts": "2026-10-30T16:30:00Z",
+"y": 123
+},
+{
+"b": "",
+"by": "Claude · chat Oct 30",
+"id": "i05",
+"k": "prog",
+"m": 12,
+"s": "",
+"text": "Pulse-jet flying-bomb program — crude, cheap enough to waste.",
+"tier": "base",
+"ts": "2026-10-30T16:30:00Z",
+"y": 123
+},
+{
+"b": "",
+"by": "Claude · chat Oct 30",
+"id": "i06",
+"k": "prog",
+"m": 1,
+"s": "",
+"text": "Second batch of hydrogen rams ordered before the first fifteen are ever used.",
+"tier": "custom",
+"ts": "2026-10-30T16:30:00Z",
+"y": 124
+},
+{
+"b": "",
+"by": "Claude · chat Oct 30",
+"id": "i07",
+"k": "prog",
+"m": 1,
+"s": "",
+"text": "Wood-gas conversions for rear-echelon trucks inside the core — every litre of distillate goes to the Vandis.",
+"tier": "base",
+"ts": "2026-10-30T16:30:00Z",
+"y": 124
+},
+{
+"b": "",
+"by": "Claude · chat Oct 30",
+"id": "i08",
+"k": "prog",
+"m": 3,
+"p": [
+26.93,
+43.27
+],
+"s": "",
+"text": "Regimental workshops build upper assemblies on the shared tracked carriage — ammunition carriers, recovery, ambulances, SP mortars, bridgelayers, wire-layers. Some standardised by spring.",
+"tier": "mid",
+"ts": "2026-10-30T16:30:00Z",
+"y": 124
+},
+{
+"b": "",
+"by": "Claude · chat Oct 30",
+"id": "i09",
+"k": "prog",
+"m": 4,
+"p": [
+33.18,
+29.91
+],
+"s": "",
+"text": "Jet trials at Nekhel: the fuel gauge falls faster than anyone promised.",
+"tier": "custom",
+"ts": "2026-10-30T16:30:00Z",
+"y": 124
+},
+{
+"b": "",
+"by": "Claude · chat Oct 30",
+"id": "t01",
+"k": "event",
+"m": 3,
+"p": [
+27.35,
+41.4
+],
+"s": "",
+"text": "The thaw opens. Air campaign against the salient’s rail, fuel and quays — Lüleburgaz, Çerkezköy, the Black Sea landings. Turkish air rises, then starves of fuel.",
+"ts": "2026-10-30T16:30:00Z",
+"y": 124
+},
+{
+"b": "",
+"by": "Claude · chat Oct 30",
+"id": "t02",
+"k": "event",
+"m": 3,
+"p": [
+26.45,
+42.88
+],
+"s": "",
+"text": "Second Rangers, regional SOG and mountain troops go through the Balkan passes by night — wire cut, observers killed, batteries marked. Turkish rotation stops.",
+"ts": "2026-10-30T16:30:00Z",
+"y": 124
+},
+{
+"b": "",
+"by": "Claude · chat Oct 30",
+"id": "t03",
+"k": "event",
+"m": 4,
+"p": [
+26.32,
+42.68
+],
+"s": "",
+"text": "Over the Stara: mountain troops and Third Rangers take the passes; columns come down toward Sliven and Karnobat onto the salient’s northern shoulder.",
+"ts": "2026-10-30T16:30:00Z",
+"y": 124
+},
+{
+"b": "",
+"by": "Claude · chat Oct 30",
+"id": "t04",
+"k": "event",
+"m": 4,
+"p": [
+27.47,
+42.5
+],
+"s": "",
+"text": "The coast: Turkish ships shell the road and supply Burgas by water; Compact air from Varna and mine boats contest the sea. The lowlands fall in the last days of April.",
+"ts": "2026-10-30T16:30:00Z",
+"y": 124
+},
+{
+"b": "",
+"by": "Claude · chat Oct 30",
+"id": "t05",
+"k": "event",
+"m": 5,
+"p": [
+26.5,
+42.48
+],
+"s": "",
+"text": "The Yambol hinge breaks — slow, slow, sudden. The western face of the salient slides back.",
+"ts": "2026-10-30T16:30:00Z",
+"y": 124
+},
+{
+"b": "",
+"by": "Claude · chat Oct 30",
+"id": "t06",
+"k": "event",
+"m": 5,
+"p": [
+27.22,
+41.73
+],
+"s": "",
+"text": "Turkey falls back to its own border — the Strandzha, Kırklareli, Lüleburgaz, the E80. The coastal arm around Burgas is cut off.",
+"ts": "2026-10-30T16:30:00Z",
+"y": 124
+},
+{
+"b": "",
+"by": "Claude · chat Oct 30",
+"id": "t07",
+"k": "event",
+"m": 5,
+"p": [
+26.56,
+41.67
+],
+"s": "",
+"text": "Edirne becomes a grinder: spring floods, Greek trains held in Svilengrad sidings behind Compact priority, rocket artillery still withheld. Disputes in Athens; a unit refuses an attack order.",
+"ts": "2026-10-30T16:30:00Z",
+"y": 124
+},
+{
+"b": "",
+"by": "Claude · chat Oct 30",
+"id": "t08",
+"k": "event",
+"m": 5,
+"p": [
+33.36,
+35.17
+],
+"s": "",
+"text": "The Nicosia feeler: Turkey offers to renounce the salient and discuss the straits — if the Compact stays out of Edirne.",
+"ts": "2026-10-30T16:30:00Z",
+"y": 124
+},
+{
+"b": "",
+"by": "Claude · chat Oct 30",
+"id": "w-hinge",
+"k": "way",
+"m": 5,
+"p": [
+26.95,
+41.95
+],
+"s": "",
+"text": "THE HINGE — waypoint. Turkey back on its own border, the Burgas pocket emptied, Greece bleeding at Edirne, the Nicosia offer on the table. Forks: Strait · Deal · Break · Long Spring.",
+"ts": "2026-10-30T16:30:00Z",
+"y": 124
+},
+{
+"b": "strait",
+"by": "Claude · chat Oct 30",
+"id": "s01",
+"k": "event",
+"m": 6,
+"p": [
+26.2,
+41.77
+],
+"s": "",
+"text": "The Compact commits. Greece becomes the western jaw.",
+"ts": "2026-10-30T16:30:00Z",
+"y": 124
+},
+{
+"b": "strait",
+"by": "Claude · chat Oct 30",
+"id": "s02",
+"k": "story",
+"m": 6,
+"p": [
+26.62,
+41.7
+],
+"s": "",
+"text": "Lekkas at Edirne: the trains come through without stopping, Compact signallers wire the Greek line, and that night the rocket batteries fire east over Greek heads.",
+"ts": "2026-10-30T16:30:00Z",
+"y": 124
+},
+{
+"b": "",
+"by": "Claude · turn 1",
+"id": "p01",
+"k": "event",
+"m": 5,
+"p": [
+27.66,
+42.43
+],
+"s": "",
+"text": "The pocket closes: Compact columns reach the coast south of Burgas between Sozopol and Chernomorets. About 22,000 Turkish troops inside, backed onto the lakes and the bay.",
+"ts": "2026-10-30T17:00:00Z",
+"y": 124
+},
+{
+"b": "",
+"by": "Claude · turn 1",
+"id": "p02",
+"k": "event",
+"m": 5,
+"p": [
+27.5,
+42.48
+],
+"s": "",
+"text": "The night lift: Turkey commits its Black Sea navy and every coaster it can find to Burgas and Sozopol harbours. Two weeks of night evacuations under Compact air and mines.",
+"ts": "2026-10-30T17:00:00Z",
+"y": 124
+},
+{
+"b": "",
+"by": "Claude · turn 1",
+"id": "p03",
+"k": "event",
+"m": 5,
+"p": [
+27.4,
+42.52
+],
+"s": "",
+"text": "The rear guard surrenders behind the Vaya lake line — about 8,000 prisoners. Roughly 11,000 got out by sea, almost none of the heavy equipment.",
+"ts": "2026-10-30T17:00:00Z",
+"y": 124
+},
+{
+"b": "",
+"by": "Claude · turn 1",
+"id": "p04",
+"k": "story",
+"m": 5,
+"p": [
+27.47,
+42.5
+],
+"s": "",
+"text": "Bulgarian volunteer battalions march into Burgas first.",
+"ts": "2026-10-30T17:00:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 2",
+"id": "tw1",
+"k": "event",
+"m": 6,
+"p": [
+23.73,
+37.98
+],
+"s": "",
+"text": "The cable: Compact high command to Athens, eyes only — two weeks to take Edirne, or accept the deal the Compact makes with Turkey. Shells, rockets and quiet help follow.",
+"ts": "2026-10-30T17:30:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 2",
+"id": "tw2",
+"k": "event",
+"m": 6,
+"p": [
+26.2,
+41.77
+],
+"s": "",
+"text": "Svilengrad sidings cleared; Greek trains run first. Rocket batteries handed over with Compact \"instructors\"; Rangers and SOG slip into the Greek lines. The Death Corps tubes stay home — too recognisable.",
+"ts": "2026-10-30T17:30:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 2",
+"id": "tw3",
+"k": "event",
+"m": 6,
+"p": [
+26.54,
+41.66
+],
+"s": "",
+"text": "Greek offensive: Karaağaç and the river islands taken; Compact engineers bridge the flooded Tundzha at night.",
+"ts": "2026-10-30T17:30:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 2",
+"id": "tw4",
+"k": "story",
+"m": 6,
+"p": [
+26.56,
+41.68
+],
+"s": "",
+"text": "Day 14: Greek flags over most of the city; the garrison holds the old core around the Selimiye and a contested corridor east along the Havsa road. Neither taken nor not taken.",
+"ts": "2026-10-30T17:30:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 2",
+"id": "tw5",
+"k": "event",
+"m": 6,
+"p": [
+33.36,
+35.17
+],
+"s": "",
+"text": "Nicosia: Turkey asks whether the Compact is in Edirne. The Compact says no. Turkey adds its eight thousand prisoners and a straits clause to the offer.",
+"ts": "2026-10-30T17:30:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 3",
+"id": "tw6",
+"k": "event",
+"m": 6,
+"p": [
+23.32,
+42.7
+],
+"s": "",
+"text": "Sofia: the general staff faction wins — \"get it over with.\" Tolmin approves large air raids and twelve mechanized battalions to secure the Edirne area, then the table. Framed as ending the fighting, not war on Turkey.",
+"ts": "2026-10-30T18:00:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 3",
+"id": "tw7",
+"k": "event",
+"m": 6,
+"p": [
+26.95,
+41.55
+],
+"s": "",
+"text": "The raids: the relief force, the E80 rail, the Havsa corridor and the Lüleburgaz yards hit in waves for four days. Turkish air rises in strength and is shot out of the sky.",
+"ts": "2026-10-30T18:00:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 3",
+"id": "tw8",
+"k": "event",
+"m": 6,
+"p": [
+26.82,
+41.72
+],
+"s": "",
+"text": "Twelve battalions cross from the Maritsa strip onto the relief force’s northern flank; the corridor is cut east of the city within three days. The relief force falls back toward Havsa and Babaeski.",
+"ts": "2026-10-30T18:00:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 3",
+"id": "tw9",
+"k": "story",
+"m": 7,
+"p": [
+26.56,
+41.68
+],
+"s": "",
+"text": "The Edirne garrison surrenders on terms around the Selimiye — the mosque left standing by order. Greek flags over the whole city; everyone knows whose tanks are east of it.",
+"ts": "2026-10-30T18:00:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 3",
+"id": "tw10",
+"k": "event",
+"m": 7,
+"p": [
+32.85,
+39.93
+],
+"s": "",
+"text": "Turkey: national mobilisation, the public frame broken — \"Compact invasion of Turkish soil\" — but no formal declaration of war. Envoys to Persia. Raids on Svilengrad and Burgas.",
+"ts": "2026-10-30T18:00:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 3",
+"id": "tw11",
+"k": "event",
+"m": 7,
+"p": [
+33.36,
+35.17
+],
+"s": "",
+"text": "The Compact proposes talks at the Nicosia compound.",
+"ts": "2026-10-30T18:00:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 4",
+"id": "bf1",
+"k": "event",
+"m": 6,
+"p": [
+26.55,
+41.9
+],
+"s": "",
+"text": "The border front wakes with the Edirne news: Turkish battalions on the old border shell the Lesovo–Kapıkule road the Compact needs for Edirne. The Lesovo heights are fought over for a week.",
+"ts": "2026-10-30T18:30:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 4",
+"id": "bf2",
+"k": "event",
+"m": 6,
+"p": [
+27.48,
+41.99
+],
+"s": "",
+"text": "Strandzha: raids both ways across a border nobody has surveyed since the Fall. A Turkish company crosses near Malko Tarnovo; Bulgarian volunteers answer across the line; Rangers hunt at night.",
+"ts": "2026-10-30T18:30:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 4",
+"id": "bf3",
+"k": "event",
+"m": 7,
+"p": [
+27.85,
+42.1
+],
+"s": "",
+"text": "Local truces in some valleys, brutal fights in others. A lost Turkish battalion surrenders in the forest; a Compact supply column is ambushed on the Tsarevo road under naval gunfire.",
+"ts": "2026-10-30T18:30:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 4",
+"id": "bf4",
+"k": "event",
+"m": 7,
+"p": [
+27.1,
+41.95
+],
+"s": "",
+"text": "Both high commands try to cap the border front — \"hold, no crossings beyond hot pursuit\" — and both lose some control of it. Each side brings the incidents to Nicosia as leverage.",
+"ts": "2026-10-30T18:30:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 5",
+"id": "nl1",
+"k": "event",
+"m": 7,
+"p": [
+27.2,
+42.15
+],
+"s": "",
+"text": "The Compact’s offer at Nicosia: the southern Strandzha becomes a buffer. Compact forces go no further south than Primorsko and the Golyamo Bukovo–Voden–Lesovo line, and pull back to it where they stand beyond it.",
+"ts": "2026-10-30T19:00:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 5",
+"id": "nl2",
+"k": "event",
+"m": 7,
+"p": [
+26.7,
+41.75
+],
+"s": "",
+"text": "East of Edirne, Compact armour holds a separation screen from İskender to Musabeyli and up the road to Lesovo — temporary, until a final deal — so Greeks and Turks stop fighting directly.",
+"ts": "2026-10-30T19:00:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 5",
+"id": "nl3",
+"k": "event",
+"m": 7,
+"p": [
+33.36,
+35.17
+],
+"s": "",
+"text": "Turkey takes the military arrangement \"without prejudice\" to final status: the Strandzha sold at home as a Compact withdrawal; the screen called occupation but quietly welcomed by the staff.",
+"ts": "2026-10-30T19:00:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 5",
+"id": "nl4",
+"k": "story",
+"m": 7,
+"p": [
+27.36,
+42
+],
+"s": "",
+"text": "Pullback into the line: Bulgarian volunteers ordered out of Malko Tarnovo, one battalion refuses for three days. The buffer stays civil Compact ground — Brotherhood factors, no troops.",
+"ts": "2026-10-30T19:00:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 6",
+"id": "bg1",
+"k": "event",
+"m": 8,
+"p": [
+23.32,
+42.7
+],
+"s": "",
+"text": "Bulgaria becomes a protectorate: a Bulgarian council at Sofia keeps church, language, local moots and courts; the Compact holds defence, foreign affairs, scrip, customs and the rails. Broad approval — the Turks are gone, the villages are being rebuilt, and the lattice pays.",
+"ts": "2026-10-30T19:30:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 6",
+"id": "bg2",
+"k": "event",
+"m": 8,
+"p": [
+25.62,
+43.08
+],
+"s": "",
+"text": "The volunteer battalions become a Bulgarian territorial militia under a regional moot, answering to the military — and the natural feeder for the Army Foreign Corps fast track.",
+"ts": "2026-10-30T19:30:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 6",
+"id": "bg3",
+"k": "event",
+"m": 9,
+"p": [
+27.91,
+43.21
+],
+"s": "",
+"text": "Brotherhood census across the east; Varna and Burgas enter the Compact customs ring; the first Bulgarian workforce cohort signs on.",
+"ts": "2026-10-30T19:30:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 6",
+"id": "bg4",
+"k": "story",
+"m": 9,
+"p": [
+27.45,
+42.05
+],
+"s": "",
+"text": "The rebels: bands who want neither Compact nor Turk take to the demilitarised Strandzha buffer. Both sides call them rebels; Compact Rangers and Turkish gendarmes quietly coordinate over the liaison lines — the first thing the two have done together.",
+"ts": "2026-10-30T19:30:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 7",
+"id": "en1",
+"k": "event",
+"m": 10,
+"p": [
+33.36,
+35.17
+],
+"s": "",
+"text": "Nicosia stalls. Turkey drags the talks out through the autumn, waiting on Persia and the weather.",
+"ts": "2026-10-30T20:00:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 7",
+"id": "en2",
+"k": "event",
+"m": 11,
+"p": [
+25.25,
+39.9
+],
+"s": "",
+"text": "The Compact answers with visible preparation, not shots: marines, gliders and landing craft gathering at Lemnos and Alexandroupoli where Turkish eyes can see them; the steel fleet off İzmir for a week; the first S-boats railed to Burgas.",
+"ts": "2026-10-30T20:00:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 7",
+"id": "en3",
+"k": "event",
+"m": 12,
+"p": [
+44,
+36
+],
+"s": "",
+"text": "Persia’s price arrives: eastern oil concessions and Persian officers inside the Turkish staff. Istanbul realises it would be trading one master for another.",
+"ts": "2026-10-30T20:00:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 7",
+"id": "en4",
+"k": "event",
+"m": 2,
+"p": [
+28.97,
+41.01
+],
+"s": "",
+"text": "Turkey settles before the thaw — a year after the strikes began.",
+"ts": "2026-10-30T20:00:00Z",
+"y": 125
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 7",
+"id": "en5",
+"k": "event",
+"m": 3,
+"p": [
+33.36,
+35.17
+],
+"s": "",
+"text": "The Nicosia Accords. Edirne Greek up to an administrative line Turkey accepts without recognising; the screen withdrawn into a demilitarised zone with Compact observers. Bulgaria and Cyprus accepted as Compact ground. All prisoners home.",
+"ts": "2026-10-30T20:00:00Z",
+"y": 125
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 7",
+"id": "en6",
+"k": "event",
+"m": 3,
+"p": [
+26.4,
+40.2
+],
+"s": "",
+"text": "The straits clause: Compact merchant shipping may pass on paying Turkish transit dues — trade and non-military cargo only, no warships, no weapons. A joint commission in Istanbul with Compact, Turkish and nominal Greek seats oversees it, but Turkey holds the shores. No new forts on the Gallipoli peninsula. The trader hold lifted in stages; capped crude sales resume.",
+"ts": "2026-10-30T20:00:00Z",
+"y": 125
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 7",
+"id": "en7",
+"k": "way",
+"m": 3,
+"p": [
+27,
+41.4
+],
+"s": "",
+"text": "END OF THE FIRST ACT — waypoint. The war ends without ever having been declared. Turkey is still there; the Compact holds the door, not the house.",
+"ts": "2026-10-30T20:00:00Z",
+"y": 125
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 8",
+"id": "gr1",
+"k": "event",
+"m": 3,
+"p": [
+22.94,
+40.64
+],
+"s": "",
+"text": "The Greek ledger: eighteen months of shells, rockets, fuel, food and rail priority, entered on the factor’s books at low interest — payable in leases, customs shares, labour and recruits, not gold.",
+"ts": "2026-10-30T20:30:00Z",
+"y": 125
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 8",
+"id": "gr2",
+"k": "prog",
+"m": 4,
+"p": [
+26.74,
+41.7
+],
+"s": "",
+"text": "The Edirne line begun: a fortified belt along the administrative line, built in the lattice style by Compact works regiments, Greek labour and the Bulgarian workforce cohort — owned by the Greek army.",
+"tier": "mid",
+"ts": "2026-10-30T20:30:00Z",
+"y": 125
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 8",
+"id": "gr3",
+"k": "prog",
+"m": 5,
+"p": [
+26.2,
+41.77
+],
+"s": "",
+"text": "Reconstruction: Maritsa and Tundzha bridges with flood works, double track Svilengrad–Edirne, Alexandroupoli harbour enlarged. The Selimiye stands.",
+"tier": "base",
+"ts": "2026-10-30T20:30:00Z",
+"y": 125
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 8",
+"id": "gr4",
+"k": "prog",
+"m": 6,
+"p": [
+23.73,
+37.98
+],
+"s": "",
+"text": "Arms for Greece from the middling and base tiers: older light hulls, muleguns, short-range rocket batteries, early-block Phoenixes; Greek officers to Compact schools. Nothing from the custom tier.",
+"tier": "mid",
+"ts": "2026-10-30T20:30:00Z",
+"y": 125
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 8",
+"id": "gr5",
+"k": "event",
+"m": 9,
+"p": [
+26.7,
+41.75
+],
+"s": "",
+"text": "The screen withdraws into the demilitarised zone. The Compact stays as observers, a rail regiment at Svilengrad and the leased bases — it leaves the line, not Greece.",
+"ts": "2026-10-30T20:30:00Z",
+"y": 125
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 9",
+"id": "rl1",
+"k": "event",
+"m": 6,
+"p": [
+26.4,
+42.3
+],
+"s": "",
+"text": "The Two Seas programme: rail and pipe between the Black Sea and the Aegean so the Compact never depends on the straits. Built by the hands the war left over: militia work-and-defence, workforce cohorts, Bulgarian militia, Greek labour on the debt, auxiliaries, penal battalions.",
+"tier": "mid",
+"ts": "2026-10-30T21:00:00Z",
+"y": 125,
+"y2": 128
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 9",
+"id": "rl2",
+"k": "prog",
+"m": 6,
+"p": [
+27.85,
+42.8
+],
+"s": "",
+"text": "Burgas–Varna coastal line: over the eastern end of the Balkan at Emine, a long bridge over the Kamchia, tunnels at Obzor. The hardest kilometres of the programme.",
+"tier": "mid",
+"ts": "2026-10-30T21:00:00Z",
+"y": 125,
+"y2": 127
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 9",
+"id": "rl3",
+"k": "prog",
+"m": 7,
+"p": [
+25.63,
+42.43
+],
+"s": "",
+"text": "Burgas–Sofia main line doubled through Stara Zagora and Plovdiv; the winter war’s light rails become feeders.",
+"tier": "base",
+"ts": "2026-10-30T21:00:00Z",
+"y": 125,
+"y2": 126
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 9",
+"id": "rl4",
+"k": "prog",
+"m": 8,
+"p": [
+25.4,
+41.4
+],
+"s": "",
+"text": "Two routes to the Aegean: the old Evros line through Svilengrad and Pythio upgraded for peacetime, and a strategic inland line Haskovo–Kardzhali–Makaza–Komotini, tunnelled through the Rhodopes, out of Turkish gun range.",
+"tier": "mid",
+"ts": "2026-10-30T21:00:00Z",
+"y": 125,
+"y2": 128
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 9",
+"id": "rl5",
+"k": "prog",
+"m": 9,
+"p": [
+26.3,
+41.6
+],
+"s": "",
+"text": "Burgas–Alexandroupoli oil pipeline laid beside the rail: Romanian crude down the Danube to Varna and Burgas, piped to Alexandroupoli and shipped from the Aegean.",
+"tier": "custom",
+"ts": "2026-10-30T21:00:00Z",
+"y": 125,
+"y2": 127
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 9",
+"id": "rl6",
+"k": "event",
+"m": 5,
+"p": [
+25.87,
+40.85
+],
+"s": "",
+"text": "The Varna–Burgas–Alexandroupoli land bridge opens to through traffic. Alexandroupoli becomes the busiest port in Thrace.",
+"tier": "mid",
+"ts": "2026-10-30T21:00:00Z",
+"y": 127
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 10",
+"id": "ea1",
+"k": "event",
+"m": 10,
+"p": [
+24.1,
+42.8
+],
+"s": "",
+"text": "The army stays east. Most formations pull back from the border to Plovdiv and Pleven — permanent army and air bases, larger than the wartime staging grounds — with Sofia as theatre headquarters. Units rotate from the core rather than go home.",
+"ts": "2026-10-30T21:30:00Z",
+"y": 125
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 10",
+"id": "ea2",
+"k": "prog",
+"m": 11,
+"p": [
+24.75,
+42.15
+],
+"s": "",
+"text": "Plovdiv: the southern base complex — Thracian plain, the Two Seas rail, the Edirne line and Greece within reach. Army tactical air at Graf Ignatievo.",
+"tier": "mid",
+"ts": "2026-10-30T21:30:00Z",
+"y": 125
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 10",
+"id": "ea3",
+"k": "prog",
+"m": 11,
+"p": [
+24.62,
+43.42
+],
+"s": "",
+"text": "Pleven: the northern base complex — the Danube plain, crossings at Nikopol and Ruse, the Odessa watch line through Romania. Army air at Dolna Mitropoliya.",
+"tier": "mid",
+"ts": "2026-10-30T21:30:00Z",
+"y": 125
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 10",
+"id": "ea4",
+"k": "event",
+"m": 3,
+"p": [
+24.68,
+42.78
+],
+"s": "",
+"text": "One reserve, two fronts: rail lets the eastern army swing from the Turkish border to the Danube in days. Thin fronts, a heavy centre — the old posture made permanent.",
+"ts": "2026-10-30T21:30:00Z",
+"y": 126
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 10",
+"id": "ea5",
+"k": "event",
+"m": 5,
+"p": [
+23.32,
+42.7
+],
+"s": "",
+"text": "Fragmented by design: Plovdiv and Pleven become separate army groups; Sofia coordinates with a dynastic Sub-General at its elbow; Rangers, MPs, supply and strategic air keep their own chains. No eastern general can be a kingmaker.",
+"ts": "2026-10-30T21:30:00Z",
+"y": 126
+},
+{
+"b": "",
+"by": "Claude · turn 11",
+"id": "sp1",
+"k": "event",
+"m": 9,
+"p": [
+-2.93,
+43.26
+],
+"s": "",
+"text": "The Compact quietly stops its calibrated rocket strikes on Spanish industry — the rockets and the attention go east. Spain notices within a month.",
+"ts": "2026-10-30T22:00:00Z",
+"y": 123
+},
+{
+"b": "",
+"by": "Claude · turn 11",
+"id": "sp2",
+"k": "prog",
+"m": 2,
+"p": [
+-0.88,
+41.65
+],
+"s": "",
+"text": "Spain’s window: Bilbao, Valencia and Cádiz plants rebuilt, and new works dispersed inland onto the Meseta — Zaragoza, Valladolid, Madrid — out of easy rocket reach.",
+"tier": "mid",
+"ts": "2026-10-30T22:00:00Z",
+"y": 124
+},
+{
+"b": "",
+"by": "Claude · turn 11",
+"id": "sp3",
+"k": "prog",
+"m": 6,
+"p": [
+-2.93,
+43.26
+],
+"s": "",
+"text": "The steel problem attacked: Basque mills chase consistent hard steel with foreign engineers bought where they can — Clyde men, German chemists through third parties.",
+"tier": "mid",
+"ts": "2026-10-30T22:00:00Z",
+"y": 124
+},
+{
+"b": "",
+"by": "Claude · turn 11",
+"id": "sp4",
+"k": "event",
+"m": 8,
+"p": [
+-6.84,
+34.02
+],
+"s": "",
+"text": "Morocco tightened: a Spanish-backed regime in Rabat, garrisons on the Tangier–Rabat corridor, the Marrakesh–Tindouf road turned into a supply artery, Moroccan levies under Spanish officers.",
+"ts": "2026-10-30T22:00:00Z",
+"y": 124
+},
+{
+"b": "",
+"by": "Claude · turn 11",
+"id": "sp5",
+"k": "event",
+"m": 10,
+"p": [
+-2.22,
+31.62
+],
+"s": "",
+"text": "The Algerian proxy war heats while the Compact looks east: Spanish-supplied columns probe from Tindouf toward Béchar; money and rifles leak in through Annaba to the Biskra country.",
+"ts": "2026-10-30T22:00:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 11",
+"id": "sp6",
+"k": "prog",
+"m": 4,
+"p": [
+-8.23,
+43.48
+],
+"s": "",
+"text": "Ferrol lays four hulls this year instead of two or three; privateers press the Bayonne convoys that keep Lisbon alive.",
+"tier": "mid",
+"ts": "2026-10-30T22:00:00Z",
+"y": 125
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 11",
+"id": "sp7",
+"k": "event",
+"m": 9,
+"p": [
+2.96,
+42.27
+],
+"s": "",
+"text": "Figueres and the Girona hills fortified against the Cap de Creus hinge.",
+"ts": "2026-10-30T22:00:00Z",
+"y": 125
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 11",
+"id": "sp8",
+"k": "event",
+"m": 3,
+"p": [
+-3.7,
+40.42
+],
+"s": "",
+"text": "Spain in 126: more tanks, more guns, more hulls, industry spread across the Meseta, Morocco in hand, Algeria burning — and still short of eyes. The Compact’s ledger has watched all of it.",
+"ts": "2026-10-30T22:00:00Z",
+"y": 126
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 12",
+"id": "mo1",
+"k": "event",
+"m": 6,
+"p": [
+7.42,
+43.74
+],
+"s": "",
+"text": "The Compact’s offer to Spain through Monaco: capped-grade crude, fertiliser, medicine and machine parts, paid in scrip — for free passage of the Strait of Gibraltar, no new batteries or mines at the narrows, an end to the Algerian supply, and the privateers off the Bayonne convoys.",
+"ts": "2026-10-30T22:30:00Z",
+"y": 126
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 12",
+"id": "mo2",
+"k": "event",
+"m": 8,
+"p": [
+-3.7,
+40.42
+],
+"s": "",
+"text": "Madrid splits: treasury and industrialists for, the general staff against — the strait and Algeria are Spain’s only levers. Spain counters: better crude, a permanent end to the strikes, recognition in Morocco.",
+"ts": "2026-10-30T22:30:00Z",
+"y": 126
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 12",
+"id": "mo3",
+"k": "event",
+"m": 2,
+"p": [
+-5.6,
+36
+],
+"s": "",
+"text": "The Monaco Arrangement. Crude flows to Cádiz and Bilbao through Compact factors; free passage guaranteed; no new works at the narrows; the strikes formally ended. Tanks stop moving to Tindouf — rifles still leak.",
+"ts": "2026-10-30T22:30:00Z",
+"y": 127
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 12",
+"id": "mo4",
+"k": "story",
+"m": 3,
+"p": [
+-6.29,
+36.53
+],
+"s": "",
+"text": "Each side believes it won. Spain has fuel for its growth; the Compact has a tap it can close, factors in Spanish ports, and a quieter Algeria.",
+"ts": "2026-10-30T22:30:00Z",
+"y": 127
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 13",
+"id": "oi1",
+"k": "prog",
+"m": 6,
+"p": [
+13,
+27.5
+],
+"s": "",
+"text": "Oil staircase, third step: deep Fezzan and Berkine fields, and Romanian crude through the Two Seas pipe. A mosaic industry about twenty years old. Around 60 million barrels a year reach the main refineries; a second, separate ledger of low-grade crude — burned locally, topped in field plants, laid as bitumen, sold abroad — adds perhaps another 30–40 million nobody sums. Beside it: ~10 Mt coal gas, ~5 Mt legacy plastic, ~1 Mt wood gas.",
+"tier": "custom",
+"ts": "2026-10-30T23:00:00Z",
+"y": 125,
+"y2": 130
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 13",
+"id": "oi2",
+"k": "prog",
+"m": 3,
+"p": [
+-6.29,
+36.53
+],
+"s": "",
+"text": "Spain becomes the second-largest buyer: about 5 million barrels a year for three years — heavy, sour crude off the low-grade ledger, barrels the main refineries don’t want.",
+"tier": "base",
+"ts": "2026-10-30T23:00:00Z",
+"y": 127,
+"y2": 129
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 13",
+"id": "oi3",
+"k": "prog",
+"m": 4,
+"p": [
+-5.45,
+36.13
+],
+"s": "",
+"text": "Spain builds refineries at Algeciras, Cartagena and Bilbao tuned to Compact heavy crude — locking its whole fuel chain to one supplier.",
+"tier": "mid",
+"ts": "2026-10-30T23:00:00Z",
+"y": 127
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 13",
+"id": "oi4",
+"k": "event",
+"m": 6,
+"p": [
+7.45,
+46.95
+],
+"s": "",
+"text": "The Swiss room renews Germany’s terms: crude held at 2–3 million barrels through French refineries, a larger cap on finished derivatives. Germany gets fuel, not a refining base.",
+"ts": "2026-10-30T23:00:00Z",
+"y": 127
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 13",
+"id": "oi5",
+"k": "event",
+"m": 6,
+"p": [
+4.85,
+43.4
+],
+"s": "",
+"text": "France’s share rises to perhaps 6–8 million barrels at Fos — still the largest buyer, still merely behind rather than overwhelmed.",
+"ts": "2026-10-30T23:00:00Z",
+"y": 127
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 13",
+"id": "oi6",
+"k": "story",
+"m": 1,
+"p": [
+13.4,
+52.52
+],
+"s": "",
+"text": "Germany starts looking east for oil it doesn’t have to ask the Compact for.",
+"ts": "2026-10-30T23:00:00Z",
+"y": 128
+},
+{
+"b": "",
+"by": "Claude · turn 14",
+"id": "pl1",
+"k": "prog",
+"m": 0,
+"p": [
+13.6,
+45.6
+],
+"s": "",
+"text": "The plastic yards: legacy plastic dug from pre-Fall dumps, bought for scrip from villagers and auxiliaries, baled and stacked by the rail, gasified into fuel and feedstock — about 5 million tonnes a year, slowly declining, still bought and stored as reserve.",
+"tier": "base",
+"ts": "2026-10-30T23:30:00Z",
+"y": 120
+},
+{
+"b": "",
+"by": "Claude · turn 15",
+"id": "co1",
+"k": "prog",
+"m": 0,
+"p": [
+14.12,
+45.08
+],
+"s": "",
+"text": "The coal base: some seventy years of Compact mining, begun in the Istrian pits at Raša and Labin, spread to the Zasavje valleys and Velenje lignite, Bosnian coal around Zenica and Tuzla, later the Maritsa lignite basin. About 50 million tonnes a year on the books by the 120s — more off them — feeding coke, gas, coal-tar chemistry, carbide, ammonia and hydrogen.",
+"tier": "base",
+"ts": "2026-10-30T23:50:00Z",
+"y": 54
+},
+{
+"b": "",
+"by": "Claude · turn 16",
+"id": "av1",
+"k": "event",
+"m": 0,
+"p": [
+22.94,
+40.64
+],
+"s": "",
+"text": "Greece buys about 1,200 older Compact aircraft of many types — retired mid-block Phoenixes, early Vandis, Neptune 7 transports, trainers, seaplanes, liaison craft — on the factor’s ledger, with mechanics, schools, parts depots and fuel included.",
+"ts": "2026-10-31T00:10:00Z",
+"y": 115
+},
+{
+"b": "",
+"by": "Claude · turn 16",
+"id": "av2",
+"k": "event",
+"m": 0,
+"p": [
+10.18,
+36.81
+],
+"s": "",
+"text": "Tunisia takes a similar package of older Compact frames; its wings are later folded under Compact command as auxiliary squadrons.",
+"ts": "2026-10-31T00:10:00Z",
+"y": 116
+},
+{
+"b": "",
+"by": "Claude · turn 17",
+"id": "gb1",
+"k": "event",
+"m": 0,
+"p": [
+-5.35,
+36.1
+],
+"s": "autumn",
+"text": "The Gibraltar plan reaches its late stage: seize the narrows — the Rock, Algeciras and Tarifa, Ceuta across the water — and make the Mediterranean a sea with Compact doors. Bruiser, ram and glider work all trace back to it.",
+"ts": "2026-10-31T00:40:00Z",
+"y": 122
+},
+{
+"b": "",
+"by": "Claude · turn 17",
+"id": "gb2",
+"k": "event",
+"m": 0,
+"p": [
+-5.6,
+36
+],
+"s": "winter/wet",
+"text": "The Gibraltar plan shelved: the staff cannot hold the narrows against Spain’s Atlantic half, mines and boats without submarines of its own. The crash submarine programmes follow — and by summer Greece is at Edirne and Turkey is the war.",
+"ts": "2026-10-31T00:40:00Z",
+"y": 123
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 18",
+"id": "dr0",
+"k": "event",
+"m": 12,
+"p": [
+25.25,
+39.9
+],
+"s": "",
+"text": "The second flinch: the Lemnos force — marines, Legion, gliders, landing craft — had a plan to drive the Turks back on Istanbul and take the straits. Tolmin uses it only as pressure and chooses Nicosia.",
+"ts": "2026-10-31T01:00:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 18",
+"id": "dr1",
+"k": "event",
+"m": 10,
+"p": [
+13.65,
+45.96
+],
+"s": "",
+"text": "\"Twice.\" After the Accords a bloc forms across the upper Compact around one grievance — Gibraltar shelved in 123, the straits declined in 124. Admirals who planned both doors, Sofia staff, veterans entering the moots, war-programme yards, and younger dynasts.",
+"ts": "2026-10-31T01:00:00Z",
+"y": 125
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 18",
+"id": "dr2",
+"k": "story",
+"m": 4,
+"p": [
+13.73,
+46.18
+],
+"s": "",
+"text": "The bloc’s critics call them the Doormen; they call it unfinished business. Their programme: both door plans kept current, the S-boats and V class pushed, and a reading of the guardian clause that puts emergency war powers with the dynasty and the staff.",
+"ts": "2026-10-31T01:00:00Z",
+"y": 126
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 18",
+"id": "dr3",
+"k": "event",
+"m": 9,
+"p": [
+13.73,
+46.18
+],
+"s": "",
+"text": "First open fight: the Spanish oil renewal due in 129. The Doormen want it tied to the narrows; the trade houses and the Brotherhood want it renewed quietly.",
+"ts": "2026-10-31T01:00:00Z",
+"y": 128
+},
+{
+"b": "",
+"by": "Claude · turn 19",
+"id": "dm1",
+"k": "event",
+"m": 0,
+"p": [
+14.5,
+45.8
+],
+"s": "",
+"text": "Core demography: four children is the normal family, five or more heavily rewarded — land in the new territories, housing, tax relief, standing. Influx through the Brotherhood pipeline and F.L. service; outflux of settlers to Crete, Libya, Egypt and later Bulgaria.",
+"ts": "2026-10-31T01:30:00Z",
+"y": 120
+},
+{
+"b": "",
+"by": "Claude · turn 20",
+"id": "sf1",
+"k": "event",
+"m": 0,
+"p": [
+9.85,
+25.55
+],
+"s": "",
+"text": "Second families: begun by the Rangers in Libya (the Fadnoun cave city of key people and second families), spreading informally to long-deployment officers, factors and soldiers. Registered with the Brotherhood: support owed, the children on a citizenship track, schooling and a stipend for the mother. Their children become the frontier-born interpreters, factors and officers of the new areas.",
+"ts": "2026-10-31T02:00:00Z",
+"y": 110
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 21",
+"id": "or1",
+"k": "event",
+"m": 3,
+"p": [
+-0.64,
+35.7
+],
+"s": "",
+"text": "Strategic office proposal: settle a clear line with France on the Algerian coast, then take the coast west of it — Oran, Mers-el-Kébir, Tlemcen, Oujda, up to Nador — and build it up. The land bridge toward the strait the Gibraltar plan never had.",
+"ts": "2026-10-31T02:30:00Z",
+"y": 128
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 21",
+"id": "or2",
+"k": "event",
+"m": 6,
+"p": [
+3.06,
+36.75
+],
+"s": "",
+"text": "The demarcation talks with France (Swiss room) fold into the old Biskra–Béjaïa question: France keeps its Algiers coast and hinterland between two surveyed lines; the Compact takes responsibility east and west of them.",
+"ts": "2026-10-31T02:30:00Z",
+"y": 128
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 21",
+"id": "or3",
+"k": "event",
+"m": 9,
+"p": [
+-2.93,
+35.17
+],
+"s": "",
+"text": "Phase one in the plan: Mers-el-Kébir and Arzew from the sea, a column north from Béchar to Tlemcen. Phase two: Oujda and the coast to Nador — inside the language of the Monaco Arrangement, so it waits for an opening.",
+"ts": "2026-10-31T02:30:00Z",
+"y": 128
+},
+{
+"b": "",
+"by": "Claude · turn 22",
+"id": "bj1",
+"k": "event",
+"m": 0,
+"p": [
+5.4,
+35.8
+],
+"s": "spring",
+"text": "The Biskra–Béjaïa line: the Compact proposes to France a line from Biskra north to Béjaïa — the Compact clears everything east of it toward Tunisia and gets a route to the sea. France avoids a clear answer.",
+"ts": "2026-10-31T03:00:00Z",
+"y": 123
+},
+{
+"b": "",
+"by": "Claude · turn 22",
+"id": "bj2",
+"k": "event",
+"m": 0,
+"p": [
+5.73,
+34.85
+],
+"s": "winter/wet",
+"text": "The Compact starts on its side anyway: Biskra fought over again, the country east of the line cleared toward the Tunisian south, roads and the oil route north from the Saharan fields built up to the edge of French ground — waiting on final approval for the last stretch to Béjaïa.",
+"ts": "2026-10-31T03:00:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 22",
+"id": "or4",
+"k": "event",
+"m": 6,
+"p": [
+5.08,
+36.75
+],
+"s": "",
+"text": "The two-lines package offered to France: the old Biskra–Béjaïa question settled together with a western line beyond Algiers — France’s whole zone recognised between them, a Compact-run oil terminal at Béjaïa under the French flag, better crude, and the Spanish proxies cleared from its western flank.",
+"ts": "2026-10-31T03:00:00Z",
+"y": 128
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 23",
+"id": "f41",
+"k": "event",
+"m": 11,
+"p": [
+14.51,
+35.9
+],
+"s": "",
+"text": "The Oran plan goes into active preparation almost at once — preparation is within the 2nd Legion’s authority and costs no commitment. 4th Fleet sails from Malta under its admiral, with a commodore group (on a fleet’s ledger, long since grown semi-independent) and a Comitat group assigned by the 2nd Legion, plus two older carriers, Maestral and Levanat, brought back from the reserve.",
+"ts": "2026-10-31T03:30:00Z",
+"y": 128
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 23",
+"id": "f42",
+"k": "event",
+"m": 12,
+"p": [
+-0.4,
+36
+],
+"s": "",
+"text": "4th Fleet works west: mine-sweeping and hydrographic survey of the approaches to Mers-el-Kébir and Arzew, an Alboran picket against Spanish boats, air patrols mapping Spanish airfields and batteries. Framed as protecting shipping from privateers.",
+"ts": "2026-10-31T03:30:00Z",
+"y": 128
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 23",
+"id": "f43",
+"k": "story",
+"m": 12,
+"p": [
+3.06,
+36.78
+],
+"s": "",
+"text": "France grants oilers a technical stop at Algiers but refuses warships a courtesy call — ambiguity in harbour form.",
+"ts": "2026-10-31T03:30:00Z",
+"y": 128
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 23",
+"id": "f44",
+"k": "event",
+"m": 1,
+"p": [
+17.23,
+40.47
+],
+"s": "",
+"text": "3rd Fleet works up its newer carriers with the real task group — marines, Legion battalions, the second bruiser batch, S-boats — to rotate in if commitment is approved.",
+"ts": "2026-10-31T03:30:00Z",
+"y": 129
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 24",
+"id": "aa1",
+"k": "prog",
+"m": 12,
+"p": [
+8.93,
+37.53
+],
+"s": "",
+"text": "Rolling air-defence refit at Galite: a fleet-wide rush to modernise anti-air as rivals’ air forces grow. A third of 4th Fleet on mission, a third refitting in the anchorage from shipped kits — new gun mounts, longer-range seeker heads, upgraded directors, more rails — a third working back up. Spanish shadowing aircraft serve as free tracking practice.",
+"tier": "mid",
+"ts": "2026-10-31T04:00:00Z",
+"y": 128
+},
+{
+"b": "",
+"by": "Claude · turn 25",
+"id": "sw1",
+"k": "event",
+"m": 0,
+"p": [
+12,
+32
+],
+"s": "",
+"text": "The permanent small wars: low-level, undeclared fighting on almost every southern and eastern edge at once — uncleared Algeria and Biskra, the new Tunisian state built from those who sided with the Compact, Tabuk and the Red Sea coast pushing toward Sudan, Romania and the steppe edge. Carried mostly by the Foreign Legion, the Army Foreign Corps, expeditionary forces, auxiliaries, Rangers and company security — the citizen army kept for the big wars.",
+"ts": "2026-10-31T04:30:00Z",
+"y": 124
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 26",
+"id": "gu1",
+"k": "event",
+"m": 3,
+"p": [
+36.57,
+28.38
+],
+"s": "",
+"text": "The Gulf task force: not a campaign but a reach. Rangers, a Foreign Legion desert battalion, engineers with graders, Brotherhood and AMS survey teams, company security, well-drilling rigs, bushplanes and a Neptune air bridge from Tabuk — to survey a rough road to the Gulf and find where Persia’s reach ends.",
+"ts": "2026-10-31T05:00:00Z",
+"y": 129
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 26",
+"id": "gu2",
+"k": "event",
+"m": 5,
+"p": [
+43.5,
+28.8
+],
+"s": "",
+"text": "The road follows the old pipeline corridor: Tabuk–Sakaka–Arar–Rafha–Hafar al-Batin–Jubail. Graders, cairns, fuel dumps and relay masts every day’s drive. Wells drilled at the halts become the best diplomacy in Arabia.",
+"ts": "2026-10-31T05:00:00Z",
+"y": 129
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 26",
+"id": "gu3",
+"k": "event",
+"m": 8,
+"p": [
+50.2,
+26.2
+],
+"s": "",
+"text": "The coast between Kuwait and Qatar is nearly empty; the people are in the al-Hasa oasis. Deals with its families, water and scrip for the right to stay. Forward posts at Jubail and on Bahrain — an island hinge facing Persia.",
+"ts": "2026-10-31T05:00:00Z",
+"y": 129
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 26",
+"id": "gu4",
+"k": "event",
+"m": 10,
+"p": [
+50.6,
+26.9
+],
+"s": "",
+"text": "Persia answers: patrol boats across the Gulf, aircraft probing the posts, money to clans in the north, and a sharp question through the delegation. The task force holds, fires when fired on, and asks Persia where it thinks its border lies.",
+"ts": "2026-10-31T05:00:00Z",
+"y": 129
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 26",
+"id": "gu5",
+"k": "event",
+"m": 2,
+"p": [
+46,
+28.4
+],
+"s": "",
+"text": "A watch line takes shape facing Basra and the Persian coast — Hafar al-Batin to the sea, Bahrain behind it. Under the sand behind it lie the largest oil fields of the old world, untouched.",
+"ts": "2026-10-31T05:00:00Z",
+"y": 130
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 27",
+"id": "gu6",
+"k": "event",
+"m": 4,
+"p": [
+36.57,
+28.38
+],
+"s": "",
+"text": "A mechanized battle group from the naval expeditionary force at Tabuk joins the task force — light tanks, muleguns, organic guns, desert-hardened — as its armoured spine, with the Legion holding behind it. The crossing is run like a convoy at sea.",
+"ts": "2026-10-31T05:30:00Z",
+"y": 129
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 27",
+"id": "gu7",
+"k": "event",
+"m": 9,
+"p": [
+45.97,
+28.43
+],
+"s": "",
+"text": "Persia has no garrisons on the Arabian shore — it works through dhow trade, clan subsidies and the small coastal towns. The Compact’s wells and scrip start pulling the caravans west; a trade station opens at Hafar al-Batin.",
+"ts": "2026-10-31T05:30:00Z",
+"y": 129
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 28",
+"id": "ar1",
+"k": "event",
+"m": 4,
+"p": [
+42,
+26.6
+],
+"s": "",
+"text": "The Arabian line adopted as a long aim: cut the peninsula from Yanbu to Jubail, bending north around Medina, and hold everything north and east of it. A desert limes of wells, forts, relay masts and road, built over decades.",
+"ts": "2026-10-31T06:00:00Z",
+"y": 130
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 28",
+"id": "ar2",
+"k": "event",
+"m": 9,
+"p": [
+41.69,
+27.52
+],
+"s": "",
+"text": "Alliance with the clans of the Shammar country around Ha’il, old rivals of the Najd — grazing, wells and scrip on the Compact side of the line. Clans that refuse are pressed south over the years: wells closed to them, raids answered, passage south left open.",
+"ts": "2026-10-31T06:00:00Z",
+"y": 130
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 28",
+"id": "ar3",
+"k": "story",
+"m": 3,
+"p": [
+39.61,
+24.47
+],
+"s": "",
+"text": "Mecca and Medina deliberately left untouched under their own custodians; the Compact holds the pilgrim harbours and roads instead. Riyadh and the Najd heartland left outside the line.",
+"ts": "2026-10-31T06:00:00Z",
+"y": 131
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 29",
+"id": "ar4",
+"k": "prog",
+"m": 6,
+"p": [
+43.9,
+26.4
+],
+"s": "",
+"text": "Two roads across Arabia: the long northern road along the old pipeline corridor, and a direct central road from north of Medina past the north of Unaizah to al-Hasa and Jubail — the line itself as a road. Forts with rotating garrisons at every water and fuel station, repeater masts between.",
+"tier": "mid",
+"ts": "2026-10-31T06:30:00Z",
+"y": 130
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 29",
+"id": "ar5",
+"k": "prog",
+"m": 8,
+"p": [
+45.5,
+26.9
+],
+"s": "",
+"text": "Road building in stages: marked pistes first, then graded gravel wet-compacted from the station wells, sabkha causeways near the Gulf, dunes stabilised with low-grade crude, bitumen on key stretches later. Built by engineers, paid clan labour, Egyptian workforce cohorts and penal battalions from Egypt under Death Corps control.",
+"tier": "base",
+"ts": "2026-10-31T06:30:00Z",
+"y": 130
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 29",
+"id": "ar6",
+"k": "event",
+"m": 1,
+"p": [
+50.58,
+26.22
+],
+"s": "",
+"text": "Trade kept open south of the line, directly and through allied clans and al-Hasa merchants; non-critical trade with Persia growing across the Gulf through Bahrain, building rapport.",
+"ts": "2026-10-31T06:30:00Z",
+"y": 131
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 30",
+"id": "ar7",
+"k": "prog",
+"m": 4,
+"p": [
+47.6,
+25.9
+],
+"s": "",
+"text": "The Dahna sand bridge: where the central road must cross the long red sand belt between the Najd and al-Hasa, a low viaduct on steel screw piles and precast concrete spans carries the road over the soft sand for about twenty kilometres, with oil-stabilised cuttings through the dune ridges, sand fences and tamarisk belts upwind, forts at both ends — and a graded detour piste kept open, with the northern road as the strategic alternate.",
+"tier": "mid",
+"ts": "2026-10-31T07:00:00Z",
+"y": 132
+},
+{
+"b": "",
+"by": "Claude · turn 31",
+"id": "hu1",
+"k": "event",
+"m": 4,
+"p": [
+21.23,
+45.75
+],
+"s": "",
+"text": "The war with Hungary that was never called a war: both powers pushing east into Romania collide on the plains over the key river sections — the Banat, the Danube crossings, the approaches to the Iron Gates. A messy year of fighting across open country.",
+"ts": "2026-10-31T07:30:00Z",
+"y": 114
+},
+{
+"b": "",
+"by": "Claude · turn 31",
+"id": "hu2",
+"k": "story",
+"m": 7,
+"p": [
+21,
+45.5
+],
+"s": "",
+"text": "The worst day the Compact ever had: at harvest time on the Banat plain, an incendiary strike meant for Hungarian positions lands on a grid where several Compact platoons had pushed further than any report showed. The wind takes the fire through the ripe wheat. Hundreds dead in an afternoon.",
+"ts": "2026-10-31T07:30:00Z",
+"y": 114
+},
+{
+"b": "",
+"by": "Claude · turn 31",
+"id": "hu3",
+"k": "event",
+"m": 10,
+"p": [
+20.46,
+44.82
+],
+"s": "",
+"text": "The Banat rules: fixed-hour position calls, recognition panels and smoke, liaison officers across every chain, fire missions confirmed twice, no incendiaries upwind of own troops in crop season. The disaster becomes the root of the integrated machine.",
+"ts": "2026-10-31T07:30:00Z",
+"y": 114
+},
+{
+"b": "",
+"by": "Claude · turn 31",
+"id": "hu4",
+"k": "event",
+"m": 4,
+"p": [
+25,
+45.4
+],
+"s": "",
+"text": "The year ends in partition rather than victory: Hungary takes the north of Romania, the Compact the south and the river line, and the two become partners in policing what lies between.",
+"ts": "2026-10-31T07:30:00Z",
+"y": 115
+},
+{
+"b": "",
+"by": "Claude · turn 32",
+"id": "vl1",
+"k": "event",
+"m": 0,
+"p": [
+14.29,
+48.31
+],
+"s": "",
+"text": "The Vienna–Linz war: three years of hard Alpine fighting against a near-peer. Ballistic rockets used over the mountains against rail and factories. No sweep, no surrender — the Compact gains the passes and approaches it needs, at real cost, and both sides end with respect rather than hatred.",
+"ts": "2026-10-31T08:00:00Z",
+"y": 100
+},
+{
+"b": "",
+"by": "Claude · turn 32",
+"id": "cm1",
+"k": "event",
+"m": 0,
+"p": [
+13.73,
+46.18
+],
+"s": "",
+"text": "Critical mass, roughly 115–125: Libyan oil and the chemistry it fed, the core’s compounding demography, the Banat rules turning the branches into one machine, gliders and relays giving eyes, mature production tiers, scrip and the trade houses, a decade of small wars seasoning the forces — and two former enemies turned into partners in the north. The lopsided endings begin.",
+"ts": "2026-10-31T08:00:00Z",
+"y": 118
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 33",
+"id": "ae1",
+"k": "event",
+"m": 6,
+"p": [
+27.2,
+37.3
+],
+"s": "",
+"text": "After the Accords the Aegean fence stays — Samos–Kos–Rhodes, Limnos behind it — but loosened: fewer pickets, Turkish merchants and fishermen pass on papers, inspections only at the main passages. Trade flows again under watched water.",
+"ts": "2026-10-31T08:30:00Z",
+"y": 125
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 33",
+"id": "bs1",
+"k": "prog",
+"m": 3,
+"p": [
+28.05,
+45.43
+],
+"s": "",
+"text": "The Black Sea fleet: S-boats and small craft brought by rail to Varna and Burgas; corvettes, minesweepers, patrol boats and utility vessels built at Varna and up the Danube at Ruse, Brăila and Galați; composite frigates from Carpathian timber. Built inside the sea, so it never has to pass the straits.",
+"tier": "mid",
+"ts": "2026-10-31T08:30:00Z",
+"y": 126
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 33",
+"id": "bs2",
+"k": "event",
+"m": 6,
+"p": [
+29,
+41.1
+],
+"s": "",
+"text": "Turkey watches the Black Sea become shared water and rebuilds its own navy at Istanbul and on the Anatolian coast, looking abroad for yards and engines. The tension moves from Thrace to the sea.",
+"ts": "2026-10-31T08:30:00Z",
+"y": 128
+},
+{
+"b": "",
+"by": "Claude · turn 34",
+"id": "sz1",
+"k": "prog",
+"m": 0,
+"p": [
+32.4,
+30.6
+],
+"s": "",
+"text": "The Suez ship-railway: while the canal needs a decade or more of dredging and rebuilding before it takes large hulls, heavy parallel tracks with ship cradles carry corvettes and frigates across the isthmus from the Mediterranean side to the Gulf of Suez.",
+"tier": "mid",
+"ts": "2026-10-31T09:00:00Z",
+"y": 118
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 34",
+"id": "bs3",
+"k": "prog",
+"m": 5,
+"p": [
+28,
+44.3
+],
+"s": "",
+"text": "Getting ships into the Black Sea without the straits: rail-gauge S-boats and small craft by ordinary rail; corvettes and minesweepers built in sections in the Adriatic yards, railed and assembled at Varna; river-built hulls down the Danube from Ruse, Brăila and Galați; and a short heavy ship-rail portage from Cernavodă on the Danube to Constanța on the coast.",
+"tier": "mid",
+"ts": "2026-10-31T09:00:00Z",
+"y": 126
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 35",
+"id": "bs4",
+"k": "event",
+"m": 6,
+"p": [
+28.6,
+43
+],
+"s": "",
+"text": "Black Sea deterrence as a system, not a fleet: land-based air from Varna, Burgas, Constanța and Pleven with glide munitions and torpedo bombers; defensive and offensive minefields; S-boats; rail-gauge fast attack craft with rockets and torpedoes; coastal batteries; and the Turkish coal coast at Zonguldak within strike range.",
+"ts": "2026-10-31T09:30:00Z",
+"y": 127
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 35",
+"id": "bs5",
+"k": "prog",
+"m": 4,
+"p": [
+27.92,
+43.19
+],
+"s": "",
+"text": "The Varna steel yard: plate and machinery railed in, slips long enough for steel corvettes and frigates built whole — ending the slow work of assembling hulls from railed sections.",
+"tier": "mid",
+"ts": "2026-10-31T09:30:00Z",
+"y": 130
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 36",
+"id": "ea6",
+"k": "event",
+"m": 6,
+"p": [
+24.85,
+42.07
+],
+"s": "",
+"text": "The air reserve at Plovdiv and Pleven: hundreds of older airframes under tarps and in earth revetments, a few hundred serviceable on each field, a few dozen mission-ready on alert — with dummy aircraft among the real ones. From Plovdiv the straits and Istanbul lie within reach; from Pleven the delta and the steppe coast.",
+"ts": "2026-10-31T10:00:00Z",
+"y": 126
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 37",
+"id": "qr1",
+"k": "prog",
+"m": 6,
+"p": [
+45,
+26
+],
+"s": "",
+"text": "Long-range quick-reaction insertion: survey aircraft with stereo cameras and ground-mapping radar build a dune and valley atlas of landing zones; the largest six- and seven-engine transports tow heavy gliders far out and release them to land on mapped gravel plains, dry lakes and interdune corridors — pathfinders first, then gliders, then air support and specialist paratroopers. Gliders recovered by snatch pickup where they can be.",
+"tier": "mid",
+"ts": "2026-10-31T10:30:00Z",
+"y": 130
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 38",
+"id": "st1",
+"k": "event",
+"m": 7,
+"p": [
+45.7,
+28.2
+],
+"s": "",
+"text": "The storm release: during a shamal, dynastic bombers drop heavy guided bombs blind on reported enemy positions near Hafar, trusting navigation, maps and computers. Many fall on empty sand, yet the blasts inside the storm break the assault anyway — a failure that succeeded. One salvo falls on an allied Shammar camp that had moved into the wadi to shelter. Blood money paid, wells granted, and the storm rules written: no blind release on reported positions near friends or allies; storm strikes only on surveyed fixed targets or ground-marked ones.",
+"ts": "2026-10-31T11:00:00Z",
+"y": 131
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 39",
+"id": "le1",
+"k": "event",
+"m": 0,
+"p": [
+15.28,
+37.07
+],
+"s": "",
+"text": "The long ears — the big sensor, communications and coordination ships, two or three per fleet — move from fleet to legion control as a pool, sent where needed and returned afterwards. Their second life leans on listening: intercepting rival radio and radar off foreign coasts, and serving as a self-contained backup brain when the distributed network fails. One joins the 4th Fleet at Galite in 128; another later anchors off Bahrain.",
+"ts": "2026-10-31T11:30:00Z",
+"y": 127
+},
+{
+"b": "",
+"by": "Claude · turn 40",
+"id": "ag1",
+"k": "prog",
+"m": 0,
+"p": [
+8.13,
+33.92
+],
+"s": "",
+"text": "North African agriculture beyond the Nile: date groves in the Djerid, the Fezzan oases and the Algerian corridor watered from deep aquifers by pumps running on low-grade crude; olives and grain on the old Roman lands of the Medjerda, the Tunisian Sahel, Cyrenaica and the Jefara; veterans’ farm colonies and settled clans working the new land.",
+"tier": "base",
+"ts": "2026-10-31T12:00:00Z",
+"y": 120
+},
+{
+"b": "",
+"by": "Claude · turn 41",
+"id": "hs1",
+"k": "event",
+"m": 0,
+"p": [
+13.88,
+45.66
+],
+"s": "",
+"text": "The horse revival: horses had become rare after the Fall, and the dynasty bought surviving herds and farm horses at fabulous prices — almost their weight in gold, the rumours say — to found state studs, the old Lipica stud in the Karst first among them. By the 120s the Compact keeps tens of thousands in military and state service, with many more on farms.",
+"ts": "2026-10-31T12:30:00Z",
+"y": 60
+},
+{
+"b": "",
+"by": "Claude · turn 42",
+"id": "ho1",
+"k": "event",
+"m": 0,
+"p": [
+35.04,
+48.46
+],
+"s": "",
+"text": "East of the Moldovan blank, the river towns of the Dnieper, Don and Donets bind themselves into a council union — the Compact will call it the Host. Black-earth grain, Donbas coal and Dnieper dams; every farmer owes the levy.",
+"ts": "2026-10-31T13:00:00Z",
+"y": 105
+},
+{
+"b": "",
+"by": "Claude · turn 42",
+"id": "ho2",
+"k": "prog",
+"m": 0,
+"p": [
+36.23,
+49.99
+],
+"s": "",
+"text": "The Host industrialises: Kharkiv works, Kryvyi Rih ore, Donbas steel, dams rebuilt and the steppe electrified. No oil to speak of — coal liquids and eastern gas fields instead. Its staff college studies the Alpine war, the Banat and Edirne.",
+"ts": "2026-10-31T13:00:00Z",
+"y": 118
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 42",
+"id": "ho3",
+"k": "event",
+"m": 6,
+"p": [
+31.5,
+47
+],
+"s": "",
+"text": "The tell: long runways, fuel farms and radar sites spread across the steppe east of the Dniester; the Host signs quiet terms with Persia for crude and rockets, and sends envoys to Budapest.",
+"ts": "2026-10-31T13:00:00Z",
+"y": 133
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 43",
+"id": "ho4",
+"k": "event",
+"m": 10,
+"p": [
+24.62,
+43.42
+],
+"s": "",
+"text": "The Host strikes at the worst moment: the 4th Fleet committed at Oran, battle groups in Arabia, the Black Sea long ear drawn to Bahrain by Persian-stirred unrest. A near-perfect first-night air and rocket blow guts Pleven, Varna and Constanța; for three weeks the Host owns the sky over Romania.",
+"ts": "2026-10-31T13:30:00Z",
+"y": 134
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 43",
+"id": "ho5",
+"k": "event",
+"m": 11,
+"p": [
+28.65,
+44.18
+],
+"s": "",
+"text": "Odessa half-lifted by sea. Ploiești taken with a refinery partly intact. The Host crosses the delta branches into northern Dobruja; Constanța becomes a besieged fortress supplied by sea.",
+"ts": "2026-10-31T13:30:00Z",
+"y": 134
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 43",
+"id": "ho6",
+"k": "event",
+"m": 12,
+"p": [
+19.04,
+47.5
+],
+"s": "",
+"text": "Hungary declares armed neutrality and closes the Carpathian passes to both sides. Turkey closes the straits to Compact merchant shipping, mobilises behind the Edirne line, and lets its ships carry Persian crude to Host ports.",
+"ts": "2026-10-31T13:30:00Z",
+"y": 134
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 43",
+"id": "ho7",
+"k": "event",
+"m": 5,
+"p": [
+25.96,
+43.85
+],
+"s": "",
+"text": "The Ruse crossing: the Host tries to force the Danube into Bulgaria and breaks itself against the fortified bank, the river flotilla and a recovering air force. The offensive culminates.",
+"ts": "2026-10-31T13:30:00Z",
+"y": 135
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 43",
+"id": "ho8",
+"k": "event",
+"m": 9,
+"p": [
+27.3,
+44.5
+],
+"s": "",
+"text": "The sky turns: western wings shifted east, the stored fleet rebuilt, dynastic bombers hitting Host airfields and fuel farms by night. Glider landings on the Bărăgan cut the Host road; Constanța relieved; Dobruja cleared.",
+"ts": "2026-10-31T13:30:00Z",
+"y": 135
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 43",
+"id": "ho9",
+"k": "event",
+"m": 6,
+"p": [
+27.18,
+45.7
+],
+"s": "",
+"text": "Wallachia retaken and Ploiești recovered, wrecked. The front settles on the Siret and the Prut; by autumn armistice talks open through Vienna–Linz, with Odessa and Moldavia still in Host hands.",
+"ts": "2026-10-31T13:30:00Z",
+"y": 136
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 43",
+"id": "ho9",
+"k": "event",
+"m": 9,
+"p": [
+27.18,
+45.7
+],
+"s": "",
+"text": "Armistice on the Siret: the Compact holds Wallachia, Dobruja and a wrecked Ploiești; the Host keeps Odessa and most of Moldavia. Turkey reopens the straits for higher dues and a looser Aegean fence.",
+"ts": "2026-10-31T13:30:00Z",
+"y": 136
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 44",
+"id": "cp1",
+"k": "prog",
+"m": 0,
+"p": [
+24.62,
+43.42
+],
+"s": "",
+"text": "After the armistice the Compact rebuilds around every flaw the war exposed: hardened and dispersed eastern fields, a radar picket along the Siret, the Danube rebuilt as a fortress, the eastern rail net doubled, the Varna steel yard at full speed, crews trained for the stored bomber parts, and a doctrine that now allows striking first.",
+"ts": "2026-10-31T14:00:00Z",
+"y": 137
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 45",
+"id": "ew1",
+"k": "event",
+"m": 5,
+"p": [
+27.24384237076108,
+45.58961584687013
+],
+"s": "",
+"text": "The second eastern war: the Compact strikes first at the Host’s airfields and fuel farms, then breaks its field army between the Siret and the Prut.",
+"ts": "2026-10-31T14:30:00Z",
+"y": 144
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 45",
+"id": "ew2",
+"k": "event",
+"m": 0,
+"p": [
+31.99,
+46.97
+],
+"s": "",
+"text": "The army released east across the open steppe wherever it meets no real resistance: Odessa retaken, the Southern Bug crossed, Mykolaiv and the Crimea taken. The advance halts on the Dnieper, the new eastern wall.",
+"ts": "2026-10-31T14:30:00Z",
+"y": 145
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 45",
+"id": "ew3",
+"k": "event",
+"m": 6,
+"p": [
+33,
+47
+],
+"s": "",
+"text": "Screening and deportation across the conquered steppe: Host prisoners, uncleared civilians and the Compact’s own convicts sent to penal colonies strung along the new rail lines.",
+"ts": "2026-10-31T14:30:00Z",
+"y": 145
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 45",
+"id": "ew4",
+"k": "prog",
+"m": 0,
+"p": [
+28.03,
+44.34
+],
+"s": "",
+"text": "Penal labour begins the Danube–Black Sea canal from Cernavodă to Constanța; colonies at work on the Dnieper bridges, the Kryvyi Rih iron pits and the steppe rail. Terms served become land on the frontier.",
+"ts": "2026-10-31T14:30:00Z",
+"y": 146
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 46",
+"id": "sp1",
+"k": "event",
+"m": 4,
+"p": [
+-5.35,
+36.14
+],
+"s": "",
+"text": "The Spanish war: the Gibraltar plan, shelved since 123, is finally run, under the command of Elak Vander — a Vander primary who fought as a young officer at Constanța and led columns to the Dnieper.",
+"ts": "2026-10-31T15:00:00Z",
+"y": 151
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 46",
+"id": "sp2",
+"k": "event",
+"m": 6,
+"p": [
+-0.38,
+39.47
+],
+"s": "",
+"text": "Half of Spain: Andalusia with Gibraltar, Murcia, Valencia and Catalonia taken; the advance halts on the Sierra Morena, the Iberian ranges and the Ebro. The Mediterranean is closed on both shores of the strait.",
+"ts": "2026-10-31T15:00:00Z",
+"y": 154
+},
+{
+"b": "two-weeks",
+"by": "Claude · turn 46",
+"id": "sp3",
+"k": "event",
+"m": 3,
+"p": [
+13.65,
+45.96
+],
+"s": "",
+"text": "Elak Vander returns to Nova Gorica in triumph and is acclaimed First Voice in the Moot amid thunderous applause — a daring step outside the dynasty’s own order of succession that the family cannot oppose, and chooses to embrace.",
+"ts": "2026-10-31T15:00:00Z",
+"y": 155
+},
+{
+"b": "",
+"by": "Claude · turn 47",
+"id": "is1",
+"k": "prog",
+"m": 0,
+"p": [
+15.3,
+37
+],
+"s": "",
+"text": "The Isula bastion on the Plemmirio shelf south of Syracuse is staked out: a vast star fort with faces several kilometres long, walls twelve metres thick hollowed into casemates, guns reaching twenty-two kilometres. It is more wall than compound, and it is still being built on after nearly fifty years, though less each decade.",
+"ts": "2026-10-31T16:00:00Z",
+"y": 106
+}
+]
+}

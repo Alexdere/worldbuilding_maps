@@ -28,7 +28,20 @@ export type UnitType =
   | 'garrison'
   | 'marine'
   | 'air'
-  | 'naval';
+  | 'naval'
+  | 'tribe'
+  | 'guerrilla'
+  | 'pirate'
+  | 'gang';
+
+export type LocalForcePosture =
+  | 'neutral'
+  | 'raiding'
+  | 'defending'
+  | 'smuggling'
+  | 'mercenary'
+  | 'hostile'
+  | 'allied_local';
 
 export interface MilitaryUnit extends ReviewMeta {
   id: string;
@@ -42,6 +55,8 @@ export interface MilitaryUnit extends ReviewMeta {
   numericStrength?: number; // Optional numeric strength for group rollups & turns
   rangeKm?: number;
   showRing?: boolean;
+  posture?: LocalForcePosture;
+  affiliation?: string; // e.g. "no patron", "sells fuel to both sides", "bribed by Turkey"
   notes?: string;
   isDraft?: boolean;
   groupId?: string | null;
@@ -425,6 +440,7 @@ export interface WorldSnapshot {
   name: string;
   turnLabel: string;
   createdAt: string;
+  locked?: boolean;
   data: Omit<WorldState, 'snapshots'>;
 }
 
@@ -477,7 +493,7 @@ export interface CommandLogEntry {
   summary: string;
 }
 
-export type MapStyleId = 'maritime' | 'biome' | 'resource' | 'gallery' | 'tactical';
+export type MapStyleId = 'maritime' | 'biome' | 'resource' | 'gallery' | 'tactical' | 'pastel_relief';
 
 export type ScenarioPhase = 'briefing' | 'orders' | 'movement' | 'resolution';
 
@@ -574,6 +590,20 @@ export interface WargameScenario {
   updatedAt: string;
 }
 
+export type LibraryDocCategory = 'lore' | 'faction' | 'chronology' | 'reference' | 'note';
+
+export interface LibraryDocument {
+  id: string;
+  title: string;
+  category: LibraryDocCategory;
+  body: string;
+  summary?: string;
+  factionId?: FactionId;
+  yearTag?: string;
+  tags?: string[];
+  updatedAt: string;
+}
+
 export interface WorldState {
   id: string;
   version: number;
@@ -589,6 +619,14 @@ export interface WorldState {
   snapshots: WorldSnapshot[];
   proposals: PendingProposal[];
   scenarios: WargameScenario[];
+  libraryDocs?: LibraryDocument[];
+  appliedAddonIds?: string[];
+  dismissedSeedIds?: {
+    ages?: string[];
+    timeline?: string[];
+    scenarios?: string[];
+    localPlans?: string[];
+  };
 }
 
 export interface WorldProjectSummary {
@@ -654,7 +692,7 @@ export type LensId =
   | 'all'
   | 'bare';
 
-export type WorkspaceTab = 'map' | 'earth' | 'powers' | 'timeline' | 'regions' | 'settings';
+export type WorkspaceTab = 'map' | 'earth' | 'transport' | 'industry' | 'powers' | 'timeline' | 'regions' | 'library' | 'settings';
 
 export type MapTool =
   | 'select'

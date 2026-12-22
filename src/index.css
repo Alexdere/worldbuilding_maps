@@ -193,14 +193,15 @@ html.dark .dark-adapt-ui select:focus {
   border-color: rgba(164, 192, 222, 0.5);
 }
 
-/* Cohesive Grey-Blue Slate Surface Remapping (No Bright Parchment Bleed) */
+/* Cohesive Low-Glare Slate Surface Remapping (No Bright Parchment Bleed) */
 html.dark .dark-adapt-ui .bg-\[\#e9e6de\],
 html.dark .dark-adapt-ui .bg-\[\#ebe8e0\],
 html.dark .dark-adapt-ui .bg-\[\#ece8df\],
+html.dark .dark-adapt-ui .bg-\[\#ece3d1\],
 html.dark .dark-adapt-ui .bg-\[\#eae5dc\],
 html.dark .dark-adapt-ui .bg-\[\#e3dfd6\],
 html.dark .dark-adapt-ui .bg-\[\#dfe2de\] {
-  background-color: #11161d;
+  background-color: #141a22;
 }
 
 html.dark .dark-adapt-ui .bg-\[\#f2efe8\],
@@ -210,9 +211,23 @@ html.dark .dark-adapt-ui .bg-\[\#f4f1ea\]\/85,
 html.dark .dark-adapt-ui .bg-\[\#f4f1ea\]\/92,
 html.dark .dark-adapt-ui .bg-\[\#f3efe6\],
 html.dark .dark-adapt-ui .bg-\[\#f3efe6\]\/80,
+html.dark .dark-adapt-ui .bg-\[\#f4efe4\],
+html.dark .dark-adapt-ui .bg-\[\#f4efe4\]\/60,
+html.dark .dark-adapt-ui .bg-\[\#f4efe4\]\/75,
 html.dark .dark-adapt-ui .bg-\[\#f5f2eb\],
+html.dark .dark-adapt-ui .bg-\[\#f5eedf\],
+html.dark .dark-adapt-ui .bg-\[\#f5eedf\]\/85,
+html.dark .dark-adapt-ui .bg-\[\#f1ebde\],
+html.dark .dark-adapt-ui .bg-\[\#f6efe2\],
+html.dark .dark-adapt-ui .bg-\[\#f6efe2\]\/75,
+html.dark .dark-adapt-ui .bg-\[\#f6f1e6\],
+html.dark .dark-adapt-ui .bg-\[\#f6ebd5\],
+html.dark .dark-adapt-ui .bg-\[\#f6ebd5\]\/80,
+html.dark .dark-adapt-ui .bg-\[\#faf7f0\],
+html.dark .dark-adapt-ui .bg-\[\#faf7f0\]\/80,
+html.dark .dark-adapt-ui .bg-\[\#faf7f0\]\/85,
 html.dark .dark-adapt-ui .bg-\[\#f8f5ef\]\/75 {
-  background-color: rgba(23, 30, 40, 0.94);
+  background-color: rgba(23, 29, 38, 0.94);
 }
 
 html.dark .dark-adapt-ui .bg-\[\#fbf9f4\],
@@ -231,18 +246,21 @@ html.dark .dark-adapt-ui .bg-white\/80,
 html.dark .dark-adapt-ui .bg-white\/75,
 html.dark .dark-adapt-ui .bg-white\/70,
 html.dark .dark-adapt-ui .bg-white\/65 {
-  background-color: rgba(31, 39, 51, 0.92);
+  background-color: rgba(30, 38, 49, 0.92);
 }
 
 html.dark .dark-adapt-ui .hover\:bg-\[\#fbf9f4\]:hover,
 html.dark .dark-adapt-ui .hover\:bg-\[\#fbf9f4\]\/55:hover,
 html.dark .dark-adapt-ui .hover\:bg-\[\#fbf9f4\]\/70:hover,
+html.dark .dark-adapt-ui .hover\:bg-\[\#f4f1ea\]:hover,
+html.dark .dark-adapt-ui .hover\:bg-\[\#ece3d1\]:hover,
 html.dark .dark-adapt-ui .hover\:bg-white:hover {
-  background-color: rgba(43, 54, 70, 0.92);
+  background-color: rgba(41, 51, 65, 0.92);
 }
 
-/* Primary & Muted Text Legibility in Dark Mode (Optical Compensation) */
+/* Primary & Muted Text Legibility in Dark Mode (Restful Low-Glare Contrast) */
 html.dark .dark-adapt-ui .text-\[\#1e2124\],
+html.dark .dark-adapt-ui .text-\[\#1f2226\],
 html.dark .dark-adapt-ui .text-\[\#222529\],
 html.dark .dark-adapt-ui .text-\[\#232629\],
 html.dark .dark-adapt-ui .text-\[\#24272b\],
@@ -250,63 +268,76 @@ html.dark .dark-adapt-ui .text-\[\#262a2e\],
 html.dark .dark-adapt-ui .text-\[\#272a2e\],
 html.dark .dark-adapt-ui .text-\[\#2a2e31\],
 html.dark .dark-adapt-ui .text-\[\#2c2f33\] {
-  color: #e8eef5;
+  color: #dce2ea;
 }
 
+html.dark .dark-adapt-ui .text-\[\#33373b\],
 html.dark .dark-adapt-ui .text-\[\#3c4045\],
 html.dark .dark-adapt-ui .text-\[\#3f4448\],
 html.dark .dark-adapt-ui .text-\[\#454a4e\],
 html.dark .dark-adapt-ui .text-\[\#464b4f\],
+html.dark .dark-adapt-ui .text-\[\#4a4e53\],
 html.dark .dark-adapt-ui .text-\[\#4a4f54\],
 html.dark .dark-adapt-ui .text-\[\#4c5155\],
 html.dark .dark-adapt-ui .text-\[\#4e5358\],
 html.dark .dark-adapt-ui .text-\[\#52575b\],
 html.dark .dark-adapt-ui .text-\[\#555a5e\],
+html.dark .dark-adapt-ui .text-\[\#555a5f\],
 html.dark .dark-adapt-ui .text-\[\#575b5e\] {
-  color: #c2cedb;
+  color: #bac6d4;
 }
 
 html.dark .dark-adapt-ui .text-\[\#5b6064\],
 html.dark .dark-adapt-ui .text-\[\#5c6165\],
 html.dark .dark-adapt-ui .text-\[\#5f6367\],
 html.dark .dark-adapt-ui .text-\[\#64686c\],
+html.dark .dark-adapt-ui .text-\[\#64696e\],
 html.dark .dark-adapt-ui .text-\[\#666b6f\],
 html.dark .dark-adapt-ui .text-\[\#666b70\],
 html.dark .dark-adapt-ui .text-\[\#6a6f73\],
 html.dark .dark-adapt-ui .text-\[\#6c7074\],
 html.dark .dark-adapt-ui .text-\[\#6d7175\],
-html.dark .dark-adapt-ui .text-\[\#7b7f82\] {
-  color: #93a3b5;
+html.dark .dark-adapt-ui .text-\[\#7b7f82\],
+html.dark .dark-adapt-ui .text-\[\#8c9094\] {
+  color: #93a2b3;
 }
 
-/* Darker Pastel Accents (Dusty Sand-Gold, Slate-Teal, Dusty Coral) */
+/* Muted Warm Pastel Accents (Easy on Eyes) */
 html.dark .dark-adapt-ui .text-\[\#7b6137\],
 html.dark .dark-adapt-ui .text-\[\#644e2a\],
 html.dark .dark-adapt-ui .text-\[\#614c27\],
 html.dark .dark-adapt-ui .text-\[\#5c4724\],
+html.dark .dark-adapt-ui .text-\[\#5e4a28\],
+html.dark .dark-adapt-ui .text-\[\#5f523b\],
+html.dark .dark-adapt-ui .text-\[\#6e5235\],
+html.dark .dark-adapt-ui .text-\[\#6e5a3e\],
 html.dark .dark-adapt-ui .text-\[\#8c6427\],
 html.dark .dark-adapt-ui .text-\[\#8c7042\] {
-  color: #d7be8c;
+  color: #cfb787;
 }
 
-html.dark .dark-adapt-ui .text-\[\#2f5b69\] {
-  color: #8ebcc9;
+html.dark .dark-adapt-ui .text-\[\#2f5b69\],
+html.dark .dark-adapt-ui .text-\[\#2f5d6b\],
+html.dark .dark-adapt-ui .text-\[\#224753\],
+html.dark .dark-adapt-ui .text-\[\#1f424d\] {
+  color: #8eb7c4;
 }
 
 html.dark .dark-adapt-ui .text-\[\#9c493e\],
 html.dark .dark-adapt-ui .text-\[\#a8493c\],
-html.dark .dark-adapt-ui .text-\[\#8f382d\] {
-  color: #e0988f;
+html.dark .dark-adapt-ui .text-\[\#8f382d\],
+html.dark .dark-adapt-ui .text-\[\#7a2e25\] {
+  color: #df9a91;
 }
 
 /* SVG Fill Legibility in Dark Mode */
 html.dark .dark-adapt-ui .fill-\[\#232629\],
 html.dark .dark-adapt-ui .fill-\[\#3f4448\] {
-  fill: #e3eaf2;
+  fill: #dce3ec;
 }
 
 html.dark .dark-adapt-ui .fill-\[\#4a4f54\] {
-  fill: #a5b4c4;
+  fill: #a0b0c1;
 }
 
 /* Borders & Subtle Tints */
@@ -315,45 +346,79 @@ html.dark .dark-adapt-ui .border-\[\#2c2f33\]\/10,
 html.dark .dark-adapt-ui .border-\[\#2c2f33\]\/12,
 html.dark .dark-adapt-ui .border-\[\#2c2f33\]\/14,
 html.dark .dark-adapt-ui .border-\[\#2c2f33\]\/15,
+html.dark .dark-adapt-ui .border-\[\#2c2f33\]\/16,
+html.dark .dark-adapt-ui .border-\[\#2c2f33\]\/18,
+html.dark .dark-adapt-ui .border-\[\#2c2f33\]\/22,
 html.dark .dark-adapt-ui .divide-\[\#2c2f33\]\/8 > :not([hidden]) ~ :not([hidden]) {
-  border-color: rgba(186, 206, 228, 0.13);
+  border-color: rgba(186, 206, 228, 0.14);
 }
 
 html.dark .dark-adapt-ui .bg-\[\#2c2f33\]\/5,
 html.dark .dark-adapt-ui .bg-\[\#2c2f33\]\/6,
 html.dark .dark-adapt-ui .bg-\[\#2c2f33\]\/8,
 html.dark .dark-adapt-ui .bg-\[\#2c2f33\]\/9,
-html.dark .dark-adapt-ui .bg-\[\#2c2f33\]\/10 {
+html.dark .dark-adapt-ui .bg-\[\#2c2f33\]\/10,
+html.dark .dark-adapt-ui .bg-\[\#2c2f33\]\/12 {
   background-color: rgba(176, 198, 224, 0.1);
 }
 
-/* Primary Dark Action Buttons: Muted Pastel Slate-Blue / Sand Gold with Crisp Dark Text */
+html.dark .dark-adapt-ui .hover\:bg-\[\#2c2f33\]\/6:hover,
+html.dark .dark-adapt-ui .hover\:bg-\[\#2c2f33\]\/8:hover,
+html.dark .dark-adapt-ui .hover\:bg-\[\#2c2f33\]\/10:hover,
+html.dark .dark-adapt-ui .hover\:bg-\[\#2c2f33\]\/12:hover {
+  background-color: rgba(176, 198, 224, 0.16);
+}
+
+/* Primary Dark Action Buttons: Calm Slate-Blue / Brass / Teal with Guaranteed Dark Text */
 html.dark .dark-adapt-ui .bg-\[\#2c2f33\] {
-  background-color: #93afc9;
-  color: #10151c;
+  background-color: #84a0ba;
+  color: #10161d;
 }
 
 html.dark .dark-adapt-ui .bg-\[\#2c2f33\] .text-\[\#fbf9f4\],
-html.dark .dark-adapt-ui .bg-\[\#2c2f33\].text-\[\#fbf9f4\] {
-  color: #10151c;
+html.dark .dark-adapt-ui .bg-\[\#2c2f33\].text-\[\#fbf9f4\],
+html.dark .dark-adapt-ui .bg-\[\#2c2f33\] .text-\[\#f6f3ec\],
+html.dark .dark-adapt-ui .bg-\[\#2c2f33\].text-\[\#f6f3ec\],
+html.dark .dark-adapt-ui .bg-\[\#2c2f33\] .text-\[\#f8f5ef\],
+html.dark .dark-adapt-ui .bg-\[\#2c2f33\].text-\[\#f8f5ef\],
+html.dark .dark-adapt-ui .bg-\[\#2c2f33\] .text-white,
+html.dark .dark-adapt-ui .bg-\[\#2c2f33\].text-white {
+  color: #10161d;
 }
 
 html.dark .dark-adapt-ui .bg-\[\#2c2f33\]:hover {
-  background-color: #a6c0d8;
+  background-color: #97b2cb;
+}
+
+html.dark .dark-adapt-ui .bg-\[\#2f5b69\] {
+  background-color: #6b9aa9;
+  color: #0e161b;
+}
+
+html.dark .dark-adapt-ui .bg-\[\#2f5b69\].text-\[\#f6f3ec\],
+html.dark .dark-adapt-ui .bg-\[\#2f5b69\].text-\[\#fbf9f4\],
+html.dark .dark-adapt-ui .bg-\[\#2f5b69\] .text-\[\#f6f3ec\] {
+  color: #0e161b;
+}
+
+html.dark .dark-adapt-ui .bg-\[\#2f5b69\]:hover {
+  background-color: #7dadbc;
 }
 
 html.dark .dark-adapt-ui .bg-\[\#8c7042\] {
-  background-color: #b89d6b;
+  background-color: #b49a68;
   color: #12161d;
 }
 
 html.dark .dark-adapt-ui .bg-\[\#8c7042\].text-\[\#fbf9f4\],
-html.dark .dark-adapt-ui .bg-\[\#8c7042\].text-\[\#faf7f0\] {
+html.dark .dark-adapt-ui .bg-\[\#8c7042\].text-\[\#faf7f0\],
+html.dark .dark-adapt-ui .bg-\[\#8c7042\].text-\[\#f8f5ef\],
+html.dark .dark-adapt-ui .bg-\[\#8c7042\].text-\[\#f6f3ec\] {
   color: #12161d;
 }
 
 html.dark .dark-adapt-ui .bg-\[\#8c7042\]:hover {
-  background-color: #cbb180;
+  background-color: #c6ac7b;
 }
 
 /* Sliders */

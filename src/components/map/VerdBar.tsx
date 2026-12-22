@@ -48,11 +48,20 @@ import {
   type KernelSuggestion,
   type KernelUiAction,
 } from '../../engine/kernel';
+import {
+  getTerminalAutocompletes,
+  parseAndRunTerminalQuery,
+  TERMINAL_HELPER_GROUPS,
+  type TerminalActionChip,
+  type TerminalReport,
+  type TerminalRowAction,
+} from '../../engine/terminal';
 import type {
   AgeEra,
   AtlasCommand,
   EntityRef,
   FactionId,
+  LayerKey,
   LineCategory,
   LocalPlanTemplateId,
   LonLat,
@@ -116,6 +125,10 @@ interface VerdBarProps {
   onQuickPlaceNode?: (node: Omit<MapNode, 'id'>) => void;
   supplyVisualMode?: boolean;
   onToggleSupplyVisualMode?: (forceState?: boolean) => void;
+  onSetLayers?: (mode: 'show' | 'hide' | 'only', keys: LayerKey[]) => void;
+  onSwitchAge?: (ageId: string) => void;
+  onOpenLocalPlan?: (planId: string) => void;
+  onCreateAndLaunchScene?: (name: string, focus: 'anchor' | 'oil' | 'front') => void;
   onRepairIntegrity?: () => void;
   onOpenLocalPlanStudio?: (templateId?: LocalPlanTemplateId) => void;
   onOpenScenario?: () => void;
@@ -246,6 +259,10 @@ export const VerdBar: React.FC<VerdBarProps> = ({
   onQuickPlaceNode,
   supplyVisualMode = false,
   onToggleSupplyVisualMode,
+  onSetLayers,
+  onSwitchAge,
+  onOpenLocalPlan,
+  onCreateAndLaunchScene,
   onRepairIntegrity,
   onOpenLocalPlanStudio,
   onOpenScenario,
@@ -274,6 +291,9 @@ export const VerdBar: React.FC<VerdBarProps> = ({
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiResult, setAiResult] = useState<KernelAiResult | null>(null);
+  const [terminalReport, setTerminalReport] = useState<TerminalReport | null>(null);
+  const [cmdHistory, setCmdHistory] = useState<string[]>([]);
+  const [historyIdx, setHistoryIdx] = useState(-1);
   const [stagedKeys, setStagedKeys] = useState<Record<number, 'staged' | 'applied'>>({});
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -304,6 +324,7 @@ export const VerdBar: React.FC<VerdBarProps> = ({
     aiLoading ||
     Boolean(aiResult) ||
     Boolean(aiError) ||
+    Boolean(terminalReport) ||
     Boolean(query.trim()) ||
     multiSelection.length > 0;
 
@@ -355,7 +376,7 @@ export const VerdBar: React.FC<VerdBarProps> = ({
     [hasTypedQuery, query, world, activeAge, selection]
   );
 
-  // Instant deterministic command preview as user types
+  // Instant deterministic command preview & prefix autocompletes as user types
   const detPreview = useMemo(
     () =>
       hasTypedQuery
@@ -365,6 +386,19 @@ export const VerdBar: React.FC<VerdBarProps> = ({
           })
         : null,
     [hasTypedQuery, query, mapAnchor, drawFaction]
+  );
+
+  const autocompletes = useMemo(
+    () => (hasTypedQuery ? getTerminalAutocompletes(query, world, activeAge) : []),
+    [hasTypedQuery, query, world, activeAge]
+  );
+
+  const queryPreview = useMemo(
+    () =>
+      hasTypedQuery && !detPreview
+        ? parseAndRunTerminalQuery(query, world, activeAge, { mapAnchor })
+        : null,
+    [hasTypedQuery, detPreview, query, world, activeAge, mapAnchor]
   );
 
   useEffect(() => {
@@ -381,6 +415,13 @@ export const VerdBar: React.FC<VerdBarProps> = ({
     hoverTimerRef.current = window.setTimeout(() => setHoveredSlot(null), 160);
   };
 
+  const pushHistory = (cmd: string) => {
+    const trimmed = cmd.trim();
+    if (!trimmed) return;
+    setCmdHistory((prev) => [trimmed, ...prev.filter((x) => x !== trimmed)].slice(0, 20));
+    setHistoryIdx(-1);
+  };
+
   const runDeterministicCommand = (cmd: NonNullable<ReturnType<typeof parseDeterministicCommand>>) => {
     switch (cmd.kind) {
       case 'createForce':
@@ -395,6 +436,10 @@ export const VerdBar: React.FC<VerdBarProps> = ({
       case 'toggleSupplyMode':
         onToggleSupplyVisualMode?.(cmd.forceState);
         break;
+      case 'setLayers':
+        onSetLayers?.(cmd.mode, cmd.keys);
+        onNotify?.(cmd.label);
+        break;
       case 'repairIntegrity':
         onRepairIntegrity?.();
         break;
@@ -406,8 +451,95 @@ export const VerdBar: React.FC<VerdBarProps> = ({
         break;
     }
     setQuery('');
+    setTerminalReport(null);
     setBarFocused(false);
     inputRef.current?.blur();
+  };
+
+  const applyTerminalReport = (report: TerminalReport) => {
+    if (report.autoLayersOn?.length) onSetLayers?.('show', report.autoLayersOn);
+    if (report.autoSupplyMode) onToggleSupplyVisualMode?.(true);
+    if (report.autoSwitchAgeId) onSwitchAge?.(report.autoSwitchAgeId);
+    setTerminalReport(report);
+    setAiResult(null);
+    setAiError(null);
+    setShowHelp(false);
+    setBarFocused(true);
+  };
+
+  const runTerminalText = (raw: string) => {
+    const t = raw.trim();
+    if (!t) return;
+    pushHistory(t);
+    if (t === '/help' || t === 'help' || t === '?') {
+      setShowHelp(true);
+      setTerminalReport(null);
+      return;
+    }
+    const det = parseDeterministicCommand(t, {
+      anchor: mapAnchor,
+      defaultFaction: drawFaction,
+    });
+    if (det) {
+      runDeterministicCommand(det);
+      return;
+    }
+    const rep = parseAndRunTerminalQuery(t, world, activeAge, { mapAnchor });
+    if (rep) {
+      applyTerminalReport(rep);
+      setQuery('');
+      return;
+    }
+    const matchedSug = suggestions[activeIdx];
+    if (matchedSug && t.length <= 24 && !t.includes('?')) {
+      handleSelectSuggestion(matchedSug);
+      return;
+    }
+    runAiPrompt(t);
+  };
+
+  const handleTerminalRowClick = (row: TerminalRowAction) => {
+    if (row.openPlanId && onOpenLocalPlan) {
+      onOpenLocalPlan(row.openPlanId);
+      return;
+    }
+    if (typeof row.lon === 'number' && typeof row.lat === 'number') {
+      onExecuteUiAction({
+        kind: 'flyTo',
+        label: row.title,
+        lon: row.lon,
+        lat: row.lat,
+        zoom: row.zoom ?? 4.2,
+      });
+    }
+    if (row.select) {
+      onExecuteUiAction({ kind: 'selectEntity', label: row.title, target: row.select });
+    }
+  };
+
+  const handleTerminalActionChip = (chip: TerminalActionChip) => {
+    if (chip.kind === 'ui' && chip.uiAction) {
+      onExecuteUiAction(chip.uiAction);
+    } else if (chip.kind === 'layer') {
+      if (chip.layersOn?.length) onSetLayers?.('show', chip.layersOn);
+      if (chip.layersOff?.length) onSetLayers?.('hide', chip.layersOff);
+    } else if (chip.kind === 'supplyMode') {
+      onToggleSupplyVisualMode?.(chip.supplyMode);
+    } else if (chip.kind === 'openPlan' && chip.planId) {
+      onOpenLocalPlan?.(chip.planId);
+    } else if (chip.kind === 'switchAge' && chip.ageId) {
+      onSwitchAge?.(chip.ageId);
+      onNotify?.(`Switched age: ${chip.label}`);
+    } else if (chip.kind === 'createScene' && chip.sceneName) {
+      onCreateAndLaunchScene?.(chip.sceneName, chip.sceneFocus || 'anchor');
+      setTerminalReport(null);
+      setBarFocused(false);
+    } else if (chip.kind === 'runCommand' && chip.commandText) {
+      runTerminalText(chip.commandText);
+    } else if (chip.kind === 'askAi' && chip.aiPrompt) {
+      setTerminalReport(null);
+      runAiPrompt(chip.aiPrompt);
+    }
   };
 
   const runAiPrompt = async (promptText: string) => {
@@ -417,6 +549,7 @@ export const VerdBar: React.FC<VerdBarProps> = ({
     setBarFocused(true);
     setShowHelp(false);
     setMoreMenuOpen(false);
+    setTerminalReport(null);
     setAiLoading(true);
     setAiError(null);
     setStagedKeys({});
@@ -469,8 +602,18 @@ export const VerdBar: React.FC<VerdBarProps> = ({
   };
 
   // Only pop up the drawer when there is genuinely something to show
-  const showSuggestions = barFocused && !showHelp && hasTypedQuery && (suggestions.length > 0 || Boolean(detPreview));
-  const showPopover = showHelp || aiLoading || Boolean(aiResult) || Boolean(aiError) || showSuggestions;
+  const showSuggestions =
+    barFocused &&
+    !showHelp &&
+    hasTypedQuery &&
+    (suggestions.length > 0 || Boolean(detPreview) || Boolean(queryPreview) || autocompletes.length > 0);
+  const showPopover =
+    showHelp ||
+    Boolean(terminalReport) ||
+    aiLoading ||
+    Boolean(aiResult) ||
+    Boolean(aiError) ||
+    showSuggestions;
   const activeSlotObj = HOTBAR_SLOTS.find((s) => s.id === tool) || HOTBAR_SLOTS[0];
   const ActiveToolIcon = activeSlotObj.Icon;
 
@@ -562,12 +705,12 @@ export const VerdBar: React.FC<VerdBarProps> = ({
       {/* Upward-Expanding Hybrid Command / Help / AI Drawer (never pops up empty noise) */}
       {showPopover && (
         <div className="pointer-events-auto glass-panel w-[540px] max-w-[94vw] max-h-[52vh] overflow-y-auto rounded-3xl p-3 shadow-2xl space-y-2.5 text-xs">
-          {/* Help & Keybinds Sheet */}
+          {/* Interactive Zero-Memorization Command Helper Drawer */}
           {showHelp && (
-            <div className="rounded-2xl bg-[#fbf9f4]/90 border border-[#2c2f33]/10 p-3.5 space-y-2.5">
+            <div className="rounded-2xl bg-[#fbf9f4]/95 border border-[#2c2f33]/10 p-3.5 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="font-display text-sm font-semibold text-[#24272b]">
-                  Verd-Bar Commands &amp; Shortcuts
+                  Verd-Bar Terminal Helpers
                 </span>
                 <button
                   type="button"
@@ -577,26 +720,165 @@ export const VerdBar: React.FC<VerdBarProps> = ({
                   <X className="h-3.5 w-3.5" />
                 </button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                {KEYBIND_HELP.map(([k, desc]) => (
-                  <div
-                    key={k}
-                    className="flex items-start gap-2 rounded-xl bg-[#f3efe6]/80 px-2.5 py-1.5"
-                  >
-                    <span className="font-mono-num rounded-md bg-[#2c2f33] px-1.5 py-0.5 text-[10px] font-semibold text-[#faf7f0] shrink-0">
-                      {k}
-                    </span>
-                    <span className="text-[11px] text-[#454a4e] leading-snug">{desc}</span>
+              <div className="space-y-2.5">
+                {TERMINAL_HELPER_GROUPS.map((grp) => (
+                  <div key={grp.title} className="space-y-1">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7b6137]">
+                      {grp.title}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {grp.items.map((item) => (
+                        <button
+                          key={item.cmd}
+                          type="button"
+                          title={item.hint}
+                          onClick={() => {
+                            if (item.template) {
+                              setQuery(item.cmd);
+                              setShowHelp(false);
+                              setBarFocused(true);
+                              window.setTimeout(() => inputRef.current?.focus(), 10);
+                            } else {
+                              setShowHelp(false);
+                              runTerminalText(item.cmd);
+                            }
+                          }}
+                          className="rounded-lg border border-[#2c2f33]/12 bg-[#f3efe6] px-2 py-1 text-[11px] font-medium text-[#24272b] hover:border-[#8c7042]/45 hover:bg-[#eae3d3] transition-colors"
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 ))}
               </div>
-              <div className="text-[11px] text-[#5c6165] space-y-1 border-t border-[#2c2f33]/10 pt-2">
-                <div className="font-semibold text-[#24272b]">Map-Anchored Deterministic Commands</div>
-                <div>Click any map point to set the brass anchor, then type:</div>
-                <div className="font-mono-num text-[10.5px] text-[#7b6137]">
-                  add force here · add turkish corps · add depot · add fort · supply · auto repair · style biome
-                </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1 border-t border-[#2c2f33]/10 pt-2">
+                {KEYBIND_HELP.slice(0, 6).map(([k, desc]) => (
+                  <div key={k} className="flex items-center gap-1.5 text-[10px] text-[#555a5e]">
+                    <span className="font-mono-num rounded bg-[#2c2f33] px-1 py-0.5 text-[9.5px] font-semibold text-[#faf7f0] shrink-0">
+                      {k}
+                    </span>
+                    <span className="truncate">{desc}</span>
+                  </div>
+                ))}
               </div>
+            </div>
+          )}
+
+          {/* Deterministic Terminal Report Card (Oil Routes, Supply Audit, OOB, Corridors, Year Status, Scene Staging) */}
+          {terminalReport && !aiLoading && (
+            <div className="rounded-2xl border border-[#8c7042]/28 bg-[#fbf9f4] p-3.5 shadow-sm space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-display text-sm font-semibold text-[#24272b]">
+                      {terminalReport.title}
+                    </span>
+                    {terminalReport.badge && (
+                      <span className="rounded-md bg-[#8c7042]/14 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-[#6b5022]">
+                        {terminalReport.badge}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-[11.5px] leading-relaxed text-[#45494e]">
+                    {terminalReport.summary}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTerminalReport(null)}
+                  className="text-[11px] text-[#7b7f82] hover:text-[#2c2f33] shrink-0"
+                >
+                  Dismiss
+                </button>
+              </div>
+
+              {terminalReport.metrics && terminalReport.metrics.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {terminalReport.metrics.map((m) => (
+                    <div
+                      key={m.label}
+                      className="rounded-xl border border-[#2c2f33]/8 bg-[#f4f0e7] px-2.5 py-1.5"
+                    >
+                      <div className="text-[9.5px] uppercase tracking-wide text-[#706a5f]">
+                        {m.label}
+                      </div>
+                      <div className="font-mono-num text-xs font-bold text-[#24272b]">
+                        {m.value}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {terminalReport.rows.length > 0 && (
+                <div className="max-h-[190px] overflow-y-auto space-y-1 pr-0.5">
+                  {terminalReport.rows.map((row) => (
+                    <button
+                      key={row.id}
+                      type="button"
+                      onClick={() => handleTerminalRowClick(row)}
+                      className="flex w-full items-center justify-between gap-2 rounded-xl border border-[#2c2f33]/8 bg-[#f7f4ec] px-2.5 py-1.5 text-left hover:border-[#8c7042]/45 hover:bg-[#eee8da] transition-colors"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold text-[11.5px] text-[#24272b] truncate">
+                          {row.title}
+                        </div>
+                        <div className="text-[10.5px] text-[#5e6266] truncate">
+                          {row.subtitle}
+                        </div>
+                      </div>
+                      {row.badge && (
+                        <span
+                          className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                            row.badgeTone === 'warn'
+                              ? 'bg-[#a8493c]/14 text-[#8c3429]'
+                              : row.badgeTone === 'ok'
+                                ? 'bg-[#3c6e58]/14 text-[#285440]'
+                                : row.badgeTone === 'accent'
+                                  ? 'bg-[#8c7042]/18 text-[#5c451f]'
+                                  : 'bg-[#2c2f33]/10 text-[#4c5054]'
+                          }`}
+                        >
+                          {row.badge}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {terminalReport.actions.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1 border-t border-[#2c2f33]/8">
+                  {terminalReport.actions.map((chip, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => handleTerminalActionChip(chip)}
+                      className="flex items-center gap-1 rounded-xl bg-[#2c2f33] px-2.5 py-1 text-[11px] font-medium text-[#fbf9f4] hover:bg-[#3d4146] transition-colors"
+                    >
+                      <ArrowRight className="h-3 w-3 text-[#e2c288]" />
+                      <span>{chip.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {terminalReport.followUps.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] text-[#7a7e82]">Next:</span>
+                  {terminalReport.followUps.map((fup) => (
+                    <button
+                      key={fup}
+                      type="button"
+                      onClick={() => runTerminalText(fup)}
+                      className="rounded-lg border border-[#8c7042]/24 bg-[#8c7042]/8 px-2 py-0.5 font-mono-num text-[10px] text-[#5c4724] hover:bg-[#8c7042]/16"
+                    >
+                      {fup}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -727,9 +1009,9 @@ export const VerdBar: React.FC<VerdBarProps> = ({
             </div>
           )}
 
-          {/* Instant Deterministic Command Match + Typed Search Suggestions */}
+          {/* Instant Deterministic Match + Query Preview + Prefix Autocompletes + Search Suggestions */}
           {showSuggestions && (
-            <div className="space-y-0.5">
+            <div className="space-y-1">
               {detPreview && (
                 <button
                   type="button"
@@ -743,14 +1025,52 @@ export const VerdBar: React.FC<VerdBarProps> = ({
                     <div className="font-semibold truncate">{detPreview.label}</div>
                     <div className="text-[10.5px] text-[#5c4724] truncate">
                       {mapAnchor
-                        ? `Instant · anchored at ${formatAnchor(mapAnchor)}`
-                        : 'Instant command · press Enter to run'}
+                        ? `Anchored at ${formatAnchor(mapAnchor)} · Press Enter to run`
+                        : 'Instant deterministic command · Press Enter'}
                     </div>
                   </div>
-                  <span className="font-mono-num text-[10px] font-semibold text-[#7b6137] shrink-0">
-                    Enter ↵
-                  </span>
                 </button>
+              )}
+
+              {!detPreview && queryPreview && (
+                <button
+                  type="button"
+                  onClick={() => runTerminalText(query)}
+                  className="flex w-full items-center gap-2.5 rounded-xl bg-[#3b6a7a]/12 px-2.5 py-2 text-left text-[#24272b] hover:bg-[#3b6a7a]/20 transition-colors border border-[#3b6a7a]/25"
+                >
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#24434e] text-[#e8f4f8]">
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold truncate">{queryPreview.title}</div>
+                    <div className="text-[10.5px] text-[#2e525f] truncate">
+                      {queryPreview.badge} · Press Enter for live report
+                    </div>
+                  </div>
+                </button>
+              )}
+
+              {autocompletes.length > 0 && (
+                <div className="flex flex-wrap gap-1 pt-0.5">
+                  {autocompletes.map((ac) => (
+                    <button
+                      key={ac.text}
+                      type="button"
+                      title={ac.desc}
+                      onClick={() => {
+                        if (ac.runImmediately) {
+                          runTerminalText(ac.text);
+                        } else {
+                          setQuery(ac.text);
+                          inputRef.current?.focus();
+                        }
+                      }}
+                      className="rounded-lg border border-[#2c2f33]/12 bg-[#f3efe6] px-2 py-0.5 font-mono-num text-[10px] text-[#2c2f33] hover:border-[#8c7042]/45 hover:bg-[#eae3d3]"
+                    >
+                      {ac.text}
+                    </button>
+                  ))}
+                </div>
               )}
 
               {suggestions.slice(0, 6).map((item, idx) => (
@@ -1206,39 +1526,43 @@ export const VerdBar: React.FC<VerdBarProps> = ({
                 setShowHelp(false);
                 setMoreMenuOpen(false);
                 inputRef.current?.blur();
+              } else if (e.key === 'Tab' && autocompletes.length > 0) {
+                e.preventDefault();
+                setQuery(autocompletes[0].text);
               } else if (e.key === 'ArrowDown') {
                 e.preventDefault();
-                setActiveIdx((i) => Math.min(Math.max(0, suggestions.length - 1), i + 1));
+                if (e.altKey && cmdHistory.length > 0) {
+                  const next = Math.max(-1, historyIdx - 1);
+                  setHistoryIdx(next);
+                  setQuery(next === -1 ? '' : cmdHistory[next]);
+                } else {
+                  setActiveIdx((i) => Math.min(Math.max(0, suggestions.length - 1), i + 1));
+                }
               } else if (e.key === 'ArrowUp') {
                 e.preventDefault();
-                setActiveIdx((i) => Math.max(0, i - 1));
+                if ((e.altKey || suggestions.length === 0) && cmdHistory.length > 0) {
+                  const next = Math.min(cmdHistory.length - 1, historyIdx + 1);
+                  setHistoryIdx(next);
+                  setQuery(cmdHistory[next]);
+                } else {
+                  setActiveIdx((i) => Math.max(0, i - 1));
+                }
               } else if (e.key === 'Enter') {
                 e.preventDefault();
                 const t = query.trim();
                 if (!t) return;
-                if (t === '/help' || t === 'help') {
-                  setShowHelp(true);
-                  return;
-                }
                 if (e.shiftKey) {
+                  pushHistory(t);
                   runAiPrompt(t);
                   return;
                 }
-                if (detPreview) {
-                  runDeterministicCommand(detPreview);
-                  return;
-                }
-                if (suggestions[activeIdx]) {
-                  handleSelectSuggestion(suggestions[activeIdx]);
-                  return;
-                }
-                runAiPrompt(t);
+                runTerminalText(t);
               }
             }}
             placeholder={
               mapAnchor
-                ? 'Try "add force here", "add depot", or ask AI…'
-                : 'Command, place, or ask AI…'
+                ? 'Command, query ("oil routes"), "setup scene", or ? for helpers…'
+                : 'Ask ("oil routes year 128"), command, or click ? for helpers…'
             }
             className="w-[290px] max-w-[52vw] flex-1 bg-transparent text-xs text-[#24272b] placeholder:text-[#868a8d] focus:outline-none"
           />

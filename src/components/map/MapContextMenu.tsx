@@ -6,9 +6,11 @@ import {
   Copy,
   Crosshair,
   GitBranch,
+  GitMerge,
   Link2,
   MapPin,
   Maximize2,
+  MessageSquare,
   Mountain,
   Pentagon,
   Play,
@@ -49,14 +51,23 @@ interface MapContextMenuProps {
   onClose: () => void;
   onScoutTerrain: (lat: number, lon: number, radiusKm?: number) => void;
   onInspectEarthScout: (lon: number, lat: number) => void;
+  onTalkHere: (lon: number, lat: number) => void;
   onQuickPlace: (kind: NodeCategory | 'unit', lon: number, lat: number) => void;
+  onQuickPlaceLocalForce: (
+    preset: 'tribe' | 'guerrilla' | 'pirate' | 'gang' | 'independent',
+    lon: number,
+    lat: number
+  ) => void;
   onStartDrawLine: (cat: LineCategory, coupled?: boolean) => void;
   onStartDrawZone: (cat: ZoneCategory) => void;
+  onStartDrawOperatingArea: () => void;
   onStartMeasure: () => void;
   onCopyCoords: (lat: number, lon: number) => void;
   // Box actions
   onConvertBoxToZone: (box: GeoBox, category: ZoneCategory) => void;
+  onConvertBoxToOperatingArea: (box: GeoBox) => void;
   onLaunchScenarioFromBox: (box: GeoBox) => void;
+  onMergeIntoBox: (box: GeoBox) => void;
   onZoomToBox: (box: GeoBox) => void;
   onGroupMultiSelection: () => void;
   onBulkFactionMultiSelection: (side: FactionId) => void;
@@ -88,7 +99,32 @@ const BOX_ZONE_KINDS: { id: ZoneCategory; label: string }[] = [
   { id: 'agri', label: 'Agriculture' },
 ];
 
-const FACTIONS: FactionId[] = ['compact', 'turkey', 'greece', 'spain', 'france', 'other'];
+const LOCAL_FORCE_PRESETS: {
+  id: 'tribe' | 'guerrilla' | 'pirate' | 'gang' | 'independent';
+  label: string;
+  color: string;
+}[] = [
+  { id: 'tribe', label: 'Local Tribes', color: '#7c5c3e' },
+  { id: 'guerrilla', label: 'Guerrillas', color: '#5a6b47' },
+  { id: 'pirate', label: 'Pirates / Corsairs', color: '#6b4254' },
+  { id: 'gang', label: 'Local Gang', color: '#7a4d3a' },
+  { id: 'independent', label: 'Independent', color: '#6f685f' },
+];
+
+const FACTIONS: FactionId[] = [
+  'compact',
+  'turkey',
+  'greece',
+  'spain',
+  'france',
+  'host',
+  'independent',
+  'tribes',
+  'guerrillas',
+  'pirates',
+  'gangs',
+  'other',
+];
 
 export const MapContextMenu: React.FC<MapContextMenuProps> = ({
   menu,
@@ -97,13 +133,18 @@ export const MapContextMenu: React.FC<MapContextMenuProps> = ({
   onClose,
   onScoutTerrain,
   onInspectEarthScout,
+  onTalkHere,
   onQuickPlace,
+  onQuickPlaceLocalForce,
   onStartDrawLine,
   onStartDrawZone,
+  onStartDrawOperatingArea,
   onStartMeasure,
   onCopyCoords,
   onConvertBoxToZone,
+  onConvertBoxToOperatingArea,
   onLaunchScenarioFromBox,
+  onMergeIntoBox,
   onZoomToBox,
   onGroupMultiSelection,
   onBulkFactionMultiSelection,
@@ -207,6 +248,13 @@ export const MapContextMenu: React.FC<MapContextMenuProps> = ({
                   {zk.label}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => run(() => onConvertBoxToOperatingArea(activeGeoBox))}
+                className="col-span-2 rounded-lg border border-dashed border-[#7c5c3e]/45 bg-[#f6efe2]/85 px-2 py-1 text-left text-[11px] font-medium text-[#5e472b] hover:bg-[#7c5c3e] hover:text-[#fbf9f4] transition-colors"
+              >
+                Local Operating Area (Hatched)
+              </button>
             </div>
           </div>
 
@@ -234,6 +282,15 @@ export const MapContextMenu: React.FC<MapContextMenuProps> = ({
           >
             <Play className="h-3.5 w-3.5" />
             <span>Play Wargame Scenario in Box</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => run(() => onMergeIntoBox(activeGeoBox))}
+            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left font-medium text-[#7b6137] hover:bg-[#8c7042]/14 transition-colors"
+          >
+            <GitMerge className="h-3.5 w-3.5" />
+            <span>Merge / Replace Box from Stage…</span>
           </button>
 
           <button
@@ -310,6 +367,15 @@ export const MapContextMenu: React.FC<MapContextMenuProps> = ({
           >
             <MapPin className="h-3.5 w-3.5" />
             <span>Inspect on Earth Scout</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => run(() => onTalkHere(menu.lon, menu.lat))}
+            className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left font-medium text-[#2f5b69] hover:bg-[#3b6a7a]/14 transition-colors"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            <span>Talk here (Map Chat)</span>
           </button>
 
           {menu.hitTarget.kind === 'unit' && (
@@ -399,6 +465,15 @@ export const MapContextMenu: React.FC<MapContextMenuProps> = ({
               <MapPin className="h-3.5 w-3.5" />
               <span>Inspect on Earth Scout (Satellite)</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => run(() => onTalkHere(menu.lon, menu.lat))}
+              className="flex w-full items-center gap-2 rounded-xl bg-[#2f5b69]/10 px-2.5 py-1.5 text-left font-medium text-[#224753] hover:bg-[#2f5b69]/18 transition-colors"
+            >
+              <MessageSquare className="h-3.5 w-3.5" />
+              <span>Talk here (Map Chat)</span>
+            </button>
           </div>
 
           <div className="border-t border-[#2c2f33]/10 pt-1.5 space-y-1">
@@ -415,6 +490,28 @@ export const MapContextMenu: React.FC<MapContextMenuProps> = ({
                   className="rounded-lg bg-[#2c2f33]/5 px-2 py-1 text-left text-[11px] font-medium text-[#2c2f33] hover:bg-[#2c2f33] hover:text-[#fbf9f4] transition-colors"
                 >
                   {qp.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="border-t border-[#2c2f33]/10 pt-1.5 space-y-1">
+            <div className="px-2 text-[10px] font-semibold uppercase tracking-wider text-[#6e5a3e]">
+              Local / Non-Aligned Force
+            </div>
+            <div className="grid grid-cols-2 gap-1 px-0.5">
+              {LOCAL_FORCE_PRESETS.map((lf) => (
+                <button
+                  key={lf.id}
+                  type="button"
+                  onClick={() => run(() => onQuickPlaceLocalForce(lf.id, menu.lon, menu.lat))}
+                  className="flex items-center gap-1.5 rounded-lg border border-dashed border-[#2c2f33]/22 bg-[#f6f1e6] px-2 py-1 text-left text-[11px] font-medium text-[#2c2f33] hover:border-[#2c2f33]/50 hover:bg-[#ece3d1] transition-colors"
+                >
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: lf.color }}
+                  />
+                  <span className="truncate">{lf.label}</span>
                 </button>
               ))}
             </div>
@@ -451,11 +548,19 @@ export const MapContextMenu: React.FC<MapContextMenuProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => run(onStartDrawOperatingArea)}
+                className="flex items-center gap-1 rounded-lg border border-dashed border-[#7c5c3e]/40 bg-[#f6efe2] px-2 py-1 text-[11px] font-medium text-[#5e472b] hover:bg-[#ece3d1]"
+              >
+                <Pentagon className="h-3 w-3" />
+                <span>Local Area</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => run(onStartMeasure)}
-                className="flex items-center gap-1 rounded-lg bg-[#2c2f33]/5 px-2 py-1 text-[11px] font-medium text-[#2c2f33] hover:bg-[#2c2f33]/12"
+                className="col-span-2 flex items-center justify-center gap-1 rounded-lg bg-[#2c2f33]/5 px-2 py-1 text-[11px] font-medium text-[#2c2f33] hover:bg-[#2c2f33]/12"
               >
                 <Ruler className="h-3 w-3" />
-                <span>Measure</span>
+                <span>Measure Distance</span>
               </button>
             </div>
           </div>

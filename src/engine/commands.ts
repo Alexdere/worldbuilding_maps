@@ -1,8 +1,11 @@
 import { FACTION_LABELS } from '../data/seedWorld';
 import { clampLonLat } from './invariants';
 import type { KernelUiAction } from './kernel';
+import { LAYER_ALIAS_MAP } from './terminal';
 import type {
   FactionId,
+  LayerKey,
+  LensId,
   LocalPlanTemplateId,
   LonLat,
   MapNode,
@@ -11,6 +14,7 @@ import type {
   NodeCategory,
   RelationType,
   UnitType,
+  WorkspaceTab,
 } from './types';
 
 export type ForceSize = 'battlegroup' | 'brigade' | 'division' | 'corps';
@@ -36,6 +40,7 @@ export type ParsedDeterministicCommand =
   | { kind: 'placeUnit'; label: string; unit: Omit<MilitaryUnit, 'id'> }
   | { kind: 'placeNode'; label: string; node: Omit<MapNode, 'id'> }
   | { kind: 'toggleSupplyMode'; label: string; forceState?: boolean }
+  | { kind: 'setLayers'; label: string; mode: 'show' | 'hide' | 'only'; keys: LayerKey[] }
   | { kind: 'repairIntegrity'; label: string }
   | { kind: 'openLocalPlan'; label: string; templateId?: LocalPlanTemplateId }
   | { kind: 'uiAction'; label: string; action: KernelUiAction };
@@ -55,6 +60,7 @@ const STYLE_KEYWORDS: Array<[RegExp, MapStyleId, string]> = [
   [/\b(resource|resources|trade|oil map)\b/i, 'resource', 'Resources & Trade'],
   [/\b(gallery|folio|painted|art)\b/i, 'gallery', 'Painted Folio'],
   [/\b(tactical|classic|war)\b/i, 'tactical', 'Tactical Slate'],
+  [/\b(dusk|pastel|relief|height|mountain|topo)\b/i, 'pastel_relief', 'Dusk Relief'],
 ];
 
 export function detectFactionFromText(text: string, fallback: string): FactionId {
@@ -291,6 +297,58 @@ export function parseDeterministicCommand(
           action: { kind: 'setMapStyle', label, mapStyle: styleId },
         };
       }
+    }
+  }
+
+  // Studio Tab switching
+  const tabMatch = lower.match(/^(?:tab|open|go\s+to)\s+(map|powers|tech|regions|oob|timeline|transport|logistics|industry|resources|library|docs|lore|earth|scout|settings)$/);
+  if (tabMatch) {
+    const rawTab = tabMatch[1];
+    const tabMap: Record<string, [WorkspaceTab, string]> = {
+      map: ['map', 'Map Canvas'],
+      transport: ['transport', 'Transport'],
+      logistics: ['transport', 'Transport'],
+      industry: ['industry', 'Industry'],
+      resources: ['industry', 'Industry'],
+      powers: ['powers', 'Powers & Tech'],
+      tech: ['powers', 'Powers & Tech'],
+      regions: ['regions', 'Regions & OOB'],
+      oob: ['regions', 'Regions & OOB'],
+      timeline: ['timeline', 'Timeline'],
+      library: ['library', 'Library'],
+      docs: ['library', 'Library'],
+      lore: ['library', 'Library'],
+      earth: ['earth', 'Earth Scout'],
+      scout: ['earth', 'Earth Scout'],
+      settings: ['settings', 'Settings'],
+    };
+    const [tab, label] = tabMap[rawTab];
+    return { kind: 'uiAction', label: `Open ${label}`, action: { kind: 'openTab', label, tab } };
+  }
+
+  // Cartographic Lens switching
+  const lensMatch = lower.match(/^lens\s+(strategic|operational|economic|naval|rear|story|fourth|all|bare)$/);
+  if (lensMatch) {
+    const lens = lensMatch[1] as LensId;
+    return { kind: 'uiAction', label: `Switch lens to ${lens}`, action: { kind: 'setLens', label: lens, lens } };
+  }
+
+  // Layer visibility control: show / hide / only <alias>
+  const layerMatch = lower.match(/^(show|hide|only)\s+([a-z\s]+)$/);
+  if (layerMatch) {
+    const mode = layerMatch[1] as 'show' | 'hide' | 'only';
+    const alias = layerMatch[2].trim();
+    if (alias === 'all' && mode === 'show') {
+      return { kind: 'uiAction', label: 'Show all layers', action: { kind: 'setLens', label: 'all', lens: 'all' } };
+    }
+    const found = LAYER_ALIAS_MAP[alias];
+    if (found) {
+      return {
+        kind: 'setLayers',
+        label: `${mode === 'hide' ? 'Hide' : mode === 'only' ? 'Isolate' : 'Show'} ${found.label}`,
+        mode,
+        keys: found.keys,
+      };
     }
   }
 

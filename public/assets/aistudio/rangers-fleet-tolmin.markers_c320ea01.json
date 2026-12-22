@@ -1,0 +1,1283 @@
+{
+ "kind": "compact-map-addon",
+ "version": 1,
+ "title": "Tolmin, Rangers, fleet, tech and the west",
+ "readMe": [
+  "This file ADDS markers to a world. It is not a world. Do not load it with Import World JSON.",
+  "Easy way: open add-to-my-map.html, drop in the world you exported, then import the file it gives you as a new project.",
+  "For an assistant with the code: for each entry, copy `entity` into nodes, lines or zones of every age whose meta.year is between `from` and `to`. Keep the id exactly as it is, in every age, so one thing stays one thing. Skip an id that is already there. Skip the ages age-guide and age-y124-spring. Change nothing else.",
+  "PLACE_NODE and the other API commands make a new id each time, so they are not suitable for this file.",
+  "Notes open with where the thing comes from: Elara, the older project files, Claude, or two versions. Only entries with reviewStatus unsure show the amber question mark: Claude's own ideas, unconfirmed ideas and disagreements."
+ ],
+ "skipAges": [
+  "age-guide",
+  "age-y124-spring"
+ ],
+ "ages": [
+  null
+ ],
+ "agesNote": "The empty entry above is deliberate. It makes the app refuse this file as a world, so it can't replace anything.",
+ "entries": [
+  {
+   "kind": "zone",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "lore-tolmin-country",
+    "notes": "From Elara: Tolmin is more than the valley. It runs from the valley mouth above Nova Gorica to the Sava in the north, and from the western edge of Ljubljana to the river Fella. Nobody is inside without cause. Perhaps 50,000 to 100,000 main residents. The outline is drawn roughly.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "zone",
+    "label": "THE TOLMIN COUNTRY",
+    "pts": [
+     [
+      13.62,
+      45.97
+     ],
+     [
+      13.95,
+      45.98
+     ],
+     [
+      14.38,
+      46.06
+     ],
+     [
+      14.36,
+      46.24
+     ],
+     [
+      14.1,
+      46.41
+     ],
+     [
+      13.85,
+      46.5
+     ],
+     [
+      13.45,
+      46.5
+     ],
+     [
+      13.17,
+      46.4
+     ],
+     [
+      13.16,
+      46.27
+     ],
+     [
+      13.45,
+      46.1
+     ]
+    ],
+    "side": "compact"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "lore-tolmin-castle",
+    "notes": "From the older project files: Built into the mountain on sacred geometry its own architects don't fully understand. Praetorians with red plumes stand at the inner gates. Siege specialists with their own air supply guard the deepest doors. Tolmin Goldleaf tobacco grows below it. From Elara: a yearly address goes out from here by radio, and later the castle grows more refined and its style spreads. In Elak's reign the architects' guild has a seat on his staff.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "co-author",
+    "category": "site",
+    "name": "Tolmin castle",
+    "lon": 13.775,
+    "lat": 46.205,
+    "tier": 2,
+    "faction": "compact",
+    "subtype": "seat",
+    "reviewNote": "Older project file, mixed authorship"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "lore-tolmin-militia",
+    "notes": "From Elara, position guessed by Claude: About 5,000, close to special forces in quality. Another 10,000 are veterans or in training, with the Tolmin reserve behind them. The dynasty's own forces are not in these numbers.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "base",
+    "name": "Tolmin militia",
+    "lon": 13.69,
+    "lat": 46.13,
+    "tier": 3,
+    "faction": "compact",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "lore-tolmin-galleries",
+    "notes": "From the older project files: Sealed records, the mint, deep archives and the family's true bloodlines. One office takes in accounts of strange things under seal, confirms receipt and says nothing more.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "co-author",
+    "category": "site",
+    "name": "Tolmin deep galleries",
+    "lon": 13.8,
+    "lat": 46.165,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "archive",
+    "reviewNote": "Older project file, mixed authorship"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "lore-tolmin-logbooks",
+    "notes": "From Elara, position guessed by Claude: Masters keep a work logbook and a private one. Both come back to Tolmin under heavy guard when they die, and the family is paid, sometimes very well.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "site",
+    "name": "Masters' logbooks",
+    "lon": 13.66,
+    "lat": 46.19,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "archive",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "lore-tolmin-roka",
+    "notes": "From Elara, position guessed by Claude: A \"private\" Tolmin firm building special heavy vehicles for the Praetorians and the castles. About ten times the price of the army version. Not ten times better, but a serious step up.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "industry",
+    "name": "Roka works",
+    "lon": 13.89,
+    "lat": 46.13,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "arms",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "lore-tolmin-bombers",
+    "notes": "Two versions: about 24 high bombers with parts for 96, each with its own team (Elara), or 150 to 200 in service, hand-built here at two to four a year over 80 years (older project file). Closed dynasty compounds. The army does not see them in its books.",
+    "persistent": true,
+    "reviewStatus": "unsure",
+    "reviewBy": "co-author",
+    "category": "airfield",
+    "name": "Tolmin bomber compounds",
+    "lon": 13.62,
+    "lat": 46.25,
+    "tier": 3,
+    "faction": "compact",
+    "reviewNote": "Sources differ, both versions in the note"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "lore-tolmin-beer",
+    "notes": "From Elara, position guessed by Claude: The army's standard drink until about the late 120s. \"Powering your empire.\" It has a song on the radio, and where it's cold men warm the tin by the fire.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "industry",
+    "name": "Tolminhill brewery",
+    "lon": 13.76,
+    "lat": 46.12,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "grain",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 134,
+   "to": 199,
+   "entity": {
+    "id": "lore-gorica-globe",
+    "notes": "From Elara, position guessed by Claude: A massive stone-clad globe held over a magnet in a Nova Gorica plaza. It costs a small fortune in electricity. At its unveiling some women gasped and some crossed themselves.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "site",
+    "name": "The floating stone globe",
+    "lon": 13.6,
+    "lat": 45.93,
+    "tier": 3,
+    "faction": "compact",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "line",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "lore-tolmin-tunnel",
+    "notes": "From Elara: Rails and tunnels run into the mountain from the main Rotunda, some say all the way to Tolmin. The older files say the galleries join after 23 km.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "rail",
+    "label": "Mountain rail: Nova Gorica to Tolmin",
+    "pts": [
+     [
+      13.65,
+      45.96
+     ],
+     [
+      13.7,
+      46.07
+     ],
+     [
+      13.73,
+      46.18
+     ]
+    ],
+    "side": "compact"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "lore-ranger-bled",
+    "notes": "From Elara: The best-known Ranger castle. One of six main houses around the Tolmin box. About 500 veteran Seconds, most of them away, a dozen veteran Firsts, and perhaps 1,000 in training. About 5,000 people in the village, with a ranger militia loyal to castle and village alone. Two Praetorian Service Guard companies with assault guns, air defence and Roka tanks. A library, and 60 years of bunkers never finished. First rebuilt in the 60s. Versions differ on the count of castles: six and perhaps three more, twelve, or about thirteen.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "fort",
+    "name": "The Bled house",
+    "lon": 14.095,
+    "lat": 46.37,
+    "tier": 2,
+    "faction": "compact"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "lore-ranger-predjama",
+    "notes": "From the older project files: A Ranger fortress cut into a karst mountain near Tolmin. Claude put it at Predjama, a castle in a cave mouth. One of six main houses around the Tolmin box.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "co-author",
+    "category": "fort",
+    "name": "The karst house",
+    "lon": 14.13,
+    "lat": 45.815,
+    "tier": 3,
+    "faction": "compact",
+    "reviewNote": "Older project file, mixed authorship"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "lore-ranger-fella",
+    "notes": "From Elara, position guessed by Claude: Elara gave the number of houses, not their names. Claude named this one and put it at Gemona, the western edge. One of six main houses around the Tolmin box. Old castle, rebuilt by its own people, with a town grown round it.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "fort",
+    "name": "The Fella house",
+    "lon": 13.14,
+    "lat": 46.28,
+    "tier": 3,
+    "faction": "compact",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "lore-ranger-kluze",
+    "notes": "From Elara, position guessed by Claude: Elara gave the number of houses, not their names. Claude named this one and put it in the gorge above Bovec. One of six main houses around the Tolmin box. Old castle, rebuilt by its own people, with a town grown round it.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "fort",
+    "name": "The Kluže house",
+    "lon": 13.59,
+    "lat": 46.36,
+    "tier": 3,
+    "faction": "compact",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "lore-ranger-loka",
+    "notes": "From Elara, position guessed by Claude: Elara gave the number of houses, not their names. Claude named this one and put it at Škofja Loka, toward Ljubljana. One of six main houses around the Tolmin box. Old castle, rebuilt by its own people, with a town grown round it.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "fort",
+    "name": "The Loka house",
+    "lon": 14.31,
+    "lat": 46.165,
+    "tier": 3,
+    "faction": "compact",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "lore-ranger-brda",
+    "notes": "From Elara, position guessed by Claude: Elara gave the number of houses, not their names. Claude named this one and put it at Dobrovo, facing the plain. One of six main houses around the Tolmin box. Old castle, rebuilt by its own people, with a town grown round it.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "fort",
+    "name": "The Brda house",
+    "lon": 13.52,
+    "lat": 46.01,
+    "tier": 3,
+    "faction": "compact",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "lore-ranger-calabria",
+    "notes": "From the older project files: A refurbished Norman keep in Calabria, one of the Ranger houses further out. Claude put it at Gerace.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "co-author",
+    "category": "fort",
+    "name": "The Norman keep",
+    "lon": 16.22,
+    "lat": 38.27,
+    "tier": 3,
+    "faction": "compact",
+    "reviewNote": "Older project file, mixed authorship"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 137,
+   "to": 199,
+   "entity": {
+    "id": "lore-ranger-bran",
+    "notes": "Claude's placement: A younger house above Brașov, opened after the Compact took the southern Carpathian arc. It would fill one of the places Elara left open for houses further out.",
+    "persistent": true,
+    "reviewStatus": "unsure",
+    "reviewBy": "co-author",
+    "category": "fort",
+    "name": "The Bran hold",
+    "lon": 25.37,
+    "lat": 45.515,
+    "tier": 3,
+    "faction": "compact",
+    "reviewNote": "Claude's placement, not confirmed"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "lore-ranger-drava",
+    "notes": "From Elara, position guessed by Claude: Third Rangers watch the hills south of the Drava and build positions there, under Seconds and Firsts. Thirds are the most numerous, often join as adults, and overlap the mountain troops.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "fort",
+    "name": "Drava hill posts",
+    "lon": 15.95,
+    "lat": 46.25,
+    "tier": 3,
+    "faction": "compact",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 134,
+   "to": 199,
+   "entity": {
+    "id": "lore-ranger-gates",
+    "notes": "From Elara, position guessed by Claude: A checkpoint fortress in the deep Fezzan with huge rusted doors. Quiet strangers, whispered to be Rangers, check guards and prisoners alike. When a storm is coming, a Ranger tells the convoy to stay three days, and supplies are brought.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "fort",
+    "name": "The rusty gates",
+    "lon": 11.8,
+    "lat": 25.9,
+    "tier": 2,
+    "faction": "compact",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "lore-ranger-cubs",
+    "notes": "From Elara, position guessed by Claude: About 1,200 children a season are invited to the Second Ranger castles. It is a test. Those who fall off the path can become ranger engineers, scouts, supply men or adjuncts.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "story",
+    "name": "The winter cubs",
+    "lon": 14.02,
+    "lat": 46.33,
+    "tier": 3,
+    "faction": "compact",
+    "storyTitle": "The winter cubs",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "line",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "lore-ranger-ways",
+    "notes": "From Elara: Hundreds of kilometres of hideouts and passages through the core and outward. Some cross mountains half underground, so men can walk a pass in winter beneath the snow. This line only suggests them.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "draftLine",
+    "label": "Hidden Ranger ways",
+    "pts": [
+     [
+      13.59,
+      46.36
+     ],
+     [
+      13.86,
+      46.3
+     ],
+     [
+      14.095,
+      46.37
+     ],
+     [
+      14.31,
+      46.165
+     ],
+     [
+      14.13,
+      45.815
+     ],
+     [
+      14.6,
+      45.55
+     ],
+     [
+      15.4,
+      45.75
+     ],
+     [
+      15.95,
+      46.25
+     ]
+    ],
+    "side": "compact"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 142,
+   "to": 142,
+   "entity": {
+    "id": "lore-west-taza",
+    "notes": "Claude's placement: Elara asked for a battle like Rzhev, in a war few knew was fought. Claude placed it in the gap between the Rif and the Middle Atlas. Two regiments attack on 2 October, take the first hills and lose them the same night, then again and again into the rains. The communiqués say \"local actions in the western sector\". The front differs by version: just behind the Tafna, or out toward Nador with the belt anchored here.",
+    "persistent": true,
+    "reviewStatus": "unsure",
+    "reviewBy": "co-author",
+    "category": "fort",
+    "name": "Taza, the Kettle",
+    "lon": -4.01,
+    "lat": 34.21,
+    "tier": 1,
+    "faction": "other",
+    "reviewNote": "Claude's placement, not confirmed"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 142,
+   "to": 199,
+   "entity": {
+    "id": "lore-west-talghemt",
+    "notes": "Claude's placement: In the third week of September a Legion column meets felled cedars and fire from the slopes. One Janus burns. It pulls back two kilometres, digs in and calls the dune crews. By morning the road is open.",
+    "persistent": true,
+    "reviewStatus": "unsure",
+    "reviewBy": "co-author",
+    "category": "crossing",
+    "name": "Tizi n'Talghemt pass",
+    "lon": -4.52,
+    "lat": 32.6,
+    "tier": 2,
+    "faction": "compact",
+    "subtype": "pass",
+    "reviewNote": "Claude's placement, not confirmed"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 142,
+   "to": 199,
+   "entity": {
+    "id": "lore-west-bechar",
+    "notes": "Claude's placement: First big stop of the Atlas road. Janus cars pull 20-ton armoured wagons, Unicorns ride on transporters, and dune-crew bush planes fly from the road.",
+    "persistent": true,
+    "reviewStatus": "unsure",
+    "reviewBy": "co-author",
+    "category": "depot",
+    "name": "Béchar road depot",
+    "lon": -2.12,
+    "lat": 31.7,
+    "tier": 2,
+    "faction": "compact",
+    "subtype": "depot",
+    "reviewNote": "Claude's placement, not confirmed"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 142,
+   "to": 199,
+   "entity": {
+    "id": "lore-west-figuig",
+    "notes": "Claude's placement: Rangers and local guides walked these passes for weeks before the column, counting wells and goats and learning which villages sell water. Each pass is graded, bridged and held before the next.",
+    "persistent": true,
+    "reviewStatus": "unsure",
+    "reviewBy": "co-author",
+    "category": "crossing",
+    "name": "Figuig pass posts",
+    "lon": -1.23,
+    "lat": 32.11,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "pass",
+    "reviewNote": "Claude's placement, not confirmed"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 142,
+   "to": 199,
+   "entity": {
+    "id": "lore-west-moulouya",
+    "notes": "Claude's placement: The first graded track reaches the valley by late summer. A convoy from the desert toward the coast stops being an expedition and becomes a timetable.",
+    "persistent": true,
+    "reviewStatus": "unsure",
+    "reviewBy": "co-author",
+    "category": "depot",
+    "name": "Moulouya roadhead",
+    "lon": -3.36,
+    "lat": 34.0,
+    "tier": 2,
+    "faction": "compact",
+    "subtype": "depot",
+    "reviewNote": "Claude's placement, not confirmed"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 142,
+   "to": 199,
+   "entity": {
+    "id": "lore-west-plateau",
+    "notes": "Claude's placement: High empty country south of the French coast. The Foreign Legion's wagons go between outposts, and an oasis sees a patrol perhaps once a week.",
+    "persistent": true,
+    "reviewStatus": "unsure",
+    "reviewBy": "co-author",
+    "category": "base",
+    "name": "Legion plateau posts",
+    "lon": 1.02,
+    "lat": 33.68,
+    "tier": 3,
+    "faction": "compact",
+    "reviewNote": "Claude's placement, not confirmed"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 142,
+   "to": 155,
+   "entity": {
+    "id": "lore-west-builders",
+    "notes": "From Elara, position guessed by Claude: About 80,000 workers build along the coast from Tunisia to Ceuta over two or three years. Elara gave no year, and told it from the time of the Spanish war. On the 142 map this is the beginning of it.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "site",
+    "name": "The coast builders",
+    "lon": 0.35,
+    "lat": 35.95,
+    "tier": 2,
+    "faction": "compact",
+    "subtype": "ind",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "line",
+   "from": 142,
+   "to": 199,
+   "entity": {
+    "id": "lore-road-atlas",
+    "notes": "From Elara, position guessed by Claude: Forces from the desert come over the Atlas to pinch the mountain holdouts and open supply routes. Claude chose the stops: Adrar, Béchar, Figuig, the Moulouya. Water every 30 km and a small fort at every junction.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "supply",
+    "label": "The Atlas road",
+    "pts": [
+     [
+      -0.28,
+      27.87
+     ],
+     [
+      -1.5,
+      29.2
+     ],
+     [
+      -2.17,
+      30.13
+     ],
+     [
+      -2.22,
+      31.62
+     ],
+     [
+      -1.23,
+      32.11
+     ],
+     [
+      -1.96,
+      32.53
+     ],
+     [
+      -3.69,
+      33.34
+     ],
+     [
+      -3.36,
+      34.0
+     ]
+    ],
+    "side": "compact",
+    "subtype": "build",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "line",
+   "from": 142,
+   "to": 142,
+   "entity": {
+    "id": "lore-road-pass",
+    "notes": "Claude's placement: The western branch over Tizi n'Talghemt, coming at Taza from behind.",
+    "persistent": true,
+    "reviewStatus": "unsure",
+    "reviewBy": "co-author",
+    "category": "supply",
+    "label": "The pass road",
+    "pts": [
+     [
+      -2.22,
+      31.62
+     ],
+     [
+      -4.42,
+      31.93
+     ],
+     [
+      -4.52,
+      32.6
+     ],
+     [
+      -4.73,
+      32.68
+     ],
+     [
+      -4.3,
+      33.4
+     ],
+     [
+      -3.9,
+      34.0
+     ]
+    ],
+    "side": "compact",
+    "subtype": "build",
+    "reviewNote": "Claude's placement, not confirmed"
+   }
+  },
+  {
+   "kind": "line",
+   "from": 142,
+   "to": 199,
+   "entity": {
+    "id": "lore-road-plateau",
+    "notes": "Claude's placement: Biskra to Oran by land. France holds the middle of the coast, so everything going west has to pass south of it: food, fuel and regiments from Tunisia.",
+    "persistent": true,
+    "reviewStatus": "unsure",
+    "reviewBy": "co-author",
+    "category": "supply",
+    "label": "The plateau road",
+    "pts": [
+     [
+      5.73,
+      34.85
+     ],
+     [
+      4.18,
+      35.21
+     ],
+     [
+      2.6,
+      35.2
+     ],
+     [
+      1.32,
+      35.37
+     ],
+     [
+      0.14,
+      35.4
+     ],
+     [
+      -0.6,
+      35.62
+     ]
+    ],
+    "side": "compact",
+    "subtype": "build",
+    "reviewNote": "Claude's placement, not confirmed"
+   }
+  },
+  {
+   "kind": "line",
+   "from": 142,
+   "to": 142,
+   "entity": {
+    "id": "lore-road-front",
+    "notes": "Claude's placement: Heavy guns go west behind their tractors in two night marches. There is no railway west of Oran yet.",
+    "persistent": true,
+    "reviewStatus": "unsure",
+    "reviewBy": "co-author",
+    "category": "supply",
+    "label": "The front road",
+    "pts": [
+     [
+      -0.6,
+      35.62
+     ],
+     [
+      -1.14,
+      35.3
+     ],
+     [
+      -1.4,
+      35.2
+     ]
+    ],
+    "side": "compact",
+    "reviewNote": "Claude's placement, not confirmed"
+   }
+  },
+  {
+   "kind": "line",
+   "from": 142,
+   "to": 142,
+   "entity": {
+    "id": "lore-road-rebels",
+    "notes": "Claude's placement: Spanish survey gear, rifles and cement come from Melilla and over the Moulouya by mule and truck.",
+    "persistent": true,
+    "reviewStatus": "unsure",
+    "reviewBy": "co-author",
+    "category": "cargo",
+    "label": "The holdouts' road",
+    "pts": [
+     [
+      -2.94,
+      35.29
+     ],
+     [
+      -2.35,
+      35.05
+     ],
+     [
+      -1.91,
+      34.68
+     ],
+     [
+      -1.6,
+      34.85
+     ]
+    ],
+    "side": "spain",
+    "subtype": "arms",
+    "reviewNote": "Claude's placement, not confirmed"
+   }
+  },
+  {
+   "kind": "line",
+   "from": 142,
+   "to": 199,
+   "entity": {
+    "id": "lore-road-east",
+    "notes": "Claude's placement: Two to three thousand tanks in the east drink through many paths, says Elara. This draws one: rail and pipe from Galați by Odessa to Mykolaiv. A fuel reaction force carries the last stretch.",
+    "persistent": true,
+    "reviewStatus": "unsure",
+    "reviewBy": "co-author",
+    "category": "supply",
+    "label": "The eastern fuel trunk",
+    "pts": [
+     [
+      28.05,
+      45.43
+     ],
+     [
+      29.4,
+      46.1
+     ],
+     [
+      30.73,
+      46.48
+     ],
+     [
+      31.99,
+      46.97
+     ]
+    ],
+    "side": "compact",
+    "reviewNote": "Claude's placement, not confirmed"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 142,
+   "to": 199,
+   "entity": {
+    "id": "lore-fleet-west",
+    "notes": "From Elara, not confirmed as canon: An off-budget programme for 30 light warships, revived: 20 on old hulls, 10 new. Half a group is 2 destroyers, 12 corvettes, 12 light cruisers, one or two heavies and support. Almost a fourth legion in the making, for the western waters and the Atlantic approaches if Gibraltar is taken. On the 142 map it is something coming. Claude based it by Mers-el-Kébir.",
+    "persistent": true,
+    "reviewStatus": "unsure",
+    "reviewBy": "user",
+    "category": "site",
+    "name": "Western battle group (144 to 145)",
+    "lon": -1.35,
+    "lat": 36.15,
+    "tier": 1,
+    "faction": "compact",
+    "subtype": "capital",
+    "reviewNote": "Elara's idea, not confirmed as canon"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 142,
+   "to": 199,
+   "entity": {
+    "id": "lore-fleet-p11",
+    "notes": "From Elara, not confirmed as canon: A rare new class: three twin mounts, two radomes, a mattress radar and a lattice mast. No ship has more advanced equipment for its size. Belongs to the 144 to 145 programme. Claude's idea: it is the senses of a whole ring of ships, and it fits out near Pula.",
+    "persistent": true,
+    "reviewStatus": "unsure",
+    "reviewBy": "user",
+    "category": "site",
+    "name": "Pennant 11, sensor destroyer",
+    "lon": 13.72,
+    "lat": 44.78,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "capital",
+    "reviewNote": "Elara's idea, not confirmed as canon"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 134,
+   "to": 199,
+   "entity": {
+    "id": "lore-fleet-lagoon",
+    "notes": "From Elara, position guessed by Claude: Second and third-grade reserve hulls lie in shallow African lagoons, where the air is dry. Thousands of old sail and coal ships remain. Some are leased cheaply with a clause to take them back. Claude's idea: the 20 conversions are done in yards like this.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "site",
+    "name": "Lagoon reserve: Bou Grara",
+    "lon": 10.75,
+    "lat": 33.62,
+    "tier": 2,
+    "faction": "compact",
+    "subtype": "port",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 130,
+   "to": 199,
+   "entity": {
+    "id": "lore-fleet-cats",
+    "notes": "From Elara, position guessed by Claude: Modular twin-hull waterjets of steel, wood and copper, without aluminium. About 1,200 may be approved over five years: nine in ten transports, about 9 percent for the coastguard, one percent special. 15 to 25 knots.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "industry",
+    "name": "Coastal cat yard",
+    "lon": 12.28,
+    "lat": 45.22,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "yards",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 124,
+   "to": 199,
+   "entity": {
+    "id": "lore-fleet-bruisers",
+    "notes": "From Elara: Coal-armoured \"heavy frigates\" with twin 150 mm and 120 mm guns and hidden rocket tubes. About the cost of two frigates, cheap enough to lose. The first twelve were built at Taranto and entered service in the winter of 124.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "site",
+    "name": "Bruiser squadrons",
+    "lon": 17.1,
+    "lat": 40.33,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "capital"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 134,
+   "to": 199,
+   "entity": {
+    "id": "lore-fleet-ears",
+    "notes": "From Elara, position guessed by Claude: Listening and command ships, two or three to a fleet, massively expensive, with rooms of analog computers. They are moving from fleet to legion control, and some officers regret it. The 4th Fleet refits its anti-air guns here at Galite.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "site",
+    "name": "Long ears station",
+    "lon": 9.05,
+    "lat": 37.68,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "signals",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 142,
+   "to": 142,
+   "entity": {
+    "id": "lore-fleet-4th",
+    "notes": "From Elara, position guessed by Claude: In Elara's Oran plan the 4th Fleet moves up from Malta with a commodore group, a Comitat group and two older carriers. The newer carriers of the 3rd Fleet stand by for a real attack. Spain may take the first for the second. Oran's date differs by version: 129, or 141 to 143.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "site",
+    "name": "4th Fleet off Oran",
+    "lon": -0.35,
+    "lat": 35.98,
+    "tier": 2,
+    "faction": "compact",
+    "subtype": "capital",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 124,
+   "to": 199,
+   "entity": {
+    "id": "lore-fleet-coastguard",
+    "notes": "From Elara, position guessed by Claude: An elite civil branch under the Moot, like the homeguard. Very busy, with some of the most modern gear in the Compact. From the 130s it gets the coastal cats.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "base",
+    "name": "Coastguard station",
+    "lon": 13.51,
+    "lat": 43.62,
+    "tier": 3,
+    "faction": "compact",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 138,
+   "to": 199,
+   "entity": {
+    "id": "lore-fleet-terraces",
+    "notes": "From Elara: Massively rebuilt for the dynasty's own navy. A Draconis was reportedly seen in a private harbour here.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "base",
+    "name": "Royal terraces, Malta",
+    "lon": 14.4,
+    "lat": 35.84,
+    "tier": 3,
+    "faction": "compact"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 134,
+   "to": 199,
+   "entity": {
+    "id": "lore-fleet-demise",
+    "notes": "From Elara, position guessed by Claude: Once a large battleship, now a cargo ship for high-security prisoners, mostly disarmed but able to be armed again. It lands them at Tripoli.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "site",
+    "name": "Depths' Demise",
+    "lon": 13.75,
+    "lat": 34.2,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "capital",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 142,
+   "to": 199,
+   "entity": {
+    "id": "lore-tech-kladivo",
+    "notes": "Claude's placement: 21 cm tracked heavy howitzer, towed by a turretless type 9. Breaks more than a metre of concrete at 15 km. Barrels from Pula and Linz, about 25 guns a month, first order 300. Elara asked for the gun, Claude designed it. The Toča rocket lorry goes with it.",
+    "persistent": true,
+    "reviewStatus": "unsure",
+    "reviewBy": "co-author",
+    "category": "industry",
+    "name": "Kladivo gun hall",
+    "lon": 21.02,
+    "lat": 43.93,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "arms",
+    "reviewNote": "Claude's placement, not confirmed"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 142,
+   "to": 199,
+   "entity": {
+    "id": "lore-tech-bx2",
+    "notes": "From Elara, not confirmed as canon: Armoured 8x8 truck with a small radar, dusk optics, run-flat wheels, hung seats and two removable diesels. Tows up to five wagons. 80 for a test run, then 3,890 ordered, most kept in reserve. Told around 144 to 145. Claude put the hall at Niš. Max and Dave drove one to Sofia. There is no steering wheel.",
+    "persistent": true,
+    "reviewStatus": "unsure",
+    "reviewBy": "user",
+    "category": "industry",
+    "name": "BX-2 finishing hall",
+    "lon": 21.9,
+    "lat": 43.38,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "yard",
+    "reviewNote": "Elara's idea, not confirmed as canon"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 142,
+   "to": 199,
+   "entity": {
+    "id": "lore-tech-unicornpark",
+    "notes": "From Elara: Thousands of hulls in dry sand. All stored Unicorns end here, about 800 built, plus some 200 bought unfinished. Some lose their turrets, some gain a flak gun.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "depot",
+    "name": "Ouargla hull park",
+    "lon": 5.4,
+    "lat": 31.88,
+    "tier": 2,
+    "faction": "compact",
+    "subtype": "depot"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 142,
+   "to": 199,
+   "entity": {
+    "id": "lore-tech-unicorn",
+    "notes": "From Elara: Elite groups in tanks over 20 years old, with the Foreign Legion, west across the sand sea against Spanish and local tanks. Some have the most real tank-on-tank experience in the Compact.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "base",
+    "name": "Unicorn groups, Adrar",
+    "lon": -0.22,
+    "lat": 27.95,
+    "tier": 2,
+    "faction": "compact"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 134,
+   "to": 199,
+   "entity": {
+    "id": "lore-tech-turrets",
+    "notes": "From Elara, position guessed by Claude: Old tank turrets set in concrete around forts and relay stations, sited to fire over the walls, 90 to 120 mm. They get cheap third-grade shells, shipped by the thousand.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "fort",
+    "name": "Turrets in the walls",
+    "lon": 8.48,
+    "lat": 26.5,
+    "tier": 3,
+    "faction": "compact",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 134,
+   "to": 199,
+   "entity": {
+    "id": "lore-tech-rods",
+    "notes": "From Elara, position guessed by Claude: Tuned rods in a box hear aircraft and movement. By 130 they are common and cheap: a middling fort has 8 to 16. The old crude ones still beat the new sensors at some things.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "site",
+    "name": "Listening boxes, Siret line",
+    "lon": 27.05,
+    "lat": 46.35,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "signals",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 130,
+   "to": 199,
+   "entity": {
+    "id": "lore-tech-plovdiv",
+    "notes": "From Elara: Hundreds of older aircraft under tarps, a few hundred ready, a few dozen fit to fly a mission at once. Glide-bomb flocks also fly from big cargo planes: one guided leader and followers in a set pattern.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "airfield",
+    "name": "Plovdiv storage field",
+    "lon": 24.85,
+    "lat": 42.07,
+    "tier": 3,
+    "faction": "compact"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 130,
+   "to": 199,
+   "entity": {
+    "id": "lore-tech-pleven",
+    "notes": "From Elara: The second of the two great army and air fields, with aircraft from across the region in reserve storage.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "airfield",
+    "name": "Pleven storage field",
+    "lon": 24.72,
+    "lat": 43.42,
+    "tier": 3,
+    "faction": "compact"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 142,
+   "to": 199,
+   "entity": {
+    "id": "lore-tech-motorjet",
+    "notes": "From Elara, position guessed by Claude: A propeller plane with a motorjet's dash and good range, built in healthy numbers. It flies mostly on the western front, from Sicily and Tunisia.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "airfield",
+    "name": "Motorjet field",
+    "lon": 12.47,
+    "lat": 37.91,
+    "tier": 3,
+    "faction": "compact",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 148,
+   "to": 199,
+   "entity": {
+    "id": "lore-tech-lightaa",
+    "notes": "From Elara, position guessed by Claude: Cheap, open-topped and slightly smaller than the new light tanks. It guards rear areas and doubles as a field gun. From the time of the Spanish war.",
+    "persistent": true,
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "category": "base",
+    "name": "Light anti-air tanks",
+    "lon": 10.02,
+    "lat": 36.55,
+    "tier": 3,
+    "faction": "compact",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  }
+ ]
+}

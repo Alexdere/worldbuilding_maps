@@ -3,6 +3,7 @@ import {
   Check,
   Download,
   FolderPlus,
+  GitMerge,
   Globe,
   History,
   ImagePlus,
@@ -39,6 +40,7 @@ interface WorldFileModalProps {
   onDeleteSnapshot: (id: string) => void;
   onExportJson: () => void;
   onImportJson: (text: string, asNewProject?: boolean) => { ok: boolean; error?: string };
+  onOpenMerge?: () => void;
   onResetBaseline: () => void;
 }
 
@@ -61,6 +63,7 @@ export const WorldFileModal: React.FC<WorldFileModalProps> = ({
   onDeleteSnapshot,
   onExportJson,
   onImportJson,
+  onOpenMerge,
   onResetBaseline,
 }) => {
   const [modalTab, setModalTab] = useState<'worlds' | 'files'>('worlds');
@@ -358,6 +361,19 @@ export const WorldFileModal: React.FC<WorldFileModalProps> = ({
                   />
                 </div>
                 {importError && <p className="text-xs text-[#9c493e]">{importError}</p>}
+                {onOpenMerge && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenMerge();
+                    }}
+                    className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#8c7042]/35 bg-[#8c7042]/10 px-4 py-2 text-xs font-medium text-[#6c5124] hover:bg-[#8c7042]/18 transition-colors"
+                  >
+                    <GitMerge className="h-3.5 w-3.5" />
+                    Selective Merge from Stage or JSON File (whole stage or marked area)…
+                  </button>
+                )}
               </div>
 
               {/* Snapshots */}

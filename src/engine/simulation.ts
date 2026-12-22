@@ -1,3 +1,4 @@
+import { areFactionsAllied } from '../data/seedWorld';
 import { haversineKm, makeId } from '../utils/geo';
 import { analyzeSupplyNetwork, resolveUnitFieldSupply } from './graph';
 import { clampLonLat } from './invariants';
@@ -39,6 +40,10 @@ export const UNIT_DOCTRINE: Record<UnitType, UnitDoctrineStats> = {
   marine: { moveKm: 105, attackRangeKm: 55, attackFactor: 1.2, defenseFactor: 1.05, domain: 'land', label: 'Marine' },
   air: { moveKm: 360, attackRangeKm: 260, attackFactor: 1.45, defenseFactor: 0.7, domain: 'air', label: 'Air Wing' },
   naval: { moveKm: 220, attackRangeKm: 155, attackFactor: 1.3, defenseFactor: 1.2, domain: 'naval', label: 'Naval Group' },
+  tribe: { moveKm: 95, attackRangeKm: 32, attackFactor: 0.65, defenseFactor: 1.15, domain: 'land', label: 'Local Tribe' },
+  guerrilla: { moveKm: 85, attackRangeKm: 38, attackFactor: 0.85, defenseFactor: 1.35, domain: 'land', label: 'Guerrilla Band' },
+  pirate: { moveKm: 190, attackRangeKm: 75, attackFactor: 0.75, defenseFactor: 0.7, domain: 'naval', label: 'Corsairs / Pirates' },
+  gang: { moveKm: 65, attackRangeKm: 26, attackFactor: 0.55, defenseFactor: 0.9, domain: 'land', label: 'Local Gang' },
 };
 
 export const OBJECTIVE_CAPTURE_KM = 68;
@@ -765,7 +770,7 @@ export function runAiFactionTurn(
   const getEnemies = () =>
     age.units.filter((u) => {
       const st = state.unitStates[u.id];
-      return u.side !== faction && st && !st.destroyed;
+      return !areFactionsAllied(u.side, faction) && st && !st.destroyed;
     });
 
   for (const unit of myUnits) {
@@ -815,7 +820,8 @@ export function runAiFactionTurn(
     let goal: LonLat | null = null;
     let bestGoalScore = Infinity;
     for (const obj of scenario.objectives) {
-      if (state.objectiveOwners[obj.id] === faction) continue;
+      const owner = state.objectiveOwners[obj.id];
+      if (owner && areFactionsAllied(owner, faction)) continue;
       const d = haversineKm([afterAtkSt.lon, afterAtkSt.lat], [obj.lon, obj.lat]);
       if (d < bestGoalScore) {
         bestGoalScore = d;

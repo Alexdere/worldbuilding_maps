@@ -3,12 +3,14 @@ import geography from '../../data/geography.json';
 import {
   CARGO_COLORS,
   CLOSURE_POLYS,
+  COMMENTARY_LABELS_Y124,
   EXTENDED_SEAS,
   FACTION_COLORS,
   FOURTH_STYLES,
   HOUSE_COLORS,
   IND_COLORS,
   ISLANDS,
+  isNonAlignedFaction,
   OIL_COLORS,
   PICKET_KEYS,
   PLACES_LOOKUP,
@@ -92,6 +94,9 @@ export interface SituationMapHandle {
   finishActiveDrawing: () => void;
   cancelActiveDrawing: () => void;
   clearMeasurement: () => void;
+  getViewportBounds: () => GeoBox | null;
+  getCamera: () => { lon: number; lat: number; k: number };
+  setCameraImmediate: (lon: number, lat: number, k: number) => void;
 }
 
 export type CanvasDropPayload =
@@ -421,23 +426,74 @@ function drawNatoCounter(
   if (dimmed) ctx.globalAlpha = 0.28;
   else if (u.isDraft) ctx.globalAlpha = 0.72;
 
+  const isLocalIrregular =
+    isNonAlignedFaction(u.side) ||
+    u.type === 'tribe' ||
+    u.type === 'guerrilla' ||
+    u.type === 'pirate' ||
+    u.type === 'gang';
+
   if (selected) {
     ctx.strokeStyle = '#e5be74';
     ctx.lineWidth = 2.5;
     ctx.strokeRect(-w / 2 - 4, -h / 2 - 4, w + 8, h + 8);
   }
 
-  ctx.fillStyle = 'rgba(20, 18, 16, 0.35)';
-  ctx.fillRect(-w / 2 + 1.5, -h / 2 + 2, w, h);
+  if (isLocalIrregular) {
+    // Distinct rounded dashed badge so local tribes, guerrillas, pirates & gangs read separately from great polities
+    const r = 6 * markerScale;
+    const drawRoundedBadge = (ox: number, oy: number) => {
+      const x = -w / 2 + ox;
+      const y = -h / 2 + oy;
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    };
+    drawRoundedBadge(1.2, 1.8);
+    ctx.fillStyle = 'rgba(20, 18, 16, 0.28)';
+    ctx.fill();
 
-  ctx.fillStyle = u.isDraft ? '#f3ead5' : '#f7f1e3';
-  ctx.fillRect(-w / 2, -h / 2, w, h);
+    drawRoundedBadge(0, 0);
+    ctx.fillStyle = isDarkStyle
+      ? u.isDraft
+        ? '#202935'
+        : '#232d3a'
+      : u.isDraft
+      ? '#f2e8d4'
+      : '#f5efe2';
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = selected ? 2.2 : 1.7;
+    ctx.setLineDash([4, 2.5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  } else {
+    ctx.fillStyle = isDarkStyle ? 'rgba(8, 12, 18, 0.48)' : 'rgba(20, 18, 16, 0.35)';
+    ctx.fillRect(-w / 2 + 1.5, -h / 2 + 2, w, h);
 
-  ctx.strokeStyle = color;
-  ctx.lineWidth = selected ? 2.2 : 1.8;
-  if (u.isDraft) ctx.setLineDash([3, 2]);
-  ctx.strokeRect(-w / 2, -h / 2, w, h);
-  ctx.setLineDash([]);
+    ctx.fillStyle = isDarkStyle
+      ? u.isDraft
+        ? '#202935'
+        : '#242e3b'
+      : u.isDraft
+      ? '#f3ead5'
+      : '#f7f1e3';
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = selected ? 2.2 : 1.8;
+    if (u.isDraft) ctx.setLineDash([3, 2]);
+    ctx.strokeRect(-w / 2, -h / 2, w, h);
+    ctx.setLineDash([]);
+  }
 
   if (u.echelon) {
     ctx.fillStyle = isDarkStyle ? '#e4ecf5' : '#1b1815';
@@ -535,6 +591,50 @@ function drawNatoCounter(
       ctx.arc(0, 1.5, 4.5, 0.15 * Math.PI, 0.85 * Math.PI);
       ctx.stroke();
       break;
+    case 'tribe':
+      // Camp / clan tent peak
+      ctx.beginPath();
+      ctx.moveTo(-6, 4.5);
+      ctx.lineTo(0, -5);
+      ctx.lineTo(6, 4.5);
+      ctx.moveTo(-2.5, 4.5);
+      ctx.lineTo(0, 0.5);
+      ctx.lineTo(2.5, 4.5);
+      ctx.stroke();
+      break;
+    case 'guerrilla':
+      // Irregular lightning / skirmisher slash
+      ctx.beginPath();
+      ctx.moveTo(-6, 4);
+      ctx.lineTo(-1, -4);
+      ctx.lineTo(1.5, 1.5);
+      ctx.lineTo(6, -4.5);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 4.5, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    case 'pirate':
+      // Crossed cutlasses / corsair hull mark
+      ctx.beginPath();
+      ctx.moveTo(-6, -4);
+      ctx.lineTo(6, 4);
+      ctx.moveTo(6, -4);
+      ctx.lineTo(-6, 4);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, -4.5, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    case 'gang':
+      // Offset double-bar irregular badge
+      ctx.beginPath();
+      ctx.moveTo(-6.5, -2.5);
+      ctx.lineTo(4.5, -2.5);
+      ctx.moveTo(-4.5, 2.5);
+      ctx.lineTo(6.5, 2.5);
+      ctx.stroke();
+      break;
   }
 
   if (u.label) {
@@ -542,9 +642,9 @@ function drawNatoCounter(
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.lineWidth = 3;
-    ctx.strokeStyle = isDarkStyle ? 'rgba(13, 19, 27, 0.92)' : 'rgba(242, 234, 218, 0.92)';
+    ctx.strokeStyle = isDarkStyle ? 'rgba(15, 21, 29, 0.9)' : 'rgba(242, 234, 218, 0.92)';
     ctx.strokeText(u.label, 0, h / 2 + 3);
-    ctx.fillStyle = isDarkStyle ? '#e6edf6' : '#1f1a15';
+    ctx.fillStyle = isDarkStyle ? '#d8e0ea' : '#1f1a15';
     ctx.fillText(u.label, 0, h / 2 + 3);
   }
 
@@ -822,7 +922,9 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       },
       zoomBy: (factor: number) => {
         const cam = camRef.current;
-        const nextK = Math.max(0.26, Math.min(90, cam.k * factor));
+        const minK = runtimeConfigRef.current?.minZoom ?? 0.19;
+        const maxK = runtimeConfigRef.current?.maxZoom ?? 90;
+        const nextK = Math.max(minK, Math.min(maxK, cam.k * factor));
         animRef.current = {
           from: { ...cam },
           to: { x: cam.x, y: cam.y, k: nextK },
@@ -887,6 +989,34 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       clearMeasurement: () => {
         measurePtsRef.current = [];
         setMeasurePts([]);
+        requestDraw();
+      },
+      getViewportBounds: () => {
+        const c = canvasRef.current;
+        if (!c) return null;
+        const w = c.clientWidth || 1200;
+        const h = c.clientHeight || 800;
+        const cam = camRef.current;
+        const [minLon, maxLat] = xyToLonLat(cam.x - w / (2 * cam.k), cam.y - h / (2 * cam.k));
+        const [maxLon, minLat] = xyToLonLat(cam.x + w / (2 * cam.k), cam.y + h / (2 * cam.k));
+        return {
+          minLon: Math.min(minLon, maxLon),
+          maxLon: Math.max(minLon, maxLon),
+          minLat: Math.min(minLat, maxLat),
+          maxLat: Math.max(minLat, maxLat),
+        };
+      },
+      getCamera: () => {
+        const cam = camRef.current;
+        const [lon, lat] = xyToLonLat(cam.x, cam.y);
+        return { lon, lat, k: cam.k };
+      },
+      setCameraImmediate: (lon: number, lat: number, k: number) => {
+        const [tx, ty] = lonLatToXY(lon, lat);
+        const minK = runtimeConfigRef.current?.minZoom ?? 0.19;
+        const maxK = runtimeConfigRef.current?.maxZoom ?? 90;
+        animRef.current = null;
+        camRef.current = { x: tx, y: ty, k: Math.max(minK, Math.min(maxK, k)) };
         requestDraw();
       },
     }));
@@ -1023,7 +1153,6 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             showRelief: L.relief,
             showHydro: L.hydro,
             showWorldBorders: L.worldBorders,
-            showControl: L.control,
             cleanShowcase,
             darkMode: isDarkTheme,
           });
@@ -1250,6 +1379,95 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           ctx.restore();
         }
 
+        // 3b. Dynamic Age-Aware Faction Control Shading (never freezes Year 124 onto other Ages!)
+        if (L.control && !cleanShowcase && style !== 'biome') {
+          const baseAlpha = isDarkTheme
+            ? 0.22
+            : style === 'resource'
+            ? 0.2
+            : style === 'gallery'
+            ? 0.1
+            : 0.14;
+          const isThrace124 = bm.preset === 'thrace_med' && A.meta.year === 124;
+
+          ctx.save();
+          if (bm.preset !== 'blank_canvas') {
+            ctx.translate(width / 2 - cam.x * cam.k, height / 2 - cam.y * cam.k);
+            ctx.scale(cam.k, cam.k);
+            const landClip = new Path2D();
+            landClip.addPath(geo.worldCombined);
+            landClip.addPath(geo.landCombined);
+            ctx.clip(landClip);
+          }
+
+          const fillWorldPoly = (pts: LonLat[], color: string, alpha: number) => {
+            if (pts.length < 3) return;
+            ctx.beginPath();
+            if (bm.preset !== 'blank_canvas') {
+              pts.forEach((pt, idx) => {
+                const [wx, wy] = lonLatToXY(pt[0], pt[1]);
+                if (idx === 0) ctx.moveTo(wx, wy);
+                else ctx.lineTo(wx, wy);
+              });
+            } else {
+              pts.forEach((pt, idx) => {
+                const [sx, sy] = toScr(pt[0], pt[1]);
+                if (idx === 0) ctx.moveTo(sx, sy);
+                else ctx.lineTo(sx, sy);
+              });
+            }
+            ctx.closePath();
+            ctx.fillStyle = color;
+            ctx.globalAlpha = alpha;
+            ctx.fill();
+          };
+
+          if (isThrace124) {
+            for (const key of ['turkey', 'compact', 'greece'] as const) {
+              const poly = CLOSURE_POLYS[key];
+              if (poly?.length) fillWorldPoly(poly, FACTION_COLORS[key], baseAlpha);
+            }
+          } else {
+            // Derive territory wash strictly from the active Age's tiers, sided zones & coupled fronts
+            for (const z of A.zones) {
+              if (!z.pts || z.pts.length < 3) continue;
+              if (z.category === 'tier') {
+                const tierWeight =
+                  z.subtype === 'full'
+                    ? 1.0
+                    : z.subtype === 'inner'
+                    ? 0.7
+                    : z.subtype === 'outer'
+                    ? 0.45
+                    : 0.3;
+                fillWorldPoly(z.pts, FACTION_COLORS.compact, baseAlpha * tierWeight);
+              } else if (z.side && z.side !== 'plan') {
+                fillWorldPoly(z.pts, z.color || FACTION_COLORS[z.side] || '#6d4f9c', baseAlpha);
+              }
+            }
+            for (const cf of A.coupledFronts || []) {
+              const { leftPoly, rightPoly } = buildCoupledFrontPolygons(cf);
+              if (leftPoly.length >= 3 && cf.leftSide) {
+                fillWorldPoly(
+                  leftPoly,
+                  FACTION_COLORS[cf.leftSide] || '#6d4f9c',
+                  cf.leftSide === 'plan' ? baseAlpha * 0.45 : baseAlpha * 0.9
+                );
+              }
+              if (rightPoly.length >= 3 && cf.rightSide) {
+                fillWorldPoly(
+                  rightPoly,
+                  FACTION_COLORS[cf.rightSide] || '#b8502b',
+                  cf.rightSide === 'plan' ? baseAlpha * 0.45 : baseAlpha * 0.9
+                );
+              }
+            }
+          }
+          ctx.restore();
+        }
+
+        const isDarkStyle = style === 'resource' || style === 'pastel_relief' || isDarkTheme;
+
         // 4. Zones (softened / hidden in Painted Folio Clean Art mode)
         if (!cleanShowcase) for (const z of A.zones) {
           if (z.category === 'tier' && !L.tiers) continue;
@@ -1339,6 +1557,44 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             ctx.setLineDash([4, 3]);
             ctx.stroke();
             ctx.setLineDash([]);
+          } else if (z.subtype === 'operating_area' || isNonAlignedFaction(z.side)) {
+            // Soft diagonal hatched operating area for tribes, guerrillas, pirates & local gangs
+            const opCol = z.color || (z.side ? FACTION_COLORS[z.side] : undefined) || '#7c5c3e';
+            ctx.fillStyle = opCol;
+            ctx.globalAlpha = dimmed ? 0.03 : isSel ? 0.2 : isDarkStyle ? 0.14 : 0.08;
+            ctx.fill();
+
+            ctx.save();
+            ctx.clip();
+            let minX = Infinity,
+              minY = Infinity,
+              maxX = -Infinity,
+              maxY = -Infinity;
+            for (const [px, py] of spts) {
+              if (px < minX) minX = px;
+              if (px > maxX) maxX = px;
+              if (py < minY) minY = py;
+              if (py > maxY) maxY = py;
+            }
+            const span = maxY - minY;
+            const step = 10;
+            ctx.strokeStyle = opCol;
+            ctx.lineWidth = 1.05;
+            ctx.globalAlpha = dimmed ? 0.08 : isSel ? 0.45 : isDarkStyle ? 0.34 : 0.26;
+            ctx.beginPath();
+            for (let x = minX - span; x <= maxX + span; x += step) {
+              ctx.moveTo(x, minY);
+              ctx.lineTo(x + span, maxY);
+            }
+            ctx.stroke();
+            ctx.restore();
+
+            ctx.globalAlpha = dimmed ? 0.2 : isSel ? 0.95 : 0.78;
+            ctx.strokeStyle = isSel ? '#d4b16e' : opCol;
+            ctx.lineWidth = isSel ? 2.2 : 1.5;
+            ctx.setLineDash([6, 4]);
+            ctx.stroke();
+            ctx.setLineDash([]);
           } else {
             ctx.fillStyle = '#38576b';
             ctx.globalAlpha = dimmed ? 0.04 : isSel ? 0.26 : 0.11;
@@ -1353,15 +1609,23 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
 
           const cLonLat = polygonCentroid(z.pts);
           const [cx, cy] = toScr(cLonLat[0], cLonLat[1]);
-          if (cam.k >= 0.75 && cx >= -80 && cx <= width + 80 && cy >= -40 && cy <= height + 40) {
-            ctx.globalAlpha = dimmed ? 0.25 : 0.92;
+          if (cam.k >= 0.72 && cx >= -80 && cx <= width + 80 && cy >= -40 && cy <= height + 40) {
+            ctx.globalAlpha = dimmed ? 0.25 : 0.94;
             ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.lineWidth = 2.8;
-            ctx.strokeStyle = 'rgba(235, 226, 208, 0.84)';
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = isDarkStyle
+              ? 'rgba(15, 21, 29, 0.88)'
+              : 'rgba(235, 226, 208, 0.86)';
             ctx.strokeText(z.label, cx, cy);
-            ctx.fillStyle = z.category === 'fourthZone' ? '#5c1828' : '#2a241c';
+            ctx.fillStyle = isDarkStyle
+              ? z.category === 'fourthZone'
+                ? '#e39aa6'
+                : '#dfd8ca'
+              : z.category === 'fourthZone'
+              ? '#5c1828'
+              : '#2a241c';
             ctx.fillText(z.label, cx, cy);
           }
           ctx.restore();
@@ -1484,8 +1748,8 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           }
         }
 
-        // 5. Aegean Picket
-        if (L.picket) {
+        // 5. Aegean Picket (Mediterranean preset only; active chain gated to Thrace era or minefields)
+        if (L.picket && bm.preset === 'thrace_med') {
           ctx.save();
           if (flagFocus) ctx.globalAlpha = 0.25;
           ctx.fillStyle = 'rgba(130, 114, 86, 0.4)';
@@ -1502,19 +1766,23 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             ctx.fill();
             ctx.stroke();
           }
-          const picketPts = PICKET_KEYS.map((k) => PLACES_LOOKUP[k]).filter(Boolean);
-          if (picketPts.length >= 2) {
-            ctx.beginPath();
-            picketPts.forEach((p, idx) => {
-              const [sx, sy] = toScr(p[0], p[1]);
-              if (idx === 0) ctx.moveTo(sx, sy);
-              else ctx.lineTo(sx, sy);
-            });
-            ctx.strokeStyle = '#2d5b76';
-            ctx.lineWidth = 1.6;
-            ctx.setLineDash([6, 4]);
-            ctx.stroke();
-            ctx.setLineDash([]);
+          const hasActivePicketEra =
+            A.meta.year >= 120 || A.nodes.some((n) => n.category === 'mine');
+          if (hasActivePicketEra) {
+            const picketPts = PICKET_KEYS.map((k) => PLACES_LOOKUP[k]).filter(Boolean);
+            if (picketPts.length >= 2) {
+              ctx.beginPath();
+              picketPts.forEach((p, idx) => {
+                const [sx, sy] = toScr(p[0], p[1]);
+                if (idx === 0) ctx.moveTo(sx, sy);
+                else ctx.lineTo(sx, sy);
+              });
+              ctx.strokeStyle = '#2d5b76';
+              ctx.lineWidth = 1.6;
+              ctx.setLineDash([6, 4]);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
           }
           ctx.restore();
         }
@@ -1583,7 +1851,6 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
         const mScale = cfg.markerScale ?? 1.0;
         const lScale = cfg.lineWidthScale ?? 1.0;
         const ovAlpha = cfg.overlayOpacity ?? 1.0;
-        const isDarkStyle = style === 'resource' || isDarkTheme;
 
         // 7. Lines
         for (const l of A.lines) {
@@ -1726,72 +1993,97 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           }
         }
 
-        // 8. Sea, Ocean, Desert, Country & Wider-World Capital labels (auto-contrasted for dark Resource style!)
-        if ((L.worldBorders || style === 'gallery' || style === 'resource') && cam.k < 3.6 && cfg.labelDensity !== 'minimal') {
+        // 8. Sea, Ocean, Desert, Country & Wider-World Capital labels with automatic collision decluttering
+        const baseLabelBoxes: [number, number, number, number][] = [];
+        const tryReserveBox = (x: number, y: number, w: number, h: number): boolean => {
+          const x1 = x + w;
+          const y1 = y + h;
+          for (const [bx, by, bx1, by1] of baseLabelBoxes) {
+            if (x < bx1 && x1 > bx && y < by1 && y1 > by) return false;
+          }
+          baseLabelBoxes.push([x, y, x1, y1]);
+          return true;
+        };
+
+        // Extended Oceans & Continental Regions (highest legibility priority when zoomed out)
+        if (bm.preset !== 'blank_canvas') {
+          ctx.save();
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          for (const [name, coord, sz] of EXTENDED_SEAS) {
+            const [sx, sy] = toScr(coord[0], coord[1]);
+            if (sx < -140 || sx > width + 140 || sy < -40 || sy > height + 40) continue;
+            const isDesert = name === 'SAHARA' || name === 'ARABIAN DESERT' || name === 'SAHEL';
+            const fontPx = Math.max(9, Math.min(16, sz * Math.sqrt(Math.max(0.55, cam.k)))) * tScale;
+            ctx.font = `italic 500 ${fontPx.toFixed(1)}px "Fraunces", Georgia, serif`;
+            const tw = ctx.measureText(name).width;
+            if (!tryReserveBox(sx - tw / 2 - 4, sy - fontPx / 2 - 2, tw + 8, fontPx + 4)) continue;
+            ctx.fillStyle = isDarkStyle
+              ? isDesert
+                ? 'rgba(214, 198, 168, 0.34)'
+                : 'rgba(156, 186, 206, 0.42)'
+              : isDesert
+              ? 'rgba(130, 102, 64, 0.46)'
+              : style === 'maritime'
+              ? 'rgba(54, 88, 108, 0.54)'
+              : 'rgba(36, 62, 78, 0.48)';
+            ctx.fillText(name, sx, sy);
+          }
+
+          ctx.font = scaleFontSpec('italic 500 11px "Fraunces", Georgia, serif', tScale);
+          ctx.fillStyle = isDarkStyle
+            ? 'rgba(158, 190, 210, 0.48)'
+            : style === 'maritime'
+            ? 'rgba(48, 82, 102, 0.62)'
+            : 'rgba(38, 62, 78, 0.54)';
+          for (const [name, coord] of SEAS) {
+            const [sx, sy] = toScr(coord[0], coord[1]);
+            if (sx < -90 || sx > width + 90 || sy < -30 || sy > height + 30) continue;
+            const tw = ctx.measureText(name).width;
+            if (cam.k < 1.15 && !tryReserveBox(sx - tw / 2 - 2, sy - 6, tw + 4, 12)) continue;
+            ctx.fillText(name, sx, sy);
+          }
+          if (bm.preset === 'thrace_med' && A.meta.year === 124) {
+            for (const [name, coord] of COMMENTARY_LABELS_Y124) {
+              const [sx, sy] = toScr(coord[0], coord[1]);
+              if (sx < -90 || sx > width + 90 || sy < -30 || sy > height + 30) continue;
+              ctx.fillText(name, sx, sy);
+            }
+          }
+          ctx.restore();
+        }
+
+        // Country Labels (decluttered cleanly when zoomed out)
+        if (bm.preset !== 'blank_canvas' && (L.worldBorders || style === 'gallery' || style === 'resource' || style === 'pastel_relief') && cam.k < 3.6 && cfg.labelDensity !== 'minimal') {
           ctx.save();
           ctx.font = scaleFontSpec('500 10px "Fraunces", Georgia, serif', tScale);
           ctx.fillStyle = isDarkStyle
-            ? 'rgba(220, 226, 232, 0.42)'
-            : 'rgba(78, 65, 48, 0.5)';
+            ? 'rgba(216, 222, 228, 0.44)'
+            : 'rgba(78, 65, 48, 0.52)';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           for (const [name, lon, lat] of geo.worldN) {
             const [sx, sy] = toScr(lon, lat);
             if (sx < -40 || sx > width + 40 || sy < -20 || sy > height + 20) continue;
-            ctx.fillText(name.toUpperCase(), sx, sy);
+            const label = name.toUpperCase();
+            const tw = ctx.measureText(label).width;
+            if (cam.k < 1.4 && !tryReserveBox(sx - tw / 2 - 4, sy - 7, tw + 8, 14)) continue;
+            ctx.fillText(label, sx, sy);
           }
           ctx.restore();
         }
 
-        // Extended Oceans & Continental Regions (Atlantic, North Sea, Red Sea, Persian Gulf, Sahara)
-        ctx.save();
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        for (const [name, coord, sz] of EXTENDED_SEAS) {
-          const [sx, sy] = toScr(coord[0], coord[1]);
-          if (sx < -140 || sx > width + 140 || sy < -40 || sy > height + 40) continue;
-          const isDesert = name === 'SAHARA' || name === 'ARABIAN DESERT';
-          ctx.font = `italic 500 ${(Math.max(9, Math.min(16, sz * Math.sqrt(Math.max(0.55, cam.k)))) * tScale).toFixed(1)}px "Fraunces", Georgia, serif`;
-          ctx.fillStyle = isDarkStyle
-            ? isDesert
-              ? 'rgba(218, 200, 168, 0.3)'
-              : 'rgba(164, 194, 214, 0.42)'
-            : isDesert
-            ? 'rgba(130, 102, 64, 0.44)'
-            : style === 'maritime'
-            ? 'rgba(54, 88, 108, 0.52)'
-            : 'rgba(36, 62, 78, 0.46)';
-          ctx.fillText(name, sx, sy);
-        }
-
-        ctx.font = scaleFontSpec('italic 500 11px "Fraunces", Georgia, serif', tScale);
-        ctx.fillStyle = isDarkStyle
-          ? 'rgba(166, 198, 218, 0.48)'
-          : style === 'maritime'
-          ? 'rgba(48, 82, 102, 0.62)'
-          : 'rgba(38, 62, 78, 0.54)';
-        for (const [name, coord] of SEAS) {
-          const [sx, sy] = toScr(coord[0], coord[1]);
-          if (sx < -90 || sx > width + 90 || sy < -30 || sy > height + 30) continue;
-          ctx.fillText(name, sx, sy);
-        }
-        ctx.restore();
-
-        // Wider-World Capitals Gazetteer (London, Paris, Lisbon, Berlin, Baghdad, Tehran, Cairo, etc.)
-        if (bm.preset !== 'blank_canvas' && (L.places || style === 'gallery' || style === 'resource') && cam.k < 4.2) {
+        // Wider-World Capitals Gazetteer (major first, collision-checked so labels stay crisp)
+        if (bm.preset !== 'blank_canvas' && (L.places || style === 'gallery' || style === 'resource' || style === 'pastel_relief') && cam.k < 4.2) {
           ctx.save();
-          for (const cap of WIDER_WORLD_CAPITALS) {
+          const orderedCaps = [...WIDER_WORLD_CAPITALS].sort(
+            (a, b) => Number(Boolean(b.major)) - Number(Boolean(a.major))
+          );
+          for (const cap of orderedCaps) {
             if (!cap.major && (cfg.labelDensity === 'minimal' || cam.k < 0.72)) continue;
             if (cfg.labelDensity === 'minimal' && cam.k < 0.55) continue;
             const [sx, sy] = toScr(cap.lon, cap.lat);
             if (sx < -60 || sx > width + 60 || sy < -20 || sy > height + 20) continue;
-            ctx.beginPath();
-            ctx.arc(sx, sy, (cap.major ? 2.5 : 1.8) * mScale, 0, Math.PI * 2);
-            ctx.fillStyle = isDarkStyle ? '#d8dde2' : '#5c5243';
-            ctx.fill();
-            ctx.strokeStyle = isDarkStyle ? 'rgba(32, 42, 50, 0.85)' : 'rgba(244, 238, 226, 0.85)';
-            ctx.lineWidth = 1;
-            ctx.stroke();
 
             ctx.font = scaleFontSpec(
               cap.major
@@ -1799,13 +2091,25 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
                 : '500 9px "Plus Jakarta Sans", sans-serif',
               tScale
             );
+            const tw = ctx.measureText(cap.name).width;
+            const lx = sx + 5.5 * mScale;
+            if (cam.k < 1.35 && !tryReserveBox(lx - 2, sy - 7, tw + 4, 14)) continue;
+
+            ctx.beginPath();
+            ctx.arc(sx, sy, (cap.major ? 2.4 : 1.7) * mScale, 0, Math.PI * 2);
+            ctx.fillStyle = isDarkStyle ? '#d4dbe4' : '#5c5243';
+            ctx.fill();
+            ctx.strokeStyle = isDarkStyle ? 'rgba(18, 25, 34, 0.9)' : 'rgba(244, 238, 226, 0.85)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
             ctx.textAlign = 'left';
             ctx.textBaseline = 'middle';
-            ctx.lineWidth = 2.6;
-            ctx.strokeStyle = isDarkStyle ? 'rgba(36, 44, 52, 0.86)' : 'rgba(240, 233, 220, 0.86)';
-            ctx.strokeText(cap.name, sx + 5.5 * mScale, sy);
-            ctx.fillStyle = isDarkStyle ? '#e6eaee' : '#3f382e';
-            ctx.fillText(cap.name, sx + 5.5 * mScale, sy);
+            ctx.lineWidth = 2.8;
+            ctx.strokeStyle = isDarkStyle ? 'rgba(16, 22, 30, 0.88)' : 'rgba(240, 233, 220, 0.86)';
+            ctx.strokeText(cap.name, lx, sy);
+            ctx.fillStyle = isDarkStyle ? '#d8e0ea' : '#3f382e';
+            ctx.fillText(cap.name, lx, sy);
           }
           ctx.restore();
         }

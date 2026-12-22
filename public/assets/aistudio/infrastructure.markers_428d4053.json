@@ -1,0 +1,4363 @@
+{
+ "kind": "compact-map-addon",
+ "version": 1,
+ "title": "Railways, ports, shipping, Greece and daily life",
+ "readMe": [
+  "This file ADDS markers to a world. It is not a world. Do not load it with Import World JSON.",
+  "Easy way: open add-to-my-map.html, drop in the world you exported, then import the file it gives you as a new project.",
+  "For an assistant with the code: for each entry, copy `entity` into nodes, lines or zones of every age whose meta.year is between `from` and `to`. Keep the id exactly as it is, in every age, so one thing stays one thing. Skip an id that is already there. Skip the ages age-guide and age-y124-spring. Change nothing else.",
+  "PLACE_NODE and the other API commands make a new id each time, so they are not suitable for this file.",
+  "Notes open with where the thing comes from. Nearly all of this file is Claude's invention, made with Elara's leave to fill in what the world implies, so it isn't flagged with the amber question mark. The words \"Claude's placement\" at the start of a note are the sign."
+ ],
+ "skipAges": [
+  "age-guide",
+  "age-y124-spring"
+ ],
+ "ages": [
+  null
+ ],
+ "agesNote": "The empty entry above is deliberate. It makes the app refuse this file as a world, so it can't replace anything.",
+ "entries": [
+  {
+   "kind": "line",
+   "from": 120,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-corridor",
+    "notes": "From Elara: Rail and road over the lowest part of the Apennines. Cargo goes by sea from Pula to Manfredonia, by rail to Salerno and back to sea, and saves days round Calabria. \"We will do this, don't stop us, or this will escalate.\"",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: the Manfredonia–Salerno corridor",
+    "pts": [
+     [
+      15.92,
+      41.63
+     ],
+     [
+      15.54,
+      41.46
+     ],
+     [
+      14.78,
+      41.13
+     ],
+     [
+      14.79,
+      40.91
+     ],
+     [
+      14.76,
+      40.68
+     ]
+    ],
+    "side": "compact",
+    "reviewStatus": "canon",
+    "reviewBy": "user"
+   }
+  },
+  {
+   "kind": "line",
+   "from": 120,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-adriatic",
+    "notes": "Claude's placement: One long line down the coast, close enough to the water that crews wave to the fishing boats. It ties the northern works to Army Group South.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: the Adriatic main line",
+    "pts": [
+     [
+      11.34,
+      44.49
+     ],
+     [
+      12.57,
+      44.06
+     ],
+     [
+      13.45,
+      43.6
+     ],
+     [
+      13.51,
+      43.62
+     ],
+     [
+      13.969,
+      42.7
+     ],
+     [
+      14.21,
+      42.46
+     ],
+     [
+      15.54,
+      41.46
+     ],
+     [
+      16.87,
+      41.13
+     ],
+     [
+      17.708,
+      40.712
+     ],
+     [
+      17.94,
+      40.63
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 120,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-taranto",
+    "notes": "Claude's placement: Boiler plate and gun barrels go down to the yard. Oranges, mussels and discharged sailors come back up.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: the Taranto branch",
+    "pts": [
+     [
+      16.87,
+      41.13
+     ],
+     [
+      17.24,
+      40.47
+     ],
+     [
+      17.94,
+      40.63
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 122,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-tyrrhenian",
+    "notes": "Claude's placement: Rome and Naples each run their own stretch, so the train changes crew, not carriages. The Calabrian end was laid by the army and still has a guard hut at every bridge.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: the Tyrrhenian line",
+    "pts": [
+     [
+      11.8,
+      42.09
+     ],
+     [
+      12.5,
+      41.9
+     ],
+     [
+      13.771,
+      41.25
+     ],
+     [
+      14.25,
+      40.85
+     ],
+     [
+      14.76,
+      40.68
+     ],
+     [
+      14.824,
+      40.663
+     ],
+     [
+      15.907,
+      39.862
+     ],
+     [
+      16.25,
+      39.3
+     ],
+     [
+      16.31,
+      38.96
+     ],
+     [
+      15.968,
+      38.425
+     ],
+     [
+      15.65,
+      38.11
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 118,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-sicily",
+    "notes": "Claude's placement: The coast line under Etna. Ash on the rails stops it a few times a year, and every station keeps brooms.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: the Sicilian ring",
+    "pts": [
+     [
+      15.55,
+      38.19
+     ],
+     [
+      15.29,
+      37.85
+     ],
+     [
+      15.19,
+      37.75
+     ],
+     [
+      15.09,
+      37.5
+     ],
+     [
+      15.083,
+      37.325
+     ],
+     [
+      15.251,
+      37.087
+     ],
+     [
+      15.29,
+      37.07
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 126,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-sicily-in",
+    "notes": "Claude's placement: Sulphur, wheat and salt. It runs through the middle of the island that fought longest, so the older drivers don't like the night turn.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Catania to Palermo and Trapani",
+    "pts": [
+     [
+      15.09,
+      37.5
+     ],
+     [
+      14.28,
+      37.57
+     ],
+     [
+      14.02,
+      38.04
+     ],
+     [
+      13.74,
+      37.962
+     ],
+     [
+      13.36,
+      38.12
+     ],
+     [
+      12.87,
+      38.025
+     ],
+     [
+      12.53,
+      38.02
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 122,
+   "to": 199,
+   "entity": {
+    "id": "infra-messina-ferry",
+    "notes": "Claude's placement: Wagons roll straight onto the boat and off again. Twelve crossings a day in calm weather. The current makes its own timetable.",
+    "persistent": true,
+    "category": "crossing",
+    "name": "Messina train ferry",
+    "lon": 15.61,
+    "lat": 38.24,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "water",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 120,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-sava",
+    "notes": "Claude's placement: The missing piece between Zagreb and the Balkans. With it, a wagon can go from Ljubljana to Svilengrad without being unloaded.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: the Sava link",
+    "pts": [
+     [
+      18.02,
+      45.16
+     ],
+     [
+      19.69,
+      44.75
+     ],
+     [
+      20.46,
+      44.79
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 112,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-bosna",
+    "notes": "Claude's placement: Narrow track and tight curves down to a small harbour at Ploče. Steel, salt and timber out, fish and flour in. Slow, and too useful to rebuild.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: the Bosna narrow line",
+    "pts": [
+     [
+      18.02,
+      45.16
+     ],
+     [
+      17.9,
+      44.2
+     ],
+     [
+      18.41,
+      43.86
+     ],
+     [
+      17.81,
+      43.34
+     ],
+     [
+      17.43,
+      43.05
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 124,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-kosovo",
+    "notes": "Claude's placement: Serves the hospital and stores at Novi Pazar and passes close to Trepča, whose lead goes out in sealed wagons.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Kragujevac to Thessaloniki",
+    "pts": [
+     [
+      20.92,
+      44.01
+     ],
+     [
+      20.52,
+      43.14
+     ],
+     [
+      21.16,
+      42.66
+     ],
+     [
+      21.43,
+      41.99
+     ],
+     [
+      22.94,
+      40.64
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 132,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-danube",
+    "notes": "Claude's placement: Crosses by barge at Vidin until the bridge is finished. The bridge is always two years from being finished.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: the Danube branch",
+    "pts": [
+     [
+      21.9,
+      43.32
+     ],
+     [
+      22.87,
+      43.99
+     ],
+     [
+      23.8,
+      44.33
+     ],
+     [
+      26.1,
+      44.43
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 130,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-burgas",
+    "notes": "Claude's placement: Rebuilt after the war through old trench country. The track gangs still find shells, and stack them beside the milestones.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Plovdiv to Burgas",
+    "pts": [
+     [
+      24.75,
+      42.14
+     ],
+     [
+      25.63,
+      42.42
+     ],
+     [
+      26.51,
+      42.48
+     ],
+     [
+      27.47,
+      42.5
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 132,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-romania",
+    "notes": "Claude's placement: Tank wagons south and pipe north. The climb to Brașov needs a second engine at the back.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Ruse to the oil",
+    "pts": [
+     [
+      25.97,
+      43.85
+     ],
+     [
+      26.1,
+      44.43
+     ],
+     [
+      26.02,
+      44.94
+     ],
+     [
+      25.73,
+      45.12
+     ],
+     [
+      25.6,
+      45.65
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 134,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-constanta",
+    "notes": "Claude's placement: Hull sections sized to the rail gauge travel here at night under tarpaulins marked as cement silos.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Bucharest to Constanța",
+    "pts": [
+     [
+      26.1,
+      44.43
+     ],
+     [
+      28.03,
+      44.34
+     ],
+     [
+      28.65,
+      44.17
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 138,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-transylvania",
+    "notes": "From Elara, position guessed by Claude: The Compact holds the arc from Timișoara by Deva and Sibiu to Brașov, and the booming corridor on to Onești: iron, oil, industry and passes. The railway along it, and its last leg to Galați, are Claude's.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: the southern Transylvanian arc",
+    "pts": [
+     [
+      20.46,
+      44.79
+     ],
+     [
+      21.23,
+      45.75
+     ],
+     [
+      22.9,
+      45.88
+     ],
+     [
+      24.15,
+      45.79
+     ],
+     [
+      25.6,
+      45.65
+     ],
+     [
+      26.77,
+      46.25
+     ],
+     [
+      26.91,
+      46.57
+     ],
+     [
+      28.04,
+      45.45
+     ]
+    ],
+    "side": "compact",
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "line",
+   "from": 116,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-albania",
+    "notes": "From the older project files: The older plan takes a railway at Vlorë for granted. It feeds the combine and the harbour, and everyone along it buys Eastwater flour.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Durrës to Vlorë",
+    "pts": [
+     [
+      19.82,
+      41.33
+     ],
+     [
+      19.45,
+      41.32
+     ],
+     [
+      19.508,
+      41.312
+     ],
+     [
+      19.49,
+      40.47
+     ]
+    ],
+    "side": "compact",
+    "reviewStatus": "canon",
+    "reviewBy": "co-author"
+   }
+  },
+  {
+   "kind": "line",
+   "from": 128,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-pindus",
+    "notes": "From Elara, position guessed by Claude: Road and rail from Compact Albania over the mountains to Lamia, so the fleet in the Aegean depends less on ships going the long way round. It gives work and new villages all along it. The stops, and the finished line by 128, are Claude's.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: the Pindus line, Vlorë to Lamia",
+    "pts": [
+     [
+      19.49,
+      40.47
+     ],
+     [
+      20,
+      39.87
+     ],
+     [
+      20.85,
+      39.66
+     ],
+     [
+      20.98,
+      39.16
+     ],
+     [
+      21.79,
+      38.92
+     ],
+     [
+      22.43,
+      38.9
+     ],
+     [
+      22.62,
+      38.91
+     ]
+    ],
+    "side": "compact",
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 121,
+   "to": 127,
+   "entity": {
+    "id": "infra-pindus-works",
+    "notes": "Claude's placement: The years before the line opens. Local crews are paid in scrip, and there are three churches, two bars and one bath house. The older plan expected five to ten years of this.",
+    "persistent": true,
+    "category": "site",
+    "name": "Pindus tunnel camps",
+    "lon": 21.45,
+    "lat": 38.99,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "ind",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 122,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-greece-n",
+    "notes": "Claude's placement: North and south Greece joined by one line and two railway companies. The clocks at Lamia station show both companies' time, four minutes apart.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Thessaloniki to Athens",
+    "pts": [
+     [
+      22.94,
+      40.64
+     ],
+     [
+      22.55,
+      40.6
+     ],
+     [
+      22.52,
+      40.2
+     ],
+     [
+      22.6,
+      39.87
+     ],
+     [
+      22.42,
+      39.64
+     ],
+     [
+      22.43,
+      38.9
+     ],
+     [
+      23.32,
+      38.32
+     ],
+     [
+      23.73,
+      37.98
+     ],
+     [
+      23.62,
+      37.94
+     ]
+    ],
+    "side": "greece",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 118,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-volos",
+    "notes": "Claude's placement: Thessalian wheat down to the harbour, and coal back up to the works.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: the Volos branch",
+    "pts": [
+     [
+      22.42,
+      39.64
+     ],
+     [
+      22.94,
+      39.36
+     ]
+    ],
+    "side": "greece",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 124,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-morea",
+    "notes": "Claude's placement: It crosses the canal on a high bridge. Children hold their breath from one side to the other.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Athens to Patras",
+    "pts": [
+     [
+      23.73,
+      37.98
+     ],
+     [
+      23.049,
+      37.987
+     ],
+     [
+      22.93,
+      37.94
+     ],
+     [
+      21.73,
+      38.25
+     ]
+    ],
+    "side": "greece",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 130,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-kalamata",
+    "notes": "Claude's placement: A metre-wide mountain railway for olives, figs and currants. The south built this one itself, and says so on every engine.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: the Morea narrow line",
+    "pts": [
+     [
+      22.93,
+      37.94
+     ],
+     [
+      22.8,
+      37.57
+     ],
+     [
+      22.37,
+      37.51
+     ],
+     [
+      22.11,
+      37.04
+     ]
+    ],
+    "side": "greece",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 128,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-thrace",
+    "notes": "Claude's placement: Rebuilt behind the old siege lines at Edirne. Tobacco, wounded men, and in quieter years the first tourists.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: the north Aegean line",
+    "pts": [
+     [
+      22.94,
+      40.64
+     ],
+     [
+      24.41,
+      40.94
+     ],
+     [
+      24.88,
+      41.13
+     ],
+     [
+      25.4,
+      41.12
+     ],
+     [
+      25.87,
+      40.85
+     ],
+     [
+      26.2,
+      41.77
+     ]
+    ],
+    "side": "greece",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 134,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-tripoli-coast",
+    "notes": "Claude's placement: Sleepers on compacted sand with a sweeping engine ahead of the first train each morning. Tripoli tripled in five years, and most of the bricks came this way.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: the Libyan coast line",
+    "pts": [
+     [
+      12.08,
+      32.93
+     ],
+     [
+      12.367,
+      32.825
+     ],
+     [
+      12.855,
+      32.788
+     ],
+     [
+      13.19,
+      32.89
+     ],
+     [
+      14.26,
+      32.65
+     ],
+     [
+      14.473,
+      32.5
+     ],
+     [
+      15.09,
+      32.38
+     ],
+     [
+      15.556,
+      31.55
+     ],
+     [
+      15.754,
+      31.363
+     ],
+     [
+      16.227,
+      31.212
+     ],
+     [
+      16.59,
+      31.2
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 140,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-gap",
+    "notes": "Claude's placement: The short piece that lets a wagon go from Tunis to Sirte. It is what makes the road and rail supply of the west possible at all.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: closing the Gabès gap",
+    "pts": [
+     [
+      10.1,
+      33.88
+     ],
+     [
+      10.5,
+      33.35
+     ],
+     [
+      12.08,
+      32.93
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 142,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-sirte",
+    "notes": "Claude's placement: Work trains only in 142. In daytime the rails are too hot to touch, so the gangs lay track by lamplight.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Sirte to Benghazi",
+    "pts": [
+     [
+      16.59,
+      31.2
+     ],
+     [
+      18.56,
+      30.5
+     ],
+     [
+      18.715,
+      30.375
+     ],
+     [
+      19.005,
+      30.262
+     ],
+     [
+      19.325,
+      30.275
+     ],
+     [
+      19.737,
+      30.488
+     ],
+     [
+      20.22,
+      30.76
+     ],
+     [
+      20.07,
+      32.12
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 150,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-cyrene",
+    "notes": "Claude's placement: The last great gap on the African shore. When it closes, Tunis and Cairo are four days apart by train.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Benghazi to Alexandria",
+    "pts": [
+     [
+      20.07,
+      32.12
+     ],
+     [
+      22.64,
+      32.76
+     ],
+     [
+      23.186,
+      32.237
+     ],
+     [
+      23.293,
+      32.2
+     ],
+     [
+      23.96,
+      32.08
+     ],
+     [
+      25.933,
+      31.0
+     ],
+     [
+      29.015,
+      30.825
+     ],
+     [
+      29.305,
+      30.85
+     ],
+     [
+      29.732,
+      31.075
+     ],
+     [
+      29.92,
+      31.2
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 122,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-phosphate",
+    "notes": "Claude's placement: White dust on everything. It carries phosphate to the sea and, since the west opened, army stores back up to Gafsa.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: the phosphate line",
+    "pts": [
+     [
+      8.13,
+      33.92
+     ],
+     [
+      8.78,
+      34.42
+     ],
+     [
+      10.76,
+      34.74
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 118,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-tunis-n",
+    "notes": "Claude's placement: The yard workers' train. It leaves on time or there is a riot.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Tunis to Bizerte",
+    "pts": [
+     [
+      10.17,
+      36.8
+     ],
+     [
+      9.87,
+      37.27
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 116,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-delta",
+    "notes": "Claude's placement: Cotton, onions and canal clay. More passengers ride on the roof than inside it.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: the Delta lines",
+    "pts": [
+     [
+      29.92,
+      31.2
+     ],
+     [
+      31.81,
+      31.42
+     ],
+     [
+      32.3,
+      31.26
+     ],
+     [
+      32.27,
+      30.6
+     ],
+     [
+      31.24,
+      30.04
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 136,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-quseir",
+    "notes": "Claude's placement: An old caravan valley with rails in it. It spares the Red Sea ships the whole trip up to Suez.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Qena to Quseir",
+    "pts": [
+     [
+      32.72,
+      26.16
+     ],
+     [
+      34.28,
+      26.1
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 116,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-french-alg",
+    "notes": "Claude's placement: France holds the coast and the coast holds the railway. The Compact may buy tickets, but not send troops.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: the French Algerian line",
+    "pts": [
+     [
+      3.06,
+      36.75
+     ],
+     [
+      5.41,
+      36.19
+     ],
+     [
+      6.61,
+      36.36
+     ],
+     [
+      7.77,
+      36.9
+     ]
+    ],
+    "side": "france",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-paris",
+    "notes": "Claude's placement: The spine of France. Good dining cars, and a policeman in every second one.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Paris to Lyon and Bordeaux",
+    "pts": [
+     [
+      4.84,
+      45.76
+     ],
+     [
+      2.35,
+      48.86
+     ],
+     [
+      -0.58,
+      44.84
+     ]
+    ],
+    "side": "france",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 118,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-nice",
+    "notes": "Claude's placement: The one frontier where nobody checks bags very hard. Bankers, gamblers and couriers.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Marseille to Monaco and Genoa",
+    "pts": [
+     [
+      5.37,
+      43.3
+     ],
+     [
+      5.93,
+      43.12
+     ],
+     [
+      7.27,
+      43.7
+     ],
+     [
+      7.42,
+      43.73
+     ],
+     [
+      7.56,
+      43.862
+     ],
+     [
+      8.643,
+      44.425
+     ],
+     [
+      8.842,
+      44.45
+     ],
+     [
+      8.93,
+      44.41
+     ]
+    ],
+    "side": "france",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-spain-ne",
+    "notes": "Claude's placement: Broad Spanish track. Nothing that runs here can cross the Pyrenees without changing wheels, and Madrid likes it that way.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Madrid to Barcelona",
+    "pts": [
+     [
+      -3.7,
+      40.42
+     ],
+     [
+      -0.88,
+      41.65
+     ],
+     [
+      2.17,
+      41.39
+     ]
+    ],
+    "side": "spain",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-spain-s",
+    "notes": "Claude's placement: Tanks from Sevilla, sherry from Cádiz, and cement for Morocco at the end of the line.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Madrid to the south",
+    "pts": [
+     [
+      -3.7,
+      40.42
+     ],
+     [
+      -5.99,
+      37.39
+     ],
+     [
+      -6.29,
+      36.53
+     ],
+     [
+      -5.45,
+      36.13
+     ]
+    ],
+    "side": "spain",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 110,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-spain-e",
+    "notes": "Claude's placement: Runs in sight of the sea for most of its length, which the Compact navy has noticed.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: the Spanish coast line",
+    "pts": [
+     [
+      2.17,
+      41.39
+     ],
+     [
+      1.014,
+      41.087
+     ],
+     [
+      0.067,
+      40.263
+     ],
+     [
+      -0.38,
+      39.47
+     ],
+     [
+      -0.48,
+      38.35
+     ],
+     [
+      -1.13,
+      37.99
+     ],
+     [
+      -0.98,
+      37.62
+     ]
+    ],
+    "side": "spain",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-spain-n",
+    "notes": "Claude's placement: Ore and steel. The busiest freight line in Iberia.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Madrid to Bilbao",
+    "pts": [
+     [
+      -3.7,
+      40.42
+     ],
+     [
+      -4.72,
+      41.65
+     ],
+     [
+      -2.93,
+      43.26
+     ]
+    ],
+    "side": "spain",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 106,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-lisbon",
+    "notes": "Claude's placement: Cut in the civil war and patched with French rails, so it changes sound halfway.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Lisbon to Porto",
+    "pts": [
+     [
+      -9.14,
+      38.72
+     ],
+     [
+      -8.61,
+      41.15
+     ],
+     [
+      -8.72,
+      42.24
+     ]
+    ],
+    "side": "other",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 128,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-iberia",
+    "notes": "Claude's placement: Open on paper. Trains stop at the border and the passengers walk across with their luggage.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Lisbon to Madrid",
+    "pts": [
+     [
+      -9.14,
+      38.72
+     ],
+     [
+      -6.97,
+      38.88
+     ],
+     [
+      -3.7,
+      40.42
+     ]
+    ],
+    "side": "other",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-vienna",
+    "notes": "Claude's placement: The Danube states' main line. Type 9 hulls go down it on flat wagons.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Budapest to Vienna",
+    "pts": [
+     [
+      19.04,
+      47.5
+     ],
+     [
+      17.11,
+      48.14
+     ],
+     [
+      16.37,
+      48.2
+     ],
+     [
+      14.29,
+      48.3
+     ],
+     [
+      11.58,
+      48.14
+     ]
+    ],
+    "side": "other",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 118,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-hungary",
+    "notes": "Claude's placement: Greater Hungary's railway into its share of Transylvania. Handsome stations, and not very much freight.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: the Hungarian plain",
+    "pts": [
+     [
+      19.04,
+      47.5
+     ],
+     [
+      20.2,
+      47.17
+     ],
+     [
+      21.92,
+      47.05
+     ],
+     [
+      23.6,
+      46.77
+     ]
+    ],
+    "side": "other",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 120,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-szeged",
+    "notes": "Claude's placement: Shut in the Hungary war and opened again by the same engineers who had blown it up.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Budapest to Belgrade",
+    "pts": [
+     [
+      19.04,
+      47.5
+     ],
+     [
+      20.15,
+      46.25
+     ],
+     [
+      19.84,
+      45.26
+     ],
+     [
+      20.46,
+      44.79
+     ]
+    ],
+    "side": "other",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-izmir",
+    "notes": "Claude's placement: Figs, tobacco and conscripts. It was the first line Turkey rebuilt with its own hands.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: İzmir to Bursa and Aydın",
+    "pts": [
+     [
+      27.84,
+      37.85
+     ],
+     [
+      27.14,
+      38.42
+     ],
+     [
+      27.43,
+      38.62
+     ],
+     [
+      27.89,
+      39.65
+     ],
+     [
+      29.06,
+      40.19
+     ]
+    ],
+    "side": "turkey",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 110,
+   "to": 199,
+   "entity": {
+    "id": "infra-rail-samsun",
+    "notes": "Claude's placement: The plateau's way to the Black Sea. In the 140s it carries more crates than the wheat explains.",
+    "persistent": true,
+    "category": "rail",
+    "label": "Rail: Ankara to Kayseri and Samsun",
+    "pts": [
+     [
+      32.85,
+      39.93
+     ],
+     [
+      35.49,
+      38.73
+     ],
+     [
+      36.33,
+      41.28
+     ]
+    ],
+    "side": "turkey",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 120,
+   "to": 199,
+   "entity": {
+    "id": "infra-canal",
+    "notes": "From Elara: The Compact pays to repair the canal so boats can pass safely between the two seas. It also joins north and south Greece by water. In the 120s crews are still clearing slides. By the 130s the coast steamers use it daily, by Claude's guess.",
+    "persistent": true,
+    "category": "crossing",
+    "name": "The Corinth canal",
+    "lon": 22.985,
+    "lat": 37.935,
+    "tier": 2,
+    "faction": "greece",
+    "subtype": "water",
+    "reviewStatus": "canon",
+    "reviewBy": "user"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 120,
+   "to": 199,
+   "entity": {
+    "id": "infra-council",
+    "notes": "From Elara, position guessed by Claude: Greece is two peers, not one state. The north is the closer ally, and the south keeps its own traders and local leaders. They now share a council where the Compact and Crete also sit, and keep a consulate in each other's cores, so quarrels don't start from misunderstandings.",
+    "persistent": true,
+    "category": "site",
+    "name": "The common council at Korinth",
+    "lon": 22.9,
+    "lat": 37.9,
+    "tier": 2,
+    "faction": "greece",
+    "subtype": "seat",
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 120,
+   "to": 199,
+   "entity": {
+    "id": "infra-lamia",
+    "notes": "From Elara: The Compact's main northern port area, spread over several sites round the gulf. An old straight road leads from here to Albania. It sits behind the front and develops the country around it.",
+    "persistent": true,
+    "category": "base",
+    "name": "Lamia hub",
+    "lon": 22.45,
+    "lat": 38.93,
+    "tier": 2,
+    "faction": "compact",
+    "reviewStatus": "canon",
+    "reviewBy": "user"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 121,
+   "to": 199,
+   "entity": {
+    "id": "infra-stylida",
+    "notes": "Claude's placement: The harbour that belongs to Lamia, sheltered behind Euboea. Warehouses first, then a town that didn't exist before.",
+    "persistent": true,
+    "category": "site",
+    "name": "Stylida deep-water quay",
+    "lon": 22.63,
+    "lat": 38.87,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "port",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 122,
+   "to": 199,
+   "entity": {
+    "id": "infra-southbase",
+    "notes": "From Elara, position guessed by Claude: Two naval bases were leased from Greece without an end date, one north and one south, so a carrier can be stationed there. Claude put the southern one in the Laconian gulf.",
+    "persistent": true,
+    "category": "base",
+    "name": "Southern leased base",
+    "lon": 22.95,
+    "lat": 36.75,
+    "tier": 3,
+    "faction": "compact",
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-piraeus",
+    "notes": "Claude's placement: The biggest civilian harbour in the Aegean. Three basins: one for grain, one for islands, and one nobody asks about.",
+    "persistent": true,
+    "category": "site",
+    "name": "Piraeus",
+    "lon": 23.62,
+    "lat": 37.94,
+    "tier": 2,
+    "faction": "greece",
+    "subtype": "port",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 111,
+   "to": 199,
+   "entity": {
+    "id": "infra-ithaki",
+    "notes": "From Elara: A new free port growing up as Pag becomes too tidy. Privateers with eastern ties, houses climbing the slopes, scrip in every till. The Compact lets it be, because it is easier to watch trade when it gathers in one place.",
+    "persistent": true,
+    "category": "site",
+    "name": "Ithaki free port",
+    "lon": 20.67,
+    "lat": 38.43,
+    "tier": 2,
+    "faction": "greece",
+    "subtype": "port",
+    "reviewStatus": "canon",
+    "reviewBy": "user"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 126,
+   "to": 199,
+   "entity": {
+    "id": "infra-leave",
+    "notes": "From Elara, position guessed by Claude: High-security penal men who serve three years in the deep desert with honour get three months on a Greek island. Claude chose Ikaria: hot springs, goats and no harbour police.",
+    "persistent": true,
+    "category": "site",
+    "name": "The leave island",
+    "lon": 26.13,
+    "lat": 37.6,
+    "tier": 3,
+    "faction": "greece",
+    "subtype": "neut",
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 138,
+   "to": 199,
+   "entity": {
+    "id": "infra-yogurt",
+    "notes": "From Elara, position guessed by Claude: Greek yogurt is one of the country's fastest growing exports, thanks to the pizza and fried fish plate in every Compact town. Demand runs ahead of supply. Elara set the boom around 156.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Thessalian dairies",
+    "lon": 22.25,
+    "lat": 39.5,
+    "tier": 3,
+    "faction": "greece",
+    "subtype": "grain",
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 122,
+   "to": 199,
+   "entity": {
+    "id": "infra-igoumenitsa",
+    "notes": "Claude's placement: The Compact's quick door into western Greece, an hour from Corfu. Mostly lorries, and priests on their way to a wedding.",
+    "persistent": true,
+    "category": "site",
+    "name": "Igoumenitsa landing",
+    "lon": 20.26,
+    "lat": 39.5,
+    "tier": 3,
+    "faction": "greece",
+    "subtype": "port",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-syros",
+    "notes": "Claude's placement: Wooden hulls built on the beach by eye. The Compact sends apprentices here to learn what the drawings leave out.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Syros boatyards",
+    "lon": 24.94,
+    "lat": 37.44,
+    "tier": 3,
+    "faction": "greece",
+    "subtype": "yard",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 124,
+   "to": 199,
+   "entity": {
+    "id": "infra-elefsina",
+    "notes": "Claude's placement: Cement, a rolling mill and a repair slip. The first Greek factory where the shift whistle is louder than the church.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Eleusis works",
+    "lon": 23.54,
+    "lat": 38.04,
+    "tier": 3,
+    "faction": "greece",
+    "subtype": "iron",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 104,
+   "to": 199,
+   "entity": {
+    "id": "infra-lavrio",
+    "notes": "Claude's placement: Galleries first cut before anyone wrote history. The lead goes into batteries, the silver into mirrors and contacts.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Lavrio silver and lead",
+    "lon": 24.05,
+    "lat": 37.71,
+    "tier": 3,
+    "faction": "greece",
+    "subtype": "cu",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 130,
+   "to": 199,
+   "entity": {
+    "id": "infra-distomo",
+    "notes": "Claude's placement: Red hills under a sacred mountain. Good aluminium ore is scarce, so three buyers keep offices in one small village.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Parnassus bauxite",
+    "lon": 22.62,
+    "lat": 38.4,
+    "tier": 3,
+    "faction": "greece",
+    "subtype": "bx",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 122,
+   "to": 199,
+   "entity": {
+    "id": "infra-ptolemaida",
+    "notes": "Claude's placement: Brown coal and a power station whose glow the shepherds steer by.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Ptolemaida lignite pits",
+    "lon": 21.7,
+    "lat": 40.5,
+    "tier": 3,
+    "faction": "greece",
+    "subtype": "coal",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-naxos",
+    "notes": "Claude's placement: Grinding stone for half the workshops of the Mediterranean. Lenses made at the Compact's glassworks start here.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Naxos emery",
+    "lon": 25.5,
+    "lat": 37.13,
+    "tier": 3,
+    "faction": "greece",
+    "subtype": "cem",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-kalymnos",
+    "notes": "Claude's placement: Some of the best divers alive. The salvage school at Taranto hires them, and the navy asks what else they saw down there.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Kalymnos sponge divers",
+    "lon": 26.98,
+    "lat": 36.95,
+    "tier": 3,
+    "faction": "greece",
+    "subtype": "fish",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-kalamata-oil",
+    "notes": "Claude's placement: Every family has trees, and every family's oil is the best.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Kalamata oil and figs",
+    "lon": 22.08,
+    "lat": 37.06,
+    "tier": 3,
+    "faction": "greece",
+    "subtype": "grain",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-metsovo",
+    "notes": "Claude's placement: The old high road over the Pindus. In winter the village runs its own snow crew and charges by the axle.",
+    "persistent": true,
+    "category": "crossing",
+    "name": "Metsovo pass",
+    "lon": 21.18,
+    "lat": 39.78,
+    "tier": 3,
+    "faction": "greece",
+    "subtype": "pass",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-thermopylae",
+    "notes": "Claude's placement: The coast has moved and the pass is wide now. The army still draws it as narrow on the exercise maps, out of respect.",
+    "persistent": true,
+    "category": "crossing",
+    "name": "Thermopylae road",
+    "lon": 22.54,
+    "lat": 38.8,
+    "tier": 3,
+    "faction": "greece",
+    "subtype": "pass",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-athos",
+    "notes": "Claude's placement: Monks, forests and libraries that never closed. Neither Greeks nor Turks nor the Compact put soldiers here. A Brotherhood reader is allowed in once a year, with clean hands.",
+    "persistent": true,
+    "category": "site",
+    "name": "Mount Athos",
+    "lon": 24.25,
+    "lat": 40.2,
+    "tier": 3,
+    "faction": "other",
+    "subtype": "neut",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 115,
+   "to": 199,
+   "entity": {
+    "id": "infra-tatoi",
+    "notes": "From Elara, position guessed by Claude: About 1,200 older Compact aircraft were sold to Greece around 115. Claude puts the main school here, with fighter boys and mail pilots sharing one canteen.",
+    "persistent": true,
+    "category": "airfield",
+    "name": "Athens: Tatoi",
+    "lon": 23.78,
+    "lat": 38.11,
+    "tier": 3,
+    "faction": "greece",
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-rion",
+    "notes": "Claude's placement: Flat ferries across the mouth of the gulf, every half hour. On feast days the queue is a fair of its own.",
+    "persistent": true,
+    "category": "crossing",
+    "name": "Rion ferry",
+    "lon": 21.78,
+    "lat": 38.31,
+    "tier": 3,
+    "faction": "greece",
+    "subtype": "water",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-karst",
+    "notes": "From Elara, position guessed by Claude: Long-keeping fats and food stacked in cool caves and rotated over years. The goal is about a million tonnes. Food works nearby turn the oldest stock into rations.",
+    "persistent": true,
+    "category": "depot",
+    "name": "Karst cave stores",
+    "lon": 14.02,
+    "lat": 45.78,
+    "tier": 2,
+    "faction": "compact",
+    "subtype": "depot",
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-meza",
+    "notes": "From Elara: The first and largest of the great market halls, begun in the 70s. Partly inside the mountain, with columns, bridges and levels over levels. It feels more like a lost temple than a market.",
+    "persistent": true,
+    "category": "site",
+    "name": "The Ljubljana Meza",
+    "lon": 14.55,
+    "lat": 46.07,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "ind",
+    "reviewStatus": "canon",
+    "reviewBy": "user"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 130,
+   "to": 199,
+   "entity": {
+    "id": "infra-serima",
+    "notes": "From Elara, position guessed by Claude: A market hall with granite supports, solar chimneys and cold mountain air on the hottest days. Roof shops 45 metres up. Claude put it at Rijeka.",
+    "persistent": true,
+    "category": "site",
+    "name": "Serima Colonnade House",
+    "lon": 14.48,
+    "lat": 45.36,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "ind",
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 110,
+   "to": 199,
+   "entity": {
+    "id": "infra-herald",
+    "notes": "Claude's placement: The Compact loves radio theatre, says Elara, and families switch on at breakfast. This is one of the studios, in a Trieste backstreet. The rain is a tray of dried peas.",
+    "persistent": true,
+    "category": "site",
+    "name": "Radio theatre house",
+    "lon": 13.8,
+    "lat": 45.67,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "signals",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-sardines",
+    "notes": "Claude's placement: Tins stamped with a leaping fish. Soldiers trade two of these for three of any other kind.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Vis sardine sheds",
+    "lon": 16.18,
+    "lat": 43.06,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "fish",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 118,
+   "to": 199,
+   "entity": {
+    "id": "infra-tuna",
+    "notes": "Claude's placement: Nets as large as a village, set in the same place every May.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Favignana tuna works",
+    "lon": 12.33,
+    "lat": 37.93,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "fish",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-salt-trapani",
+    "notes": "Claude's placement: Windmills and white heaps under tiles. The fleet's salted meat depends on it.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Trapani salt pans",
+    "lon": 12.5,
+    "lat": 37.95,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "salt",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 112,
+   "to": 199,
+   "entity": {
+    "id": "infra-carrara",
+    "notes": "Claude's placement: White stone for Tripoli's new avenues. The offcuts pave half the Ligurian coast.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Carrara quarries",
+    "lon": 10.13,
+    "lat": 44.09,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "cem",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 112,
+   "to": 199,
+   "entity": {
+    "id": "infra-hemp",
+    "notes": "Claude's placement: Cloth, rope, tents and fibre for concrete. New jackets from here can stand up without anyone in them.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Vojvodina hemp mills",
+    "lon": 19.6,
+    "lat": 45.55,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "wood",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 122,
+   "to": 199,
+   "entity": {
+    "id": "infra-plastic",
+    "notes": "Claude's placement: Old-world plastic by the shipload, washed, baled and sent for gasification. It smells sweet when it rains.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Naples plastic yards",
+    "lon": 14.33,
+    "lat": 40.82,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "chem",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 118,
+   "to": 199,
+   "entity": {
+    "id": "infra-silo-bari",
+    "notes": "Claude's placement: Forty concrete towers. When they are full the price of bread in Zagreb falls a little.",
+    "persistent": true,
+    "category": "depot",
+    "name": "Bari grain silos",
+    "lon": 16.83,
+    "lat": 41.13,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "depot",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 140,
+   "to": 199,
+   "entity": {
+    "id": "infra-hydro-iron",
+    "notes": "Claude's placement: Turbines in a side channel, not across the whole river, so the barges and gunboats keep moving.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Iron Gates power works",
+    "lon": 22.53,
+    "lat": 44.67,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "pow",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 110,
+   "to": 199,
+   "entity": {
+    "id": "infra-hydro-neretva",
+    "notes": "Claude's placement: Three small dams and a cable to the Mostar bauxite.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Neretva dams",
+    "lon": 17.76,
+    "lat": 43.65,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "pow",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 104,
+   "to": 199,
+   "entity": {
+    "id": "infra-hydro-drava",
+    "notes": "Claude's placement: A flight of low dams above Maribor. They light the workshops and drown nobody's village, which took ten years to design.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Drava power stairs",
+    "lon": 15.6,
+    "lat": 46.55,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "pow",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 122,
+   "to": 199,
+   "entity": {
+    "id": "infra-esna",
+    "notes": "Claude's placement: Holds the river a few metres higher so the upper valley gets a second harvest. The gatekeeper is a more important man than the mayor.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Esna barrage",
+    "lon": 32.55,
+    "lat": 25.3,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "pow",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 118,
+   "to": 199,
+   "entity": {
+    "id": "infra-apulia",
+    "notes": "Claude's placement: An old tunnel carries mountain spring water to the dry heel of Italy. The Compact repaired it and is still thanked for it.",
+    "persistent": true,
+    "category": "site",
+    "name": "Apulian water tunnel",
+    "lon": 15.95,
+    "lat": 40.95,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "ind",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 128,
+   "to": 199,
+   "entity": {
+    "id": "infra-wells-hasawnah",
+    "notes": "Claude's placement: Hundreds of pre-Fall wells into water older than people. Pipes tall enough to walk in run north to Tripoli. About one in five works again.",
+    "persistent": true,
+    "category": "site",
+    "name": "Hasawnah wellfield",
+    "lon": 14.2,
+    "lat": 28.6,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "ind",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 136,
+   "to": 199,
+   "entity": {
+    "id": "infra-wells-sarir",
+    "notes": "Claude's placement: The eastern field of the old world's great pipe, feeding Benghazi and the coast railway. The engineers know the water doesn't come back, and the report saying so has been read.",
+    "persistent": true,
+    "category": "site",
+    "name": "Sarir wellfield",
+    "lon": 21.6,
+    "lat": 27.7,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "ind",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 122,
+   "to": 199,
+   "entity": {
+    "id": "infra-golden",
+    "notes": "From Elara, position guessed by Claude: A private oil boom town with a proper brick and stone centre and dear imported wood. Its informal mayor is tolerated, because business should grow outside the strategic areas too.",
+    "persistent": true,
+    "category": "place",
+    "name": "The golden city",
+    "lon": 17.9,
+    "lat": 29.2,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "wider",
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 118,
+   "to": 199,
+   "entity": {
+    "id": "infra-naples",
+    "notes": "From the older project files: The only great harbour between Messina and Rome. The city knows its value and bargains accordingly.",
+    "persistent": true,
+    "category": "site",
+    "name": "Naples harbour",
+    "lon": 14.27,
+    "lat": 40.84,
+    "tier": 2,
+    "faction": "compact",
+    "subtype": "port",
+    "reviewStatus": "canon",
+    "reviewBy": "co-author"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 120,
+   "to": 199,
+   "entity": {
+    "id": "infra-manfredonia",
+    "notes": "From Elara, position guessed by Claude: Where cargo from Pula leaves the water and takes the train to Salerno.",
+    "persistent": true,
+    "category": "site",
+    "name": "Manfredonia transfer quay",
+    "lon": 15.93,
+    "lat": 41.62,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "port",
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 120,
+   "to": 199,
+   "entity": {
+    "id": "infra-salerno",
+    "notes": "From Elara, position guessed by Claude: Where it goes back to sea. Cranes on one side of the shed, wagons on the other, and nobody stops for lunch.",
+    "persistent": true,
+    "category": "site",
+    "name": "Salerno transfer quay",
+    "lon": 14.75,
+    "lat": 40.67,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "port",
+    "reviewStatus": "canon",
+    "reviewBy": "user",
+    "reviewNote": "The thing is from Elara, the position is a guess"
+   }
+  },
+  {
+   "kind": "node",
+   "from": 112,
+   "to": 199,
+   "entity": {
+    "id": "infra-ploce",
+    "notes": "Claude's placement: Marsh, mosquitoes and Bosnian timber. The end of the narrow line.",
+    "persistent": true,
+    "category": "site",
+    "name": "Ploče harbour",
+    "lon": 17.43,
+    "lat": 43.05,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "port",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 128,
+   "to": 199,
+   "entity": {
+    "id": "infra-raslanuf",
+    "notes": "Claude's placement: A long pier into shallow water. Tankers load by hose and leave before the wind turns.",
+    "persistent": true,
+    "category": "site",
+    "name": "Ras Lanuf crude jetty",
+    "lon": 18.58,
+    "lat": 30.52,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "port",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 130,
+   "to": 199,
+   "entity": {
+    "id": "infra-khoms",
+    "notes": "Claude's placement: Relief port for crowded Tripoli, next to a Roman city that stands in the sand and is better built than either.",
+    "persistent": true,
+    "category": "site",
+    "name": "Khoms harbour",
+    "lon": 14.27,
+    "lat": 32.66,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "port",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 126,
+   "to": 199,
+   "entity": {
+    "id": "infra-haifa",
+    "notes": "Claude's placement: Oranges, soap and pilgrims. Four flags in the harbour and one very tired harbourmaster.",
+    "persistent": true,
+    "category": "site",
+    "name": "Haifa anchorage",
+    "lon": 35.0,
+    "lat": 32.83,
+    "tier": 3,
+    "faction": "other",
+    "subtype": "port",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 134,
+   "to": 199,
+   "entity": {
+    "id": "infra-safaga",
+    "notes": "Claude's placement: Phosphate out, Red Sea coral and gossip in.",
+    "persistent": true,
+    "category": "site",
+    "name": "Safaga phosphate quay",
+    "lon": 33.94,
+    "lat": 26.73,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "port",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 136,
+   "to": 199,
+   "entity": {
+    "id": "infra-sulina",
+    "notes": "Claude's placement: The Danube's front door moves every spring. No ship goes in without a pilot, and the pilots are three families.",
+    "persistent": true,
+    "category": "site",
+    "name": "Sulina pilot station",
+    "lon": 29.65,
+    "lat": 45.15,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "port",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 142,
+   "to": 199,
+   "entity": {
+    "id": "infra-odessa-silo",
+    "notes": "Claude's placement: First civilian ships since the coast was taken. They bring seed and carry away vodka.",
+    "persistent": true,
+    "category": "depot",
+    "name": "Odessa grain quay",
+    "lon": 30.76,
+    "lat": 46.49,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "depot",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 104,
+   "to": 199,
+   "entity": {
+    "id": "infra-lazaret",
+    "notes": "Claude's placement: Ships from fever ports wait ten days here. The city did it first six hundred years ago, and never threw away the rules.",
+    "persistent": true,
+    "category": "site",
+    "name": "Dubrovnik quarantine house",
+    "lon": 18.12,
+    "lat": 42.64,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "neut",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 112,
+   "to": 199,
+   "entity": {
+    "id": "infra-leixoes",
+    "notes": "Claude's placement: French convoys unload here for Oporto, paid in scrip.",
+    "persistent": true,
+    "category": "site",
+    "name": "Leixões harbour",
+    "lon": -8.7,
+    "lat": 41.18,
+    "tier": 3,
+    "faction": "other",
+    "subtype": "port",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 112,
+   "to": 199,
+   "entity": {
+    "id": "infra-light-otranto",
+    "notes": "Claude's placement: Eastern tip of Italy. On clear nights the keeper can see Albania's lamps.",
+    "persistent": true,
+    "category": "site",
+    "name": "Otranto light",
+    "lon": 18.52,
+    "lat": 40.11,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "signals",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-light-palagruza",
+    "notes": "Claude's placement: A rock in the middle of the Adriatic with a tower, two keepers and one cat. The cat is on the payroll.",
+    "persistent": true,
+    "category": "site",
+    "name": "Palagruža light",
+    "lon": 16.26,
+    "lat": 42.39,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "signals",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 120,
+   "to": 199,
+   "entity": {
+    "id": "infra-light-matapan",
+    "notes": "Claude's placement: Southern end of Greece. Ships going round because the canal is shut set their clocks by it.",
+    "persistent": true,
+    "category": "site",
+    "name": "Cape Matapan light",
+    "lon": 22.48,
+    "lat": 36.39,
+    "tier": 3,
+    "faction": "greece",
+    "subtype": "signals",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 122,
+   "to": 199,
+   "entity": {
+    "id": "infra-light-lampedusa",
+    "notes": "Claude's placement: Half lighthouse, half listening post. Sponge boats shelter under it.",
+    "persistent": true,
+    "category": "site",
+    "name": "Lampedusa light",
+    "lon": 12.62,
+    "lat": 35.52,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "signals",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 126,
+   "to": 199,
+   "entity": {
+    "id": "infra-light-pharos",
+    "notes": "Claude's placement: Built from old harbour stone near where the ancient one stood. The city wanted it taller.",
+    "persistent": true,
+    "category": "site",
+    "name": "The Alexandria light",
+    "lon": 29.885,
+    "lat": 31.214,
+    "tier": 3,
+    "faction": "compact",
+    "subtype": "signals",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 118,
+   "to": 199,
+   "entity": {
+    "id": "infra-air-rome",
+    "notes": "Claude's placement: Mail, consuls and wine. The city runs the tower itself and is proud of it.",
+    "persistent": true,
+    "category": "airfield",
+    "name": "Rome: Ciampino",
+    "lon": 12.59,
+    "lat": 41.8,
+    "tier": 3,
+    "faction": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 120,
+   "to": 199,
+   "entity": {
+    "id": "infra-air-naples",
+    "notes": "Claude's placement: One runway between two hills and a volcano.",
+    "persistent": true,
+    "category": "airfield",
+    "name": "Naples: Capodichino",
+    "lon": 14.29,
+    "lat": 40.88,
+    "tier": 3,
+    "faction": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 118,
+   "to": 199,
+   "entity": {
+    "id": "infra-air-bari",
+    "notes": "Claude's placement: Cargo planes for Albania and Greece, day and night.",
+    "persistent": true,
+    "category": "airfield",
+    "name": "Bari: Palese",
+    "lon": 16.76,
+    "lat": 41.14,
+    "tier": 3,
+    "faction": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 108,
+   "to": 199,
+   "entity": {
+    "id": "infra-air-zagreb",
+    "notes": "Claude's placement: Grass until 125, concrete after. Crop dusters share it with the militia.",
+    "persistent": true,
+    "category": "airfield",
+    "name": "Zagreb field",
+    "lon": 16.07,
+    "lat": 45.74,
+    "tier": 3,
+    "faction": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 116,
+   "to": 199,
+   "entity": {
+    "id": "infra-air-sarajevo",
+    "notes": "Claude's placement: Fog closes it one morning in three. The mail then goes by the narrow line, and often arrives first.",
+    "persistent": true,
+    "category": "airfield",
+    "name": "Sarajevo field",
+    "lon": 18.33,
+    "lat": 43.82,
+    "tier": 3,
+    "faction": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 118,
+   "to": 199,
+   "entity": {
+    "id": "infra-air-durres",
+    "notes": "Claude's placement: The company's own field. Visitors sign a book.",
+    "persistent": true,
+    "category": "airfield",
+    "name": "Durrës: Eastwater strip",
+    "lon": 19.52,
+    "lat": 41.36,
+    "tier": 3,
+    "faction": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-riotinto",
+    "notes": "Claude's placement: A red river and a red hole in the ground. It pays for a fair part of Spain's rifles.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Río Tinto copper",
+    "lon": -6.6,
+    "lat": 37.7,
+    "tier": 3,
+    "faction": "spain",
+    "subtype": "cu",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-almaden",
+    "notes": "Claude's placement: The rival to Idrija. Both sides need mercury for detonators, and both know who else has it.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Almadén mercury",
+    "lon": -4.83,
+    "lat": 38.78,
+    "tier": 3,
+    "faction": "spain",
+    "subtype": "chem",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 126,
+   "to": 199,
+   "entity": {
+    "id": "infra-sagunto",
+    "notes": "Claude's placement: New Spanish steel by the sea, in reach of ships. It is the kind of thing planners circle in pencil.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Sagunto blast furnaces",
+    "lon": -0.22,
+    "lat": 39.66,
+    "tier": 3,
+    "faction": "spain",
+    "subtype": "iron",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 110,
+   "to": 199,
+   "entity": {
+    "id": "infra-panasqueira",
+    "notes": "Claude's placement: Tungsten for hard shells. Three foreign buyers live in the one hotel and never sit together.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Panasqueira tungsten",
+    "lon": -7.75,
+    "lat": 40.15,
+    "tier": 3,
+    "faction": "other",
+    "subtype": "iron",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-creusot",
+    "notes": "Claude's placement: French guns, locomotives and quiet pride.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Le Creusot",
+    "lon": 4.42,
+    "lat": 46.8,
+    "tier": 3,
+    "faction": "france",
+    "subtype": "arms",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 112,
+   "to": 199,
+   "entity": {
+    "id": "infra-grenoble",
+    "notes": "Claude's placement: Power from the Alps. France's best electrical engineers, and the ones the Compact would most like to meet.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Grenoble hydro works",
+    "lon": 5.72,
+    "lat": 45.19,
+    "tier": 3,
+    "faction": "france",
+    "subtype": "pow",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 110,
+   "to": 199,
+   "entity": {
+    "id": "infra-chrome",
+    "notes": "Claude's placement: Chrome for hard steel. Turkey sells to everyone and keeps a list. In the 140s some of it goes north toward the Host.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Fethiye chrome",
+    "lon": 29.12,
+    "lat": 36.65,
+    "tier": 3,
+    "faction": "turkey",
+    "subtype": "iron",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-soma",
+    "notes": "Claude's placement: Feeds İzmir's furnaces and Bursa's looms.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Soma coal",
+    "lon": 27.6,
+    "lat": 39.19,
+    "tier": 3,
+    "faction": "turkey",
+    "subtype": "coal",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-izmit",
+    "notes": "Claude's placement: Out of gun range at the end of its gulf, which is why it is still there.",
+    "persistent": true,
+    "category": "industry",
+    "name": "İzmit naval yard",
+    "lon": 29.93,
+    "lat": 40.75,
+    "tier": 3,
+    "faction": "turkey",
+    "subtype": "yard",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "node",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-nikopol",
+    "notes": "Claude's placement: The Host's steel needs it. It lies just across the river from people who know that.",
+    "persistent": true,
+    "category": "industry",
+    "name": "Nikopol manganese",
+    "lon": 34.4,
+    "lat": 47.57,
+    "tier": 3,
+    "faction": "plan",
+    "subtype": "iron",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 104,
+   "to": 199,
+   "entity": {
+    "id": "infra-sea-adriatic",
+    "notes": "Claude's placement: Twice a week in each direction. Brides, mail, goats and the newspaper two days late.",
+    "persistent": true,
+    "category": "route",
+    "subtype": "sea",
+    "label": "The Adriatic coast steamer",
+    "pts": [
+     [
+      13.77,
+      45.65
+     ],
+     [
+      13.435,
+      45.513
+     ],
+     [
+      13.649,
+      44.962
+     ],
+     [
+      13.801,
+      44.85
+     ],
+     [
+      13.85,
+      44.87
+     ],
+     [
+      13.969,
+      44.675
+     ],
+     [
+      15.23,
+      44.12
+     ],
+     [
+      15.388,
+      43.975
+     ],
+     [
+      15.434,
+      43.925
+     ],
+     [
+      15.632,
+      43.587
+     ],
+     [
+      16.166,
+      43.438
+     ],
+     [
+      16.44,
+      43.51
+     ],
+     [
+      16.38,
+      43.325
+     ],
+     [
+      16.334,
+      43.138
+     ],
+     [
+      16.685,
+      42.875
+     ],
+     [
+      18.028,
+      42.6
+     ],
+     [
+      18.09,
+      42.65
+     ],
+     [
+      19.34,
+      41.35
+     ],
+     [
+      19.417,
+      41.312
+     ],
+     [
+      19.45,
+      41.32
+     ],
+     [
+      19.218,
+      40.413
+     ],
+     [
+      19.936,
+      39.812
+     ],
+     [
+      19.951,
+      39.8
+     ],
+     [
+      19.936,
+      39.65
+     ],
+     [
+      19.92,
+      39.62
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 110,
+   "to": 199,
+   "entity": {
+    "id": "infra-sea-ancona",
+    "notes": "Claude's placement: One night at sea. Traders sleep on their sacks.",
+    "persistent": true,
+    "category": "route",
+    "subtype": "sea",
+    "label": "Ancona–Split ferry",
+    "pts": [
+     [
+      13.51,
+      43.62
+     ],
+     [
+      13.603,
+      43.688
+     ],
+     [
+      16.258,
+      43.438
+     ],
+     [
+      16.44,
+      43.51
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 118,
+   "to": 199,
+   "entity": {
+    "id": "infra-sea-naples-palermo",
+    "notes": "Claude's placement: Leaves at eight with an orchestra of three. In bad weather, one.",
+    "persistent": true,
+    "category": "route",
+    "subtype": "sea",
+    "label": "Naples–Palermo night boat",
+    "pts": [
+     [
+      14.25,
+      40.85
+     ],
+     [
+      13.36,
+      38.12
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 116,
+   "to": 199,
+   "entity": {
+    "id": "infra-sea-sardinia",
+    "notes": "Claude's placement: Miners going over, cheese coming back.",
+    "persistent": true,
+    "category": "route",
+    "subtype": "sea",
+    "label": "Civitavecchia–Olbia boat",
+    "pts": [
+     [
+      11.8,
+      42.09
+     ],
+     [
+      9.727,
+      40.962
+     ],
+     [
+      9.5,
+      40.92
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 112,
+   "to": 199,
+   "entity": {
+    "id": "infra-sea-livorno",
+    "notes": "Claude's placement: Italian fruit, Corsican timber, and letters France pretends not to read.",
+    "persistent": true,
+    "category": "route",
+    "subtype": "sea",
+    "label": "Livorno–Bastia packet",
+    "pts": [
+     [
+      10.31,
+      43.55
+     ],
+     [
+      9.635,
+      42.775
+     ],
+     [
+      9.45,
+      42.7
+     ]
+    ],
+    "side": "france",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-sea-marseille",
+    "notes": "Claude's placement: The pride of the French merchant fleet. It keeps its lights on, so nobody can claim a mistake.",
+    "persistent": true,
+    "category": "route",
+    "subtype": "sea",
+    "label": "Marseille–Algiers mail",
+    "pts": [
+     [
+      5.37,
+      43.3
+     ],
+     [
+      3.73,
+      40.013
+     ],
+     [
+      3.06,
+      36.75
+     ]
+    ],
+    "side": "france",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-sea-ajaccio",
+    "notes": "Claude's placement: Conscripts and chestnuts.",
+    "persistent": true,
+    "category": "route",
+    "subtype": "sea",
+    "label": "Marseille–Ajaccio boat",
+    "pts": [
+     [
+      5.37,
+      43.3
+     ],
+     [
+      5.332,
+      43.163
+     ],
+     [
+      8.491,
+      41.913
+     ],
+     [
+      8.689,
+      41.875
+     ],
+     [
+      8.74,
+      41.93
+     ]
+    ],
+    "side": "france",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 118,
+   "to": 199,
+   "entity": {
+    "id": "infra-sea-milk",
+    "notes": "Claude's placement: Small private ships still run the old milk routes, says Elara. This one calls at ports nobody else visits, and carries whatever fits.",
+    "persistent": true,
+    "category": "route",
+    "subtype": "sea",
+    "label": "The western milk run",
+    "pts": [
+     [
+      13.85,
+      44.87
+     ],
+     [
+      14.091,
+      44.525
+     ],
+     [
+      17.9,
+      40.7
+     ],
+     [
+      18.12,
+      40.638
+     ],
+     [
+      18.577,
+      40.15
+     ],
+     [
+      18.364,
+      39.75
+     ],
+     [
+      17.83,
+      40.013
+     ],
+     [
+      17.128,
+      40.425
+     ],
+     [
+      17.24,
+      40.47
+     ],
+     [
+      17.128,
+      40.35
+     ],
+     [
+      17.219,
+      38.95
+     ],
+     [
+      15.29,
+      37.07
+     ],
+     [
+      15.373,
+      36.95
+     ],
+     [
+      14.51,
+      35.9
+     ],
+     [
+      14.61,
+      35.888
+     ],
+     [
+      14.488,
+      35.75
+     ],
+     [
+      12.748,
+      35.513
+     ],
+     [
+      12.611,
+      35.487
+     ],
+     [
+      12.6,
+      35.5
+     ],
+     [
+      10.76,
+      34.74
+     ],
+     [
+      13.19,
+      32.89
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 130,
+   "to": 199,
+   "entity": {
+    "id": "infra-sea-canal",
+    "notes": "Claude's placement: From Patras up the gulf to the canal mouth. The pilots know every loose rock by name.",
+    "persistent": true,
+    "category": "route",
+    "subtype": "sea",
+    "label": "The canal steamer",
+    "pts": [
+     [
+      21.73,
+      38.25
+     ],
+     [
+      21.721,
+      38.288
+     ],
+     [
+      21.751,
+      38.312
+     ],
+     [
+      21.843,
+      38.362
+     ],
+     [
+      22.163,
+      38.312
+     ],
+     [
+      22.743,
+      38.075
+     ],
+     [
+      22.75,
+      38.03
+     ],
+     [
+      22.881,
+      38.0
+     ],
+     [
+      22.93,
+      37.94
+     ]
+    ],
+    "side": "greece",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 118,
+   "to": 199,
+   "entity": {
+    "id": "infra-sea-patras",
+    "notes": "Claude's placement: The yogurt boat. Kegs on ice go west and machine parts come east.",
+    "persistent": true,
+    "category": "route",
+    "subtype": "sea",
+    "label": "Patras–Brindisi ferry",
+    "pts": [
+     [
+      17.94,
+      40.63
+     ],
+     [
+      18.135,
+      40.7
+     ],
+     [
+      19.829,
+      39.875
+     ],
+     [
+      19.951,
+      39.8
+     ],
+     [
+      19.936,
+      39.65
+     ],
+     [
+      19.92,
+      39.62
+     ],
+     [
+      20.485,
+      39.05
+     ],
+     [
+      20.515,
+      38.525
+     ],
+     [
+      20.76,
+      38.525
+     ],
+     [
+      21.202,
+      38.263
+     ],
+     [
+      21.73,
+      38.25
+     ]
+    ],
+    "side": "greece",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-sea-islands",
+    "notes": "Claude's placement: Stops wherever someone lights a lamp on the quay.",
+    "persistent": true,
+    "category": "route",
+    "subtype": "sea",
+    "label": "Piraeus–Crete island boat",
+    "pts": [
+     [
+      23.62,
+      37.94
+     ],
+     [
+      24.315,
+      37.263
+     ],
+     [
+      24.971,
+      37.35
+     ],
+     [
+      24.971,
+      37.425
+     ],
+     [
+      24.94,
+      37.44
+     ],
+     [
+      25.017,
+      37.35
+     ],
+     [
+      25.002,
+      36.725
+     ],
+     [
+      25.109,
+      36.525
+     ],
+     [
+      25.43,
+      36.42
+     ],
+     [
+      25.292,
+      36.337
+     ],
+     [
+      25.14,
+      35.34
+     ]
+    ],
+    "side": "greece",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 128,
+   "to": 199,
+   "entity": {
+    "id": "infra-sea-aegean",
+    "notes": "Claude's placement: Started again after the war. For the first year it sailed behind a minesweeper.",
+    "persistent": true,
+    "category": "route",
+    "subtype": "sea",
+    "label": "The northern Aegean boat",
+    "pts": [
+     [
+      23.62,
+      37.94
+     ],
+     [
+      23.964,
+      37.6
+     ],
+     [
+      24.224,
+      37.675
+     ],
+     [
+      24.88,
+      38.138
+     ],
+     [
+      26.05,
+      38.37
+     ],
+     [
+      25.765,
+      38.575
+     ],
+     [
+      26.665,
+      38.987
+     ],
+     [
+      26.482,
+      39.288
+     ],
+     [
+      26.35,
+      39.2
+     ],
+     [
+      26.406,
+      39.438
+     ],
+     [
+      25.994,
+      39.45
+     ],
+     [
+      25.231,
+      39.788
+     ],
+     [
+      25.215,
+      39.875
+     ],
+     [
+      25.25,
+      39.9
+     ],
+     [
+      25.215,
+      39.862
+     ],
+     [
+      25.231,
+      39.8
+     ],
+     [
+      23.415,
+      39.913
+     ],
+     [
+      23.125,
+      40.1
+     ],
+     [
+      22.759,
+      40.487
+     ],
+     [
+      22.94,
+      40.64
+     ]
+    ],
+    "side": "greece",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 130,
+   "to": 199,
+   "entity": {
+    "id": "infra-sea-levant",
+    "notes": "Claude's placement: Pilgrims, silk, tobacco and people with two passports. Ends at Latakia, where all the roads meet.",
+    "persistent": true,
+    "category": "route",
+    "subtype": "sea",
+    "label": "The Levant line",
+    "pts": [
+     [
+      28.1,
+      36.3
+     ],
+     [
+      32.43,
+      34.78
+     ],
+     [
+      32.555,
+      34.638
+     ],
+     [
+      33.074,
+      34.525
+     ],
+     [
+      33.04,
+      34.68
+     ],
+     [
+      35.5,
+      33.89
+     ],
+     [
+      35.455,
+      33.9
+     ],
+     [
+      35.79,
+      35.52
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 118,
+   "to": 199,
+   "entity": {
+    "id": "infra-sea-egypt",
+    "notes": "Claude's placement: Slow, deep and never late enough to worry about. Many still carry sails and save the coal.",
+    "persistent": true,
+    "category": "route",
+    "subtype": "sea",
+    "label": "The Alexandria grain ships",
+    "pts": [
+     [
+      29.92,
+      31.2
+     ],
+     [
+      26.375,
+      35.212
+     ],
+     [
+      26.314,
+      35.375
+     ],
+     [
+      25.14,
+      35.34
+     ],
+     [
+      23.995,
+      36.087
+     ],
+     [
+      22.957,
+      36.087
+     ],
+     [
+      22.286,
+      36.513
+     ],
+     [
+      22.087,
+      36.987
+     ],
+     [
+      22.11,
+      37.04
+     ],
+     [
+      21.904,
+      36.675
+     ],
+     [
+      21.645,
+      36.7
+     ],
+     [
+      17.6,
+      39.6
+     ],
+     [
+      17.128,
+      40.45
+     ],
+     [
+      17.24,
+      40.47
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 122,
+   "to": 199,
+   "entity": {
+    "id": "infra-sea-cyrene",
+    "notes": "Claude's placement: Sheep north, cement south.",
+    "persistent": true,
+    "category": "route",
+    "subtype": "sea",
+    "label": "Benghazi–Crete boat",
+    "pts": [
+     [
+      20.07,
+      32.12
+     ],
+     [
+      20.088,
+      32.3
+     ],
+     [
+      23.659,
+      35.712
+     ],
+     [
+      23.873,
+      35.675
+     ],
+     [
+      24.02,
+      35.51
+     ]
+    ],
+    "side": "compact",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 130,
+   "to": 199,
+   "entity": {
+    "id": "infra-sea-blacksea",
+    "notes": "Claude's placement: Trade may pass the straits for a fee, warships may not. Every captain has a story about the inspectors' appetite.",
+    "persistent": true,
+    "category": "route",
+    "subtype": "sea",
+    "label": "The Black Sea trade lane",
+    "pts": [
+     [
+      28.98,
+      41.01
+     ],
+     [
+      29.122,
+      41.25
+     ],
+     [
+      28.7,
+      43.4
+     ],
+     [
+      28.71,
+      44.1
+     ],
+     [
+      28.65,
+      44.17
+     ],
+     [
+      28.74,
+      44.188
+     ],
+     [
+      30.037,
+      45.138
+     ],
+     [
+      30.846,
+      46.438
+     ],
+     [
+      30.73,
+      46.48
+     ]
+    ],
+    "side": "other",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-sea-samsun",
+    "notes": "Claude's placement: Hazelnuts, coal and timber, always in sight of land.",
+    "persistent": true,
+    "category": "route",
+    "subtype": "sea",
+    "label": "The Turkish coast lane",
+    "pts": [
+     [
+      28.98,
+      41.01
+     ],
+     [
+      30.739,
+      42.1
+     ],
+     [
+      34.768,
+      42.1
+     ],
+     [
+      35.088,
+      42.125
+     ],
+     [
+      35.272,
+      41.987
+     ],
+     [
+      35.15,
+      42.03
+     ],
+     [
+      36.126,
+      41.712
+     ],
+     [
+      36.33,
+      41.28
+     ]
+    ],
+    "side": "turkey",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 110,
+   "to": 199,
+   "entity": {
+    "id": "infra-sea-redsea",
+    "notes": "Claude's placement: Dhows that have never been counted. They bring coffee and incense, and news from Persia.",
+    "persistent": true,
+    "category": "route",
+    "subtype": "sea",
+    "label": "The Red Sea dhow lane",
+    "pts": [
+     [
+      34.28,
+      26.1
+     ],
+     [
+      36.47,
+      26.24
+     ],
+     [
+      36.447,
+      25.575
+     ],
+     [
+      39.17,
+      21.49
+     ]
+    ],
+    "side": "other",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-sea-balearic",
+    "notes": "Claude's placement: Holiday families in peace, crated guns in other years. The tickets cost the same.",
+    "persistent": true,
+    "category": "route",
+    "subtype": "sea",
+    "label": "Barcelona–Palma–Mahón boat",
+    "pts": [
+     [
+      2.17,
+      41.39
+     ],
+     [
+      2.311,
+      39.5
+     ],
+     [
+      2.585,
+      39.45
+     ],
+     [
+      2.65,
+      39.57
+     ],
+     [
+      2.784,
+      39.325
+     ],
+     [
+      3.135,
+      39.25
+     ],
+     [
+      4.355,
+      39.788
+     ],
+     [
+      4.27,
+      39.89
+     ]
+    ],
+    "side": "spain",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 100,
+   "to": 199,
+   "entity": {
+    "id": "infra-sea-melilla",
+    "notes": "Claude's placement: Officially fruit and passengers.",
+    "persistent": true,
+    "category": "route",
+    "subtype": "sea",
+    "label": "Almería–Melilla boat",
+    "pts": [
+     [
+      -2.46,
+      36.84
+     ],
+     [
+      -2.94,
+      35.29
+     ]
+    ],
+    "side": "spain",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 104,
+   "to": 199,
+   "entity": {
+    "id": "infra-sea-portugal",
+    "notes": "Claude's placement: Hug the coast and pay whoever holds the harbour that week.",
+    "persistent": true,
+    "category": "route",
+    "subtype": "sea",
+    "label": "The Biscay coal boats",
+    "pts": [
+     [
+      -0.58,
+      44.84
+     ],
+     [
+      -0.772,
+      45.35
+     ],
+     [
+      -1.062,
+      45.587
+     ],
+     [
+      -1.184,
+      45.575
+     ],
+     [
+      -2.954,
+      43.525
+     ],
+     [
+      -3.061,
+      43.375
+     ],
+     [
+      -2.93,
+      43.26
+     ],
+     [
+      -3.229,
+      43.462
+     ],
+     [
+      -3.763,
+      43.575
+     ],
+     [
+      -5.66,
+      43.54
+     ],
+     [
+      -5.899,
+      43.712
+     ],
+     [
+      -7.898,
+      43.825
+     ],
+     [
+      -9.287,
+      43.163
+     ],
+     [
+      -9.363,
+      42.487
+     ],
+     [
+      -8.783,
+      41.188
+     ],
+     [
+      -8.692,
+      41.138
+     ],
+     [
+      -8.61,
+      41.15
+     ],
+     [
+      -9.561,
+      39.712
+     ],
+     [
+      -9.561,
+      38.7
+     ],
+     [
+      -9.302,
+      38.65
+     ],
+     [
+      -9.256,
+      38.688
+     ],
+     [
+      -9.14,
+      38.72
+     ]
+    ],
+    "side": "other",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  },
+  {
+   "kind": "line",
+   "from": 118,
+   "to": 199,
+   "entity": {
+    "id": "infra-danube-barge",
+    "notes": "Claude's placement: Grain, oil and scrap under six flags. Whole families live aboard, and their children learn to swim before they can walk.",
+    "persistent": true,
+    "category": "route",
+    "label": "The Danube barge line",
+    "pts": [
+     [
+      14.29,
+      48.3
+     ],
+     [
+      16.37,
+      48.2
+     ],
+     [
+      17.11,
+      48.14
+     ],
+     [
+      17.9,
+      47.76
+     ],
+     [
+      18.95,
+      47.79
+     ],
+     [
+      19.04,
+      47.5
+     ],
+     [
+      18.93,
+      46.18
+     ],
+     [
+      18.88,
+      45.55
+     ],
+     [
+      19.84,
+      45.26
+     ],
+     [
+      20.46,
+      44.79
+     ],
+     [
+      21.51,
+      44.75
+     ],
+     [
+      22.53,
+      44.67
+     ],
+     [
+      22.87,
+      43.99
+     ],
+     [
+      24.9,
+      43.7
+     ],
+     [
+      25.97,
+      43.85
+     ],
+     [
+      27.25,
+      44.12
+     ],
+     [
+      28.03,
+      44.34
+     ],
+     [
+      27.95,
+      45.27
+     ],
+     [
+      28.04,
+      45.45
+     ],
+     [
+      28.8,
+      45.2
+     ],
+     [
+      29.65,
+      45.15
+     ]
+    ],
+    "side": "compact",
+    "subtype": "sea",
+    "reviewBy": "co-author",
+    "reviewNote": "Claude's invention, given freedom by Elara. Not confirmed."
+   }
+  }
+ ]
+}

@@ -13,6 +13,7 @@ import {
   buildExpandedTimeline124,
   buildIteration124Age,
 } from './iteration124';
+import { mergeAges110to155IntoArrays } from './ages110to155';
 import type {
   AgeEra,
   BookmarkView,
@@ -45,6 +46,15 @@ export const FACTION_COLORS: Record<string, string> = {
   greece: '#2f6d9e',
   spain: '#a07c1c',
   france: '#2f3f8a',
+  host: '#8c6d3f',
+  hungary: '#4a7c59',
+  vienna_linz: '#5a6e7f',
+  rebels: '#a8493c',
+  independent: '#6f685f',
+  tribes: '#7c5c3e',
+  guerrillas: '#5a6b47',
+  pirates: '#6b4254',
+  gangs: '#7a4d3a',
   other: '#5c6e3c',
   plan: '#8a7a4e',
 };
@@ -55,9 +65,70 @@ export const FACTION_LABELS: Record<string, string> = {
   greece: 'Greece',
   spain: 'Spain',
   france: 'France',
+  host: 'The Host',
+  hungary: 'Hungary',
+  vienna_linz: 'Vienna–Linz',
+  rebels: 'Rebels',
+  independent: 'Independent / Local',
+  tribes: 'Local Tribes',
+  guerrillas: 'Guerrillas / Irregulars',
+  pirates: 'Pirates / Corsairs',
+  gangs: 'Local Gangs / Warlords',
   other: 'Neutral / Other',
   plan: 'Draft / Plan',
 };
+
+export const NON_ALIGNED_FACTIONS = new Set<string>([
+  'independent',
+  'tribes',
+  'guerrillas',
+  'pirates',
+  'gangs',
+  'rebels',
+]);
+
+export function isNonAlignedFaction(side?: string): boolean {
+  return Boolean(side && NON_ALIGNED_FACTIONS.has(side));
+}
+
+export const LOCAL_FORCE_POSTURES: Record<string, string> = {
+  neutral: 'Neutral / Watchful',
+  defending: 'Defending Home Ground',
+  raiding: 'Raiding / Opportunistic',
+  smuggling: 'Trading / Smuggling',
+  mercenary: 'For Hire / Mercenary',
+  hostile: 'Hostile to Outsiders',
+  allied_local: 'Leans Friendly (Local)',
+};
+
+/**
+ * Data-driven diplomatic stance table so the wargame AI respects alliances
+ * instead of attacking friendly forces (e.g. Compact attacking Greece).
+ */
+export const FACTION_ALLIES: Record<string, string[]> = {
+  compact: ['greece', 'vienna_linz', 'hungary'],
+  greece: ['compact'],
+  vienna_linz: ['compact'],
+  hungary: ['compact'],
+  turkey: [],
+  spain: ['rebels'],
+  rebels: ['spain'],
+  france: [],
+  host: [],
+  independent: [],
+  tribes: [],
+  guerrillas: [],
+  pirates: [],
+  gangs: [],
+  other: [],
+  plan: [],
+};
+
+export function areFactionsAllied(a: string, b: string): boolean {
+  if (!a || !b || a === b) return true;
+  if (a === 'plan' || b === 'plan') return true;
+  return Boolean(FACTION_ALLIES[a]?.includes(b) || FACTION_ALLIES[b]?.includes(a));
+}
 
 export const REVIEW_STATUS_META: Record<
   ReviewStatus,
@@ -74,10 +145,13 @@ export const REVIEW_STATUS_META: Record<
   rework: { label: 'Needs Rework', short: 'Rework', color: '#d45b7a', bg: 'rgba(212,91,122,0.18)' },
 };
 
-export const UNIT_TYPE_LABELS: Record<UnitType, string> = militaryRaw.TYPES as Record<
-  UnitType,
-  string
->;
+export const UNIT_TYPE_LABELS: Record<UnitType, string> = {
+  ...(militaryRaw.TYPES as Record<UnitType, string>),
+  tribe: 'Tribe / Clan Band',
+  guerrilla: 'Guerrilla / Irregular',
+  pirate: 'Pirate / Corsair',
+  gang: 'Gang / Local Warlord',
+};
 
 export const IND_COLORS: Record<string, string> = economyRaw.INDC;
 export const IND_LABELS: Record<string, string> = economyRaw.INDN;
@@ -142,6 +216,13 @@ export const MAP_STYLE_META: Record<
     subtitle: 'Calm desaturated slate-stone engineered for NATO counters, fronts & supply',
     swatches: ['#9bb0bd', '#e3dfd6', '#5c554c'],
   },
+  pastel_relief: {
+    id: 'pastel_relief',
+    name: 'Dusk Relief',
+    short: 'Dusk',
+    subtitle: 'Soft dark pastel terrain map highlighting mountain height, ridges & valleys',
+    swatches: ['#1d2836', '#4a505e', '#c8a89d'],
+  },
 };
 
 export const WIDER_BOOKMARKS: BookmarkView[] = [
@@ -158,37 +239,59 @@ export const BOOKMARKS: BookmarkView[] = [
 ];
 
 export const EXTENDED_SEAS: [string, LonLat, number][] = [
-  ['NORTH ATLANTIC OCEAN', [-15.2, 41.5], 14],
+  ['NORTH ATLANTIC OCEAN', [-16.0, 41.5], 14],
+  ['NORWEGIAN SEA', [-3.0, 63.0], 12],
   ['BAY OF BISCAY', [-5.8, 45.2], 10],
   ['NORTH SEA', [3.2, 56.2], 11],
   ['BALTIC SEA', [19.4, 57.6], 10],
   ['RED SEA', [38.2, 21.4], 11],
   ['PERSIAN GULF', [51.2, 26.8], 10],
-  ['CASPIAN SEA', [51.2, 42.0], 11],
+  ['CASPIAN SEA', [50.8, 41.8], 11],
+  ['ARAL SEA', [59.8, 45.0], 10],
   ['ARABIAN SEA', [57.5, 16.5], 12],
   ['GULF OF ADEN', [48.0, 12.8], 10],
+  ['GULF OF GUINEA', [2.5, 4.8], 11],
   ['SAHARA', [10.5, 23.2], 15],
+  ['SAHEL', [12.0, 14.5], 11],
   ['ARABIAN DESERT', [45.5, 23.5], 13],
 ];
 
 export const WIDER_WORLD_CAPITALS: { name: string; lon: number; lat: number; major?: boolean }[] = [
+  { name: 'Reykjavik', lon: -21.94, lat: 64.15 },
   { name: 'London', lon: -0.12, lat: 51.51, major: true },
   { name: 'Dublin', lon: -6.26, lat: 53.35 },
+  { name: 'Oslo', lon: 10.75, lat: 59.91 },
+  { name: 'Stockholm', lon: 18.07, lat: 59.33 },
+  { name: 'Helsinki', lon: 24.94, lat: 60.17 },
+  { name: 'Copenhagen', lon: 12.57, lat: 55.68 },
+  { name: 'Amsterdam', lon: 4.9, lat: 52.37 },
+  { name: 'Brussels', lon: 4.35, lat: 50.85 },
+  { name: 'Zurich', lon: 8.54, lat: 47.37 },
   { name: 'Paris', lon: 2.35, lat: 48.86, major: true },
   { name: 'Lisbon', lon: -9.14, lat: 38.72, major: true },
   { name: 'Madrid', lon: -3.7, lat: 40.42, major: true },
   { name: 'Berlin', lon: 13.4, lat: 52.52, major: true },
   { name: 'Vienna', lon: 16.37, lat: 48.21 },
   { name: 'Warsaw', lon: 21.01, lat: 52.23, major: true },
+  { name: 'Moscow', lon: 37.62, lat: 55.76, major: true },
+  { name: 'Volgograd', lon: 44.51, lat: 48.7 },
   { name: 'Kyiv', lon: 30.52, lat: 50.45, major: true },
   { name: 'Minsk', lon: 27.56, lat: 53.9 },
   { name: 'Prague', lon: 14.43, lat: 50.08 },
   { name: 'Budapest', lon: 19.04, lat: 47.5 },
+  { name: 'Tbilisi', lon: 44.78, lat: 41.72 },
+  { name: 'Yerevan', lon: 44.51, lat: 40.18 },
   { name: 'Casablanca', lon: -7.59, lat: 33.57 },
+  { name: 'Algiers', lon: 3.06, lat: 36.75 },
+  { name: 'Tunis', lon: 10.18, lat: 36.8 },
+  { name: 'Tripoli', lon: 13.19, lat: 32.89 },
   { name: 'Dakar', lon: -17.44, lat: 14.72 },
   { name: 'Bamako', lon: -8.0, lat: 12.64 },
   { name: 'Niamey', lon: 2.12, lat: 13.51 },
+  { name: 'Kano', lon: 8.52, lat: 12.0 },
+  { name: 'Lagos', lon: 3.38, lat: 6.52 },
   { name: 'Khartoum', lon: 32.56, lat: 15.5, major: true },
+  { name: 'Addis Ababa', lon: 38.75, lat: 8.98 },
   { name: 'Baghdad', lon: 44.36, lat: 33.31, major: true },
   { name: 'Tehran', lon: 51.39, lat: 35.69, major: true },
   { name: 'Riyadh', lon: 46.68, lat: 24.71, major: true },
@@ -200,7 +303,14 @@ export const WIDER_WORLD_CAPITALS: { name: string; lon: number; lat: number; maj
   { name: 'Amman', lon: 35.93, lat: 31.95 },
 ];
 
-export const SEAS = placesRaw.SEAS as [string, LonLat][];
+const RAW_SEAS = placesRaw.SEAS as [string, LonLat][];
+const isY124Commentary = (name: string) =>
+  name.includes('—') || /cold war|proxy|agreement|large, unmeasured|other people/i.test(name);
+
+export const SEAS: [string, LonLat][] = RAW_SEAS.filter(([name]) => !isY124Commentary(name));
+export const COMMENTARY_LABELS_Y124: [string, LonLat][] = RAW_SEAS.filter(([name]) =>
+  isY124Commentary(name)
+);
 export const ISLANDS = placesRaw.ISL as [string, number, number][];
 export const PICKET_KEYS = placesRaw.PICKET as string[];
 export const PLACES_LOOKUP = placesRaw.PL as unknown as Record<string, LonLat>;
@@ -574,7 +684,7 @@ export function buildBaselineAge124(): {
     if (!coord) continue;
     seenPlaceKeys.add(key);
     const pw = POPW[key] ?? 0;
-    const basePop = pw > 0 ? Math.round(pw * 18) : tier === 0 ? 680 : tier === 1 ? 210 : tier === 2 ? 75 : 28;
+    const basePop = pw > 0 ? Math.round(pw * 18) : tier === 0 ? 18 : tier === 1 ? 55 : tier === 2 ? 180 : 420;
     nodes.push({
       id: `place-${key}`,
       category: 'place',
@@ -1226,6 +1336,11 @@ export function buildSeedWorld(): WorldState {
     ...age,
     name: 'Spring, Year 124 (Baseline)',
   };
+  const merged = mergeAges110to155IntoArrays({
+    ages: [iter2, baselineAge],
+    timeline: expandedTimeline,
+    scenarios: createStarterScenarios(iter2.id),
+  });
   return {
     id: 'world-thrace-124',
     version: 8,
@@ -1234,16 +1349,16 @@ export function buildSeedWorld(): WorldState {
     updatedAt: new Date().toISOString(),
     baseMap: { preset: 'thrace_med' },
     activeAgeId: iter2.id,
-    ages: [iter2, baselineAge],
+    ages: merged.ages,
     catalog: buildDefaultCatalog(),
     localPlans: {
       ...localPlans,
       [biskraPlan.id]: biskraPlan,
     },
-    timeline: expandedTimeline,
+    timeline: merged.timeline,
     snapshots: [],
     proposals: [],
-    scenarios: createStarterScenarios(iter2.id),
+    scenarios: merged.scenarios,
   };
 }
 

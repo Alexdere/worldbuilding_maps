@@ -151,6 +151,34 @@ export function buildCompactWorldContext(
       leftSide: f.leftSide,
       rightSide: f.rightSide,
     })),
+    ages: world.ages.map((a) => ({
+      name: a.name,
+      year: a.meta.year,
+      season: a.meta.season,
+      units: a.units.length,
+      nodes: a.nodes.length,
+    })),
+    oilRoutes: activeAge.lines
+      .filter((l) => l.category === 'oilFlow' || /oil|pipe|crude|fuel/i.test(l.label))
+      .slice(0, 12)
+      .map((l) => ({
+        label: l.label,
+        side: l.side,
+        cadence: l.cadence,
+        status: l.isDraft ? 'draft' : l.reviewStatus || 'canon',
+        ptsCount: l.pts.length,
+      })),
+    oilFields: activeAge.nodes
+      .filter((n) => n.category === 'oil' || /oil|refin|hassi/i.test(n.name))
+      .slice(0, 12)
+      .map((n) => ({
+        name: n.name,
+        side: n.faction,
+        baseOutput: n.baseOutput,
+        lon: Number(n.lon.toFixed(2)),
+        lat: Number(n.lat.toFixed(2)),
+      })),
+    localPlanCount: Object.keys(world.localPlans || {}).length,
     scenarios: (world.scenarios || []).map((s) => ({
       id: s.id,
       name: s.name,
@@ -474,9 +502,12 @@ export function buildLocalKernelSuggestions(
 
   // Workspace studios
   const studioMatches: { id: WorkspaceTab; name: string; keys: string }[] = [
+    { id: 'transport', name: 'Transport & Logistics Network', keys: 'transport logistics rail sea routes shipping supply cargo' },
+    { id: 'industry', name: 'Industry & Resources', keys: 'industry resources oil coal iron steel mines depots power' },
     { id: 'powers', name: 'Powers & Tech Observatory', keys: 'powers tech radar ledger industry' },
     { id: 'timeline', name: 'Horizon Chronicle Timeline', keys: 'timeline history chronicle events' },
     { id: 'regions', name: 'Regional Constellation & OOB', keys: 'regions oob theater order of battle' },
+    { id: 'library', name: 'Library & Lore Dossiers', keys: 'library lore docs markdown factions tolmin rangers notes' },
     { id: 'settings', name: 'Studio Settings & API', keys: 'settings config growth api' },
   ];
   for (const st of studioMatches) {
