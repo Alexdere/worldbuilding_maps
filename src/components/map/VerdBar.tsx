@@ -4,13 +4,17 @@ import {
   ArrowRight,
   BoxSelect,
   Compass,
+  Crosshair,
   Download,
   GitBranch,
   Globe2,
   HelpCircle,
   Link2,
   Loader2,
+  Lock,
+  LockOpen,
   MapPin,
+  MoreVertical,
   MousePointer2,
   Palette,
   Pentagon,
@@ -23,11 +27,18 @@ import {
   Undo2,
   Users,
   Wand2,
+  Wrench,
   X,
   ZoomIn,
   ZoomOut,
+  Network,
+  Clock3,
 } from 'lucide-react';
 import { FACTION_COLORS, FACTION_LABELS } from '../../data/seedWorld';
+import {
+  parseDeterministicCommand,
+  type CoherentForceSpec,
+} from '../../engine/commands';
 import { RELATION_META } from '../../engine/graph';
 import {
   buildCompactWorldContext,
@@ -43,8 +54,12 @@ import type {
   EntityRef,
   FactionId,
   LineCategory,
+  LocalPlanTemplateId,
+  LonLat,
+  MapNode,
   MapStyleId,
   MapTool,
+  MilitaryUnit,
   NodeCategory,
   RelationType,
   SelectionTarget,
@@ -93,6 +108,20 @@ interface VerdBarProps {
   onExecuteUiAction: (action: KernelUiAction) => void;
   onStageProposal: (summary: string, command: AtlasCommand) => void;
   onApplyCommandNow: (command: AtlasCommand) => void;
+  // Map-anchored deterministic commands & quick actions
+  mapAnchor?: LonLat | null;
+  onClearMapAnchor?: () => void;
+  onDeployCoherentForce?: (spec: CoherentForceSpec) => void;
+  onQuickPlaceUnit?: (unit: Omit<MilitaryUnit, 'id'>) => void;
+  onQuickPlaceNode?: (node: Omit<MapNode, 'id'>) => void;
+  supplyVisualMode?: boolean;
+  onToggleSupplyVisualMode?: (forceState?: boolean) => void;
+  onRepairIntegrity?: () => void;
+  onOpenLocalPlanStudio?: (templateId?: LocalPlanTemplateId) => void;
+  onOpenScenario?: () => void;
+  onStartTour?: () => void;
+  onCreateTurn?: () => void;
+  onNotify?: (msg: string) => void;
 }
 
 const PLACE_OPTIONS: { id: NodeCategory | 'unit'; label: string }[] = [
@@ -153,14 +182,22 @@ const HOTBAR_SLOTS: {
 
 const KEYBIND_HELP: [string, string][] = [
   ['1 – 7', 'Switch Verd-Bar tool (Select, Box, Place, Line, Zone, Link, Measure)'],
-  ['/ or Ctrl+K', 'Focus Verd-Bar hybrid command, search & AI input'],
+  ['/ or Ctrl+K', 'Focus Verd-Bar command, search & AI input'],
   ['0', 'Fly out to full Wider World (Europe · Atlantic · Africa · Middle East)'],
   ['M', 'Cycle the 5 Cartographic Map Styles'],
   ['P', 'Launch Focused Scenario & Wargame Player'],
-  ['G', 'Group 2+ box-selected units or cities into a collapsible Formation'],
+  ['G', 'Group 2+ box-selected units or cities into a Formation'],
   ['Shift + Drag', 'Quick marquee box-select from any tool'],
   ['Ctrl+Z / Y', 'Undo / Redo map edits'],
 ];
+
+const LOCK_STORAGE_KEY = 'thrace_verdbar_locked_v1';
+
+function formatAnchor(pt: LonLat): string {
+  const latStr = `${Math.abs(pt[1]).toFixed(2)}°${pt[1] >= 0 ? 'N' : 'S'}`;
+  const lonStr = `${Math.abs(pt[0]).toFixed(2)}°${pt[0] >= 0 ? 'E' : 'W'}`;
+  return `${latStr}, ${lonStr}`;
+}
 
 export const VerdBar: React.FC<VerdBarProps> = ({
   world,
@@ -202,9 +239,33 @@ export const VerdBar: React.FC<VerdBarProps> = ({
   onExecuteUiAction,
   onStageProposal,
   onApplyCommandNow,
+  mapAnchor = null,
+  onClearMapAnchor,
+  onDeployCoherentForce,
+  onQuickPlaceUnit,
+  onQuickPlaceNode,
+  supplyVisualMode = false,
+  onToggleSupplyVisualMode,
+  onRepairIntegrity,
+  onOpenLocalPlanStudio,
+  onOpenScenario,
+  onStartTour,
+  onCreateTurn,
+  onNotify,
 }) => {
   const [hoveredSlot, setHoveredSlot] = useState<MapTool | null>(null);
   const hoverTimerRef = useRef<number | null>(null);
+
+  const [isLocked, setIsLocked] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(LOCK_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [barHovered, setBarHovered] = useState(false);
+  const [idleCollapsed, setIdleCollapsed] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 
   const [query, setQuery] = useState('');
   const [barFocused, setBarFocused] = useState(false);
@@ -217,31 +278,93 @@ export const VerdBar: React.FC<VerdBarProps> = ({
 
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const idleTimerRef = useRef<number | null>(null);
+
+  const toggleLock = () => {
+    setIsLocked((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(LOCK_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      if (next) setIdleCollapsed(false);
+      onNotify?.(next ? 'Verd-Bar pinned open' : 'Verd-Bar auto-minimize enabled');
+      return next;
+    });
+  };
+
+  // Busy = bar must stay expanded
+  const isBusy =
+    isLocked ||
+    barHovered ||
+    barFocused ||
+    showHelp ||
+    moreMenuOpen ||
+    aiLoading ||
+    Boolean(aiResult) ||
+    Boolean(aiError) ||
+    Boolean(query.trim()) ||
+    multiSelection.length > 0;
+
+  useEffect(() => {
+    if (idleTimerRef.current) {
+      window.clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = null;
+    }
+    if (isBusy) {
+      setIdleCollapsed(false);
+      return;
+    }
+    idleTimerRef.current = window.setTimeout(() => {
+      setIdleCollapsed(true);
+    }, 3200);
+    return () => {
+      if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
+    };
+  }, [isBusy, tool]);
 
   // Focus input when parent triggers Ctrl+K or /
   useEffect(() => {
     if (focusSignal > 0) {
+      setIdleCollapsed(false);
       setBarFocused(true);
       setShowHelp(false);
+      setMoreMenuOpen(false);
       window.setTimeout(() => inputRef.current?.focus(), 10);
     }
   }, [focusSignal]);
 
-  // Close popover when clicking outside VerdBar
+  // Close popovers when clicking outside VerdBar
   useEffect(() => {
     const onPointerDown = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setBarFocused(false);
         setShowHelp(false);
+        setMoreMenuOpen(false);
       }
     };
     window.addEventListener('mousedown', onPointerDown);
     return () => window.removeEventListener('mousedown', onPointerDown);
   }, []);
 
+  // Only compute suggestions when the user actually types (no clutter list on empty focus!)
+  const hasTypedQuery = query.trim().length > 0;
   const suggestions = useMemo(
-    () => buildLocalKernelSuggestions(query, world, activeAge, selection),
-    [query, world, activeAge, selection]
+    () => (hasTypedQuery ? buildLocalKernelSuggestions(query, world, activeAge, selection) : []),
+    [hasTypedQuery, query, world, activeAge, selection]
+  );
+
+  // Instant deterministic command preview as user types
+  const detPreview = useMemo(
+    () =>
+      hasTypedQuery
+        ? parseDeterministicCommand(query, {
+            anchor: mapAnchor,
+            defaultFaction: drawFaction,
+          })
+        : null,
+    [hasTypedQuery, query, mapAnchor, drawFaction]
   );
 
   useEffect(() => {
@@ -258,11 +381,42 @@ export const VerdBar: React.FC<VerdBarProps> = ({
     hoverTimerRef.current = window.setTimeout(() => setHoveredSlot(null), 160);
   };
 
+  const runDeterministicCommand = (cmd: NonNullable<ReturnType<typeof parseDeterministicCommand>>) => {
+    switch (cmd.kind) {
+      case 'createForce':
+        onDeployCoherentForce?.(cmd.spec);
+        break;
+      case 'placeUnit':
+        onQuickPlaceUnit?.(cmd.unit);
+        break;
+      case 'placeNode':
+        onQuickPlaceNode?.(cmd.node);
+        break;
+      case 'toggleSupplyMode':
+        onToggleSupplyVisualMode?.(cmd.forceState);
+        break;
+      case 'repairIntegrity':
+        onRepairIntegrity?.();
+        break;
+      case 'openLocalPlan':
+        onOpenLocalPlanStudio?.(cmd.templateId);
+        break;
+      case 'uiAction':
+        onExecuteUiAction(cmd.action);
+        break;
+    }
+    setQuery('');
+    setBarFocused(false);
+    inputRef.current?.blur();
+  };
+
   const runAiPrompt = async (promptText: string) => {
     const trimmed = promptText.trim();
     if (!trimmed || aiLoading) return;
+    setIdleCollapsed(false);
     setBarFocused(true);
     setShowHelp(false);
+    setMoreMenuOpen(false);
     setAiLoading(true);
     setAiError(null);
     setStagedKeys({});
@@ -272,6 +426,7 @@ export const VerdBar: React.FC<VerdBarProps> = ({
         activeTab,
         selection,
         activeScenario: null,
+        mapAnchor,
       });
       const result = await queryAiKernel({ prompt: trimmed, mode: 'omnibar', context });
       setAiResult(result);
@@ -313,11 +468,49 @@ export const VerdBar: React.FC<VerdBarProps> = ({
     }
   };
 
-  const showPopover = barFocused || showHelp || aiLoading || Boolean(aiResult) || Boolean(aiError);
+  // Only pop up the drawer when there is genuinely something to show
+  const showSuggestions = barFocused && !showHelp && hasTypedQuery && (suggestions.length > 0 || Boolean(detPreview));
+  const showPopover = showHelp || aiLoading || Boolean(aiResult) || Boolean(aiError) || showSuggestions;
+  const activeSlotObj = HOTBAR_SLOTS.find((s) => s.id === tool) || HOTBAR_SLOTS[0];
+  const ActiveToolIcon = activeSlotObj.Icon;
+
+  // Collapsed slim quiet handle when unlocked & idle
+  if (idleCollapsed && !isBusy) {
+    return (
+      <div
+        ref={containerRef}
+        onMouseEnter={() => {
+          setBarHovered(true);
+          setIdleCollapsed(false);
+        }}
+        className="pointer-events-auto fixed bottom-3 left-1/2 -translate-x-1/2 z-30"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setIdleCollapsed(false);
+            setBarFocused(true);
+            window.setTimeout(() => inputRef.current?.focus(), 20);
+          }}
+          title="Expand Verd-Bar (hover or press /)"
+          className="glass-panel flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-medium text-[#3c4045] shadow-md hover:shadow-lg transition-all"
+        >
+          <ActiveToolIcon className="h-3.5 w-3.5 text-[#7b6137]" />
+          <span>{activeSlotObj.label}</span>
+          {mapAnchor && (
+            <span className="h-1.5 w-1.5 rounded-full bg-[#9c732e]" title="Map anchor active" />
+          )}
+          <span className="text-[#8a8e91] font-mono-num text-[10px]">· /</span>
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
       ref={containerRef}
+      onMouseEnter={() => setBarHovered(true)}
+      onMouseLeave={() => setBarHovered(false)}
       className="pointer-events-none fixed bottom-4 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-2 max-w-[96vw]"
     >
       {/* Multi-selection Batch Actions Bar */}
@@ -366,15 +559,15 @@ export const VerdBar: React.FC<VerdBarProps> = ({
         </div>
       )}
 
-      {/* Upward-Expanding Hybrid Command / Help / AI Drawer */}
+      {/* Upward-Expanding Hybrid Command / Help / AI Drawer (never pops up empty noise) */}
       {showPopover && (
-        <div className="pointer-events-auto glass-panel w-[560px] max-w-[94vw] max-h-[52vh] overflow-y-auto rounded-3xl p-3 shadow-2xl space-y-2.5 text-xs">
+        <div className="pointer-events-auto glass-panel w-[540px] max-w-[94vw] max-h-[52vh] overflow-y-auto rounded-3xl p-3 shadow-2xl space-y-2.5 text-xs">
           {/* Help & Keybinds Sheet */}
           {showHelp && (
             <div className="rounded-2xl bg-[#fbf9f4]/90 border border-[#2c2f33]/10 p-3.5 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="font-display text-sm font-semibold text-[#24272b]">
-                  Verd-Bar Shortcuts &amp; Workflow Guide
+                  Verd-Bar Commands &amp; Shortcuts
                 </span>
                 <button
                   type="button"
@@ -397,10 +590,12 @@ export const VerdBar: React.FC<VerdBarProps> = ({
                   </div>
                 ))}
               </div>
-              <div className="text-[11px] text-[#6d7175]">
-                Tip: Hover any hotbar slot <strong className="text-[#2c2f33]">1–7</strong> to pop open
-                its sub-tools, or type any question and press{' '}
-                <strong className="text-[#7b6137]">Shift+Enter</strong> to ask the AI Co-Pilot.
+              <div className="text-[11px] text-[#5c6165] space-y-1 border-t border-[#2c2f33]/10 pt-2">
+                <div className="font-semibold text-[#24272b]">Map-Anchored Deterministic Commands</div>
+                <div>Click any map point to set the brass anchor, then type:</div>
+                <div className="font-mono-num text-[10.5px] text-[#7b6137]">
+                  add force here · add turkish corps · add depot · add fort · supply · auto repair · style biome
+                </div>
               </div>
             </div>
           )}
@@ -428,7 +623,10 @@ export const VerdBar: React.FC<VerdBarProps> = ({
               {aiLoading && (
                 <div className="flex items-center gap-2 text-xs text-[#5f6367] py-1">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-[#8c7042]" />
-                  <span>Reading {activeAge.name} and preparing options…</span>
+                  <span>
+                    Reading {activeAge.name}
+                    {mapAnchor ? ` around ${formatAnchor(mapAnchor)}` : ''}…
+                  </span>
                 </div>
               )}
 
@@ -529,9 +727,32 @@ export const VerdBar: React.FC<VerdBarProps> = ({
             </div>
           )}
 
-          {/* Local Instant Suggestions (when bar input is focused) */}
-          {barFocused && !showHelp && (
+          {/* Instant Deterministic Command Match + Typed Search Suggestions */}
+          {showSuggestions && (
             <div className="space-y-0.5">
+              {detPreview && (
+                <button
+                  type="button"
+                  onClick={() => runDeterministicCommand(detPreview)}
+                  className="flex w-full items-center gap-2.5 rounded-xl bg-[#8c7042]/14 px-2.5 py-2 text-left text-[#24272b] hover:bg-[#8c7042]/22 transition-colors border border-[#8c7042]/28"
+                >
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#2c2f33] text-[#e8c47a]">
+                    <Crosshair className="h-3.5 w-3.5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold truncate">{detPreview.label}</div>
+                    <div className="text-[10.5px] text-[#5c4724] truncate">
+                      {mapAnchor
+                        ? `Instant · anchored at ${formatAnchor(mapAnchor)}`
+                        : 'Instant command · press Enter to run'}
+                    </div>
+                  </div>
+                  <span className="font-mono-num text-[10px] font-semibold text-[#7b6137] shrink-0">
+                    Enter ↵
+                  </span>
+                </button>
+              )}
+
               {suggestions.slice(0, 6).map((item, idx) => (
                 <button
                   key={item.id}
@@ -539,7 +760,7 @@ export const VerdBar: React.FC<VerdBarProps> = ({
                   onMouseEnter={() => setActiveIdx(idx)}
                   onClick={() => handleSelectSuggestion(item)}
                   className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors ${
-                    idx === activeIdx
+                    !detPreview && idx === activeIdx
                       ? 'bg-[#2c2f33]/9 text-[#1e2124]'
                       : 'text-[#3c4045] hover:bg-[#2c2f33]/5'
                   }`}
@@ -559,8 +780,191 @@ export const VerdBar: React.FC<VerdBarProps> = ({
         </div>
       )}
 
-      {/* WoW-Style Hover Flyout Sub-Menu for Hotbar Slots 1–7 */}
-      {hoveredSlot && !showPopover && (
+      {/* Vertical "More Actions" Quick Menu (Right of Measure 7) */}
+      {moreMenuOpen && !showPopover && (
+        <div className="pointer-events-auto self-end glass-panel w-[240px] rounded-2xl p-1.5 shadow-2xl text-xs space-y-0.5">
+          <button
+            type="button"
+            onClick={toggleLock}
+            className="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left hover:bg-[#2c2f33]/8 transition-colors"
+          >
+            <span className="flex items-center gap-2 font-medium text-[#24272b]">
+              {isLocked ? (
+                <Lock className="h-3.5 w-3.5 text-[#7b6137]" />
+              ) : (
+                <LockOpen className="h-3.5 w-3.5 text-[#5f6367]" />
+              )}
+              <span>{isLocked ? 'Pinned Open' : 'Auto-Minimize On'}</span>
+            </span>
+            <span className="text-[10px] text-[#787c80]">{isLocked ? 'On' : 'Auto'}</span>
+          </button>
+
+          {onToggleSupplyVisualMode && (
+            <button
+              type="button"
+              onClick={() => {
+                onToggleSupplyVisualMode();
+                setMoreMenuOpen(false);
+              }}
+              className={`flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left transition-colors ${
+                supplyVisualMode ? 'bg-[#2c9e6b]/14 text-[#1e6a48]' : 'hover:bg-[#2c2f33]/8 text-[#24272b]'
+              }`}
+            >
+              <span className="flex items-center gap-2 font-medium">
+                <Network className="h-3.5 w-3.5" />
+                <span>Supply &amp; Command View</span>
+              </span>
+              <span className="text-[10px]">{supplyVisualMode ? 'On' : 'Off'}</span>
+            </button>
+          )}
+
+          <div className="my-1 h-px bg-[#2c2f33]/10" />
+
+          <div className="grid grid-cols-2 gap-1 px-1">
+            <button
+              type="button"
+              onClick={onUndo}
+              disabled={!canUndo}
+              className="flex items-center justify-center gap-1.5 rounded-xl py-1.5 text-[11px] font-medium text-[#3c4045] hover:bg-[#2c2f33]/8 disabled:opacity-30"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+              <span>Undo</span>
+            </button>
+            <button
+              type="button"
+              onClick={onRedo}
+              disabled={!canRedo}
+              className="flex items-center justify-center gap-1.5 rounded-xl py-1.5 text-[11px] font-medium text-[#3c4045] hover:bg-[#2c2f33]/8 disabled:opacity-30"
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+              <span>Redo</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1 px-1">
+            <button
+              type="button"
+              onClick={onZoomOut}
+              className="flex items-center justify-center gap-1.5 rounded-xl py-1.5 text-[11px] font-medium text-[#3c4045] hover:bg-[#2c2f33]/8"
+            >
+              <ZoomOut className="h-3.5 w-3.5" />
+              <span>Zoom Out</span>
+            </button>
+            <button
+              type="button"
+              onClick={onZoomIn}
+              className="flex items-center justify-center gap-1.5 rounded-xl py-1.5 text-[11px] font-medium text-[#3c4045] hover:bg-[#2c2f33]/8"
+            >
+              <ZoomIn className="h-3.5 w-3.5" />
+              <span>Zoom In</span>
+            </button>
+          </div>
+
+          <div className="my-1 h-px bg-[#2c2f33]/10" />
+
+          <button
+            type="button"
+            onClick={() => {
+              onWiderWorld();
+              setMoreMenuOpen(false);
+            }}
+            className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[#24272b] hover:bg-[#2c2f33]/8"
+          >
+            <Globe2 className="h-3.5 w-3.5 text-[#7b6137]" />
+            <span>Wider World View (0)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onFitView();
+              setMoreMenuOpen(false);
+            }}
+            className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[#24272b] hover:bg-[#2c2f33]/8"
+          >
+            <Compass className="h-3.5 w-3.5 text-[#5f6367]" />
+            <span>Reset Theater View</span>
+          </button>
+          {onOpenScenario && (
+            <button
+              type="button"
+              onClick={() => {
+                onOpenScenario();
+                setMoreMenuOpen(false);
+              }}
+              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[#24272b] hover:bg-[#2c2f33]/8"
+            >
+              <Play className="h-3.5 w-3.5 text-[#3b6a7a]" />
+              <span>Play Scenario (P)</span>
+            </button>
+          )}
+          {onStartTour && (
+            <button
+              type="button"
+              onClick={() => {
+                onStartTour();
+                setMoreMenuOpen(false);
+              }}
+              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[#24272b] hover:bg-[#2c2f33]/8"
+            >
+              <Compass className="h-3.5 w-3.5 text-[#8c7042]" />
+              <span>Guided Tour (T)</span>
+            </button>
+          )}
+          {onOpenLocalPlanStudio && (
+            <button
+              type="button"
+              onClick={() => {
+                onOpenLocalPlanStudio();
+                setMoreMenuOpen(false);
+              }}
+              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[#24272b] hover:bg-[#2c2f33]/8"
+            >
+              <MapPin className="h-3.5 w-3.5 text-[#8c7042]" />
+              <span>Local Plan Studio</span>
+            </button>
+          )}
+          {onCreateTurn && (
+            <button
+              type="button"
+              onClick={() => {
+                onCreateTurn();
+                setMoreMenuOpen(false);
+              }}
+              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[#24272b] hover:bg-[#2c2f33]/8"
+            >
+              <Clock3 className="h-3.5 w-3.5 text-[#5f6367]" />
+              <span>New Turn Snapshot</span>
+            </button>
+          )}
+          {onRepairIntegrity && (
+            <button
+              type="button"
+              onClick={() => {
+                onRepairIntegrity();
+                setMoreMenuOpen(false);
+              }}
+              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[#24272b] hover:bg-[#2c2f33]/8"
+            >
+              <Wrench className="h-3.5 w-3.5 text-[#5f6367]" />
+              <span>Auto-Repair Invariants</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              onExportPng();
+              setMoreMenuOpen(false);
+            }}
+            className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[#24272b] hover:bg-[#2c2f33]/8"
+          >
+            <Download className="h-3.5 w-3.5 text-[#5f6367]" />
+            <span>Export PNG Snapshot</span>
+          </button>
+        </div>
+      )}
+
+      {/* Hover Flyout Sub-Menu for Hotbar Slots 1–7 */}
+      {hoveredSlot && !showPopover && !moreMenuOpen && (
         <div
           onMouseEnter={() => openSlotHover(hoveredSlot)}
           onMouseLeave={closeSlotHoverSoon}
@@ -568,8 +972,8 @@ export const VerdBar: React.FC<VerdBarProps> = ({
         >
           {hoveredSlot === 'select' && (
             <div className="flex items-center gap-2 text-[11px] text-[#454a4e]">
-              <strong className="text-[#24272b]">[1] Select &amp; Pan:</strong>
-              <span>Drag counters/cities · Double-click fort plans · Shift+drag to box-select</span>
+              <strong className="text-[#24272b]">[1] Select &amp; Anchor:</strong>
+              <span>Click open map to anchor commands · Drag counters · Shift+drag to box-select</span>
             </div>
           )}
 
@@ -764,11 +1168,29 @@ export const VerdBar: React.FC<VerdBarProps> = ({
         </div>
       )}
 
-      {/* UNIFIED VERD-BAR: Top Hybrid Command/AI Strip + Bottom WoW 1-7 Hotbar */}
+      {/* UNIFIED VERD-BAR: Compact Command Strip + 1-7 Hotbar + Vertical More Menu */}
       <div className="pointer-events-auto glass-panel flex flex-col gap-1 rounded-2xl p-1.5 shadow-xl">
         {/* Top Slim Hybrid Command & Help Input */}
         <div className="flex items-center gap-1.5 rounded-xl bg-[#fbf9f4]/78 px-2.5 py-1 border border-[#2c2f33]/8">
           <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#8c7042]" />
+
+          {mapAnchor && (
+            <span className="inline-flex items-center gap-1 rounded-lg bg-[#8c7042]/14 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-[#6c5124] shrink-0">
+              <Crosshair className="h-2.5 w-2.5" />
+              <span>{formatAnchor(mapAnchor)}</span>
+              {onClearMapAnchor && (
+                <button
+                  type="button"
+                  onClick={onClearMapAnchor}
+                  title="Clear map anchor"
+                  className="hover:text-[#24272b]"
+                >
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              )}
+            </span>
+          )}
+
           <input
             ref={inputRef}
             value={query}
@@ -782,6 +1204,7 @@ export const VerdBar: React.FC<VerdBarProps> = ({
                 e.preventDefault();
                 setBarFocused(false);
                 setShowHelp(false);
+                setMoreMenuOpen(false);
                 inputRef.current?.blur();
               } else if (e.key === 'ArrowDown') {
                 e.preventDefault();
@@ -792,19 +1215,32 @@ export const VerdBar: React.FC<VerdBarProps> = ({
               } else if (e.key === 'Enter') {
                 e.preventDefault();
                 const t = query.trim();
+                if (!t) return;
                 if (t === '/help' || t === 'help') {
                   setShowHelp(true);
                   return;
                 }
-                if (e.shiftKey || suggestions.length === 0) {
-                  if (t) runAiPrompt(t);
-                } else if (suggestions[activeIdx]) {
-                  handleSelectSuggestion(suggestions[activeIdx]);
+                if (e.shiftKey) {
+                  runAiPrompt(t);
+                  return;
                 }
+                if (detPreview) {
+                  runDeterministicCommand(detPreview);
+                  return;
+                }
+                if (suggestions[activeIdx]) {
+                  handleSelectSuggestion(suggestions[activeIdx]);
+                  return;
+                }
+                runAiPrompt(t);
               }
             }}
-            placeholder="Verd-Bar · type command, city, style, /help, or Shift+Enter to ask AI…"
-            className="w-[340px] max-w-[60vw] flex-1 bg-transparent text-xs text-[#24272b] placeholder:text-[#868a8d] focus:outline-none"
+            placeholder={
+              mapAnchor
+                ? 'Try "add force here", "add depot", or ask AI…'
+                : 'Command, place, or ask AI…'
+            }
+            className="w-[290px] max-w-[52vw] flex-1 bg-transparent text-xs text-[#24272b] placeholder:text-[#868a8d] focus:outline-none"
           />
 
           {query.trim() ? (
@@ -822,13 +1258,29 @@ export const VerdBar: React.FC<VerdBarProps> = ({
               <span>Ask AI</span>
             </button>
           ) : (
-            <span className="font-mono-num text-[10px] text-[#8a8e91] hidden sm:inline">/ or ⌘K</span>
+            <span className="font-mono-num text-[10px] text-[#8a8e91] hidden sm:inline">/</span>
           )}
 
           <button
             type="button"
-            onClick={() => setShowHelp((v) => !v)}
-            title="Keybinds & Help Guide"
+            onClick={toggleLock}
+            title={isLocked ? 'Pinned open (click for auto-minimize)' : 'Auto-minimize on (click to pin open)'}
+            className={`rounded-lg p-1 transition-colors ${
+              isLocked
+                ? 'bg-[#8c7042]/18 text-[#634c26]'
+                : 'text-[#787c80] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33]'
+            }`}
+          >
+            {isLocked ? <Lock className="h-3.5 w-3.5" /> : <LockOpen className="h-3.5 w-3.5" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowHelp((v) => !v);
+              setMoreMenuOpen(false);
+            }}
+            title="Commands & Keybinds"
             className={`rounded-lg p-1 transition-colors ${
               showHelp
                 ? 'bg-[#8c7042]/18 text-[#634c26]'
@@ -839,7 +1291,7 @@ export const VerdBar: React.FC<VerdBarProps> = ({
           </button>
         </div>
 
-        {/* Bottom WoW-Style 1-7 Hotbar + Compact Controls */}
+        {/* Bottom 1-7 Hotbar + Vertical More Actions Menu */}
         <div className="flex items-center gap-0.5">
           {HOTBAR_SLOTS.map(({ keyNum, id, label, Icon }) => {
             const active = tool === id;
@@ -872,66 +1324,22 @@ export const VerdBar: React.FC<VerdBarProps> = ({
 
           <div className="mx-1 h-4 w-px bg-[#2c2f33]/12 shrink-0" />
 
+          {/* Vertical More Actions Button directly right of Measure (7) */}
           <button
             type="button"
-            onClick={onUndo}
-            disabled={!canUndo}
-            title="Undo (Ctrl+Z)"
-            className="rounded-xl p-1.5 text-[#555a5e] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33] disabled:opacity-30 transition-colors"
+            onClick={() => {
+              setMoreMenuOpen((v) => !v);
+              setShowHelp(false);
+              setHoveredSlot(null);
+            }}
+            title="More Quick Actions (Undo/Redo, Zoom, Supply View, Scenario, Export)"
+            className={`relative flex items-center justify-center rounded-xl p-1.5 transition-colors shrink-0 ${
+              moreMenuOpen || supplyVisualMode
+                ? 'bg-[#2c2f33] text-[#fbf9f4] shadow-sm'
+                : 'text-[#4e5358] hover:bg-[#2c2f33]/8 hover:text-[#24272b]'
+            }`}
           >
-            <Undo2 className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={onRedo}
-            disabled={!canRedo}
-            title="Redo (Ctrl+Y)"
-            className="rounded-xl p-1.5 text-[#555a5e] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33] disabled:opacity-30 transition-colors"
-          >
-            <Redo2 className="h-3.5 w-3.5" />
-          </button>
-
-          <div className="mx-1 h-4 w-px bg-[#2c2f33]/12 shrink-0" />
-
-          <button
-            type="button"
-            onClick={onZoomOut}
-            title="Zoom Out"
-            className="rounded-xl p-1.5 text-[#555a5e] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33] transition-colors"
-          >
-            <ZoomOut className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={onZoomIn}
-            title="Zoom In"
-            className="rounded-xl p-1.5 text-[#555a5e] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33] transition-colors"
-          >
-            <ZoomIn className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={onWiderWorld}
-            title="Wider World View (Key 0)"
-            className="rounded-xl p-1.5 text-[#7b6137] hover:bg-[#8c7042]/12 transition-colors"
-          >
-            <Globe2 className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={onFitView}
-            title="Reset Theater View"
-            className="rounded-xl p-1.5 text-[#555a5e] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33] transition-colors"
-          >
-            <Compass className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={onExportPng}
-            title="Export PNG Snapshot"
-            className="rounded-xl p-1.5 text-[#555a5e] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33] transition-colors"
-          >
-            <Download className="h-3.5 w-3.5" />
+            <MoreVertical className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>

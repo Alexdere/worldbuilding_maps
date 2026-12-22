@@ -67,6 +67,7 @@ export function buildCompactWorldContext(
     activeTab: WorkspaceTab;
     selection: SelectionTarget;
     activeScenario?: WargameScenario | null;
+    mapAnchor?: LonLat | null;
   }
 ) {
   let selectedSummary: Record<string, unknown> | null = null;
@@ -83,6 +84,36 @@ export function buildCompactWorldContext(
     }
   }
 
+  const anchor = opts.mapAnchor
+    ? { lon: Number(opts.mapAnchor[0].toFixed(3)), lat: Number(opts.mapAnchor[1].toFixed(3)) }
+    : null;
+
+  const nearestEntities = opts.mapAnchor
+    ? [
+        ...activeAge.units.map((u) => ({
+          kind: 'unit',
+          label: u.label,
+          side: u.side,
+          type: u.type,
+          lon: Number(u.lon.toFixed(2)),
+          lat: Number(u.lat.toFixed(2)),
+          distDeg: Math.hypot(u.lon - opts.mapAnchor![0], u.lat - opts.mapAnchor![1]),
+        })),
+        ...activeAge.nodes.map((n) => ({
+          kind: 'node',
+          label: n.name,
+          side: n.faction || 'other',
+          type: n.category,
+          lon: Number(n.lon.toFixed(2)),
+          lat: Number(n.lat.toFixed(2)),
+          distDeg: Math.hypot(n.lon - opts.mapAnchor![0], n.lat - opts.mapAnchor![1]),
+        })),
+      ]
+        .sort((a, b) => a.distDeg - b.distDeg)
+        .slice(0, 6)
+        .map(({ distDeg: _d, ...rest }) => rest)
+    : [];
+
   return {
     worldTitle: world.title,
     activeAge: {
@@ -96,6 +127,8 @@ export function buildCompactWorldContext(
     },
     mapStyle: opts.mapStyle,
     activeTab: opts.activeTab,
+    mapAnchor: anchor,
+    nearestToAnchor: nearestEntities,
     selected: selectedSummary,
     keyPowers: activeAge.powers.slice(0, 8).map((p) => ({
       name: p.n,

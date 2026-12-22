@@ -1,13 +1,10 @@
 import { haversineKm } from '../utils/geo';
+import { polylineIntersectsBounds } from './topology';
 import type { AgeEra, FactionId, LonLat, WargameScenario } from './types';
 
 function inBounds(lon: number, lat: number, bounds: [number, number, number, number]): boolean {
   const [minLon, minLat, maxLon, maxLat] = bounds;
   return lon >= minLon && lon <= maxLon && lat >= minLat && lat <= maxLat;
-}
-
-function polylineIntersectsBounds(pts: LonLat[], bounds: [number, number, number, number]): boolean {
-  return pts.some(([lon, lat]) => inBounds(lon, lat, bounds));
 }
 
 /**

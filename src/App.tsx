@@ -245,7 +245,7 @@ export default function App() {
   const [drawZoneCategory, setDrawZoneCategory] = useState<ZoneCategory>('zone');
   const [drawCoupledFrontMode, setDrawCoupledFrontMode] = useState(false);
   const [drawFaction, setDrawFaction] = useState<string>('compact');
-  const [drawRightFaction, setDrawRightFaction] = useState<FactionId>('triad');
+  const [drawRightFaction, setDrawRightFaction] = useState<FactionId>('turkey');
   const [linkRelation, setLinkRelation] = useState<RelationType>('supplies');
 
   const [selection, setSelection] = useState<SelectionTarget>(null);
@@ -253,6 +253,8 @@ export default function App() {
   const [activeGeoBox, setActiveGeoBox] = useState<GeoBox | null>(null);
   const [contextMenu, setContextMenu] = useState<CanvasContextMenuState | null>(null);
   const [highlightFlaggedOnly, setHighlightFlaggedOnly] = useState(false);
+  const [supplyVisualMode, setSupplyVisualMode] = useState(false);
+  const [mapAnchor, setMapAnchor] = useState<LonLat | null>(null);
 
   // Regional Terrain Intel Fact Sheet state
   const [intelOpen, setIntelOpen] = useState(false);
@@ -1170,6 +1172,9 @@ export default function App() {
               mapStyle={mapStyle}
               darkMode={darkMode}
               galleryClean={galleryClean}
+              supplyVisualMode={supplyVisualMode}
+              mapAnchor={mapAnchor}
+              onMapAnchor={(lon, lat) => setMapAnchor([lon, lat])}
               runtimeConfig={runtimeConfig}
               cacheEpoch={cacheEpoch}
               onPerfSample={setPerfTelemetry}
@@ -1400,6 +1405,145 @@ export default function App() {
               onApplyCommandNow={(command) => {
                 store.dispatchCommand(command, 'api');
               }}
+              mapAnchor={mapAnchor}
+              onClearMapAnchor={() => setMapAnchor(null)}
+              onDeployCoherentForce={(spec) => {
+                ensureLayerOn('units');
+                ensureLayerOn('serv');
+                ensureLayerOn('links');
+                ensureLayerOn('groups');
+                const res = store.batchCreateForce(spec);
+                setSelection({ kind: 'group', id: res.groupId });
+              }}
+              onQuickPlaceUnit={(unit) => {
+                ensureLayerOn('units');
+                const created = store.addUnit(unit);
+                setSelection({ kind: 'unit', id: created.id });
+                notify(`Placed "${created.label}"`);
+              }}
+              onQuickPlaceNode={(node) => {
+                ensureLayerOn(NODE_TO_LAYER[node.category]);
+                const created = store.addNode(node);
+                setSelection({ kind: 'node', id: created.id });
+                notify(`Placed "${created.name}"`);
+              }}
+              supplyVisualMode={supplyVisualMode}
+              onToggleSupplyVisualMode={(forceState) => {
+                setSupplyVisualMode((prev) => {
+                  const next = typeof forceState === 'boolean' ? forceState : !prev;
+                  if (next) ensureLayerOn('links');
+                  notify(next ? 'Supply & Command view enabled' : 'Supply & Command view off');
+                  return next;
+                });
+              }}
+              onRepairIntegrity={() => {
+                store.repairActiveAgeIntegrity();
+              }}
+              onOpenLocalPlanStudio={(templateId) => {
+                // 1. Selected node with existing plan (and no explicit new template override) -> open it
+                if (selection?.kind === 'node') {
+                  const n = activeAge.nodes.find((nd) => nd.id === selection.id);
+                  if (n) {
+                    if (n.localPlanId && !templateId) {
+                      setOpenPlanId(n.localPlanId);
+                      return;
+                    }
+                    if (!n.localPlanId) {
+                      const created = store.createLocalPlanForNode(
+                        n.id,
+                        n.name,
+                        n.category,
+                        templateId
+                      );
+                      setOpenPlanId(created.id);
+                      notify(`Created local plan for "${n.name}"`);
+                      return;
+                    }
+                    if (n.localPlanId) {
+                      setOpenPlanId(n.localPlanId);
+                      return;
+                    }
+                  }
+                }
+                // 2. If user asked for a specific template or placed a map anchor, create a fresh site node + plan
+                if (templateId || mapAnchor) {
+                  const [lon, lat] = mapAnchor || [26.5, 41.2];
+                  const category =
+                    templateId === 'airfield'
+                      ? 'airfield'
+                      : templateId === 'port' || templateId === 'coastal_fort'
+                        ? 'base'
+                        : templateId === 'inland_fort'
+                          ? 'fort'
+                          : 'site';
+                  const title =
+                    templateId === 'fob'
+                      ? 'Forward Operating Base'
+                      : templateId === 'inland_fort'
+                        ? 'Fortress'
+                        : templateId === 'port'
+                          ? 'Naval Port'
+                          : templateId === 'airfield'
+                            ? 'Airfield'
+                            : templateId === 'coastal_fort'
+                              ? 'Coastal Fort'
+                              : 'Local Site';
+                  ensureLayerOn(NODE_TO_LAYER[category]);
+                  const createdNode = store.addNode({
+                    category,
+                    name: title,
+                    lon,
+                    lat,
+                    faction: drawFaction,
+                    tier: 2,
+                    notes: 'Created via Local Plan Studio shortcut.',
+                    reviewStatus: 'canon',
+                  });
+                  const createdPlan = store.createLocalPlanForNode(
+                    createdNode.id,
+                    createdNode.name,
+                    createdNode.category,
+                    templateId
+                  );
+                  setSelection({ kind: 'node', id: createdNode.id });
+                  setOpenPlanId(createdPlan.id);
+                  notify(`Created "${createdNode.name}" with local plan`);
+                  return;
+                }
+                // 3. Otherwise open the first existing local plan, or create a blank FOB site if none exist
+                const firstPlan = Object.values(world.localPlans)[0];
+                if (firstPlan) {
+                  setOpenPlanId(firstPlan.id);
+                } else {
+                  ensureLayerOn('sites');
+                  const createdNode = store.addNode({
+                    category: 'site',
+                    name: 'Forward Operating Base',
+                    lon: 26.5,
+                    lat: 41.2,
+                    faction: drawFaction,
+                    tier: 2,
+                    notes: 'Created via Local Plan Studio shortcut.',
+                    reviewStatus: 'canon',
+                  });
+                  const createdPlan = store.createLocalPlanForNode(
+                    createdNode.id,
+                    createdNode.name,
+                    createdNode.category,
+                    'fob'
+                  );
+                  setSelection({ kind: 'node', id: createdNode.id });
+                  setOpenPlanId(createdPlan.id);
+                  notify('Created first FOB local plan');
+                }
+              }}
+              onOpenScenario={() => {
+                setActiveScenarioId(world.scenarios[0]?.id || null);
+                setScenarioPlayerOpen(true);
+              }}
+              onStartTour={() => handleStartTour()}
+              onCreateTurn={() => store.createTurn()}
+              onNotify={notify}
             />
             )}
 
@@ -1436,8 +1580,8 @@ export default function App() {
               onUpdateCoupledFront={store.updateCoupledFront}
               onDeleteCoupledFront={store.deleteCoupledFront}
               onOpenLocalPlan={(planId) => setOpenPlanId(planId)}
-              onCreateLocalPlan={(nodeId, name) => {
-                const created = store.createLocalPlanForNode(nodeId, name);
+              onCreateLocalPlan={(nodeId, name, category, templateId) => {
+                const created = store.createLocalPlanForNode(nodeId, name, category, templateId);
                 setOpenPlanId(created.id);
               }}
               onOpenGrowthTuner={() => openSettingsSection('growth')}
@@ -1660,6 +1804,7 @@ export default function App() {
                 setSelection(sel);
               }}
               onFlyToMap={(lon, lat, zoom) => jumpToMapLocation(lon, lat, zoom)}
+              onRepairIntegrity={store.repairActiveAgeIntegrity}
             />
           </div>
         )}
@@ -1699,6 +1844,8 @@ export default function App() {
       {activePlan && (
         <LocalPlanModal
           plan={activePlan}
+          age={activeAge}
+          originNode={activeAge.nodes.find((n) => n.localPlanId === activePlan.id) || null}
           onClose={() => setOpenPlanId(null)}
           onUpdatePlan={(updater, rec) => store.updateLocalPlan(activePlan.id, updater, rec)}
           onAddFeature={(feat) => store.addLocalPlanFeature(activePlan.id, feat)}

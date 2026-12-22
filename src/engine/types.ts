@@ -229,7 +229,38 @@ export type LocalFeatureKind =
   | 'anchor'
   | 'boom'
   | 'tunnel'
-  | 'marker';
+  | 'marker'
+  // Tactical / FOB / Port / Airfield / Terrain creation kinds
+  | 'hq'
+  | 'barracks'
+  | 'bunker'
+  | 'tower'
+  | 'helipad'
+  | 'warehouse'
+  | 'fuel'
+  | 'crane'
+  | 'gate'
+  | 'artillery'
+  | 'wall'
+  | 'trench'
+  | 'road'
+  | 'pier'
+  | 'rail'
+  | 'fence'
+  | 'runway'
+  | 'zone'
+  | 'water'
+  | 'highground'
+  | 'forest';
+
+export type LocalPlanTheme = 'parchment' | 'blueprint' | 'night';
+export type LocalPlanTemplateId =
+  | 'fob'
+  | 'inland_fort'
+  | 'port'
+  | 'airfield'
+  | 'coastal_fort'
+  | 'blank';
 
 export interface LocalPlanFeature {
   id: string;
@@ -243,6 +274,39 @@ export interface LocalPlanFeature {
   spread?: number;
   range?: number;
   retract?: number;
+  /** Optional custom footprint width/height in metres for buildings, pads & compounds */
+  w?: number;
+  h?: number;
+  /** Optional rotation angle in degrees (0-360) */
+  rot?: number;
+  /** Optional line thickness in metres/visual weight */
+  strokeW?: number;
+  /** Optional color override */
+  color?: string;
+  /** Optional dashed stroke override */
+  dashed?: boolean;
+}
+
+export type LocalBackdropSource = 'satellite' | 'topo' | 'osm' | 'atlas' | 'upload';
+
+export interface LocalPlanBackdrop {
+  dataUrl: string;
+  source: LocalBackdropSource;
+  opacity?: number;
+  visible?: boolean;
+  lat?: number;
+  lon?: number;
+  extentAtCapture?: [number, number];
+  attribution?: string;
+}
+
+export interface LocalPlanElevationGrid {
+  cols: number;
+  rows: number;
+  values: number[];
+  minM: number;
+  maxM: number;
+  visible?: boolean;
 }
 
 export interface LocalPlan {
@@ -252,6 +316,16 @@ export interface LocalPlan {
   extent: [number, number];
   coast: [number, number][][];
   features: LocalPlanFeature[];
+  theme?: LocalPlanTheme;
+  bgMode?: 'sea' | 'land';
+  gridStep?: number;
+  templateId?: LocalPlanTemplateId;
+  /** Optional geographic anchor [lon, lat] for real-world backdrop & vector imports */
+  anchor?: [number, number];
+  /** Optional raster backdrop (satellite, topo, OSM, Atlas crop, or uploaded sketch) */
+  backdrop?: LocalPlanBackdrop;
+  /** Optional sampled elevation grid (metres) for contour shading & spot heights */
+  elevation?: LocalPlanElevationGrid;
 }
 
 export interface PowerTech {
@@ -426,6 +500,53 @@ export interface ScenarioTurnLog {
   adjudication?: string;
 }
 
+export type ScenarioPlayMode = 'gm' | 'hotseat' | 'vs_ai';
+
+export interface SimUnitState {
+  unitId: string;
+  lon: number;
+  lat: number;
+  strengthK: number;
+  maxStrengthK: number;
+  ap: number; // Remaining movement/action points in km equivalent fraction (0..1)
+  maxAp: number;
+  morale: number; // 0..100
+  supplied: boolean;
+  supplySource: string | null;
+  hasAttacked: boolean;
+  destroyed: boolean;
+  entrenched: boolean;
+}
+
+export interface SimEvent {
+  id: string;
+  round: number;
+  faction: FactionId;
+  kind: 'move' | 'combat' | 'capture' | 'supply' | 'ai_turn' | 'round' | 'entrench' | 'victory';
+  summary: string;
+  from?: LonLat;
+  to?: LonLat;
+  actorId?: string;
+  targetId?: string;
+  timestamp: string;
+}
+
+export interface ScenarioGameState {
+  mode: ScenarioPlayMode;
+  turnOrder: FactionId[];
+  humanFactions: FactionId[];
+  activeFaction: FactionId;
+  roundNumber: number;
+  targetScore: number;
+  unitStates: Record<string, SimUnitState>;
+  objectiveOwners: Record<string, FactionId | null>;
+  scores: Record<string, number>;
+  events: SimEvent[];
+  seed: number;
+  winner: FactionId | null;
+  lastSyncedAt?: string;
+}
+
 export interface WargameScenario {
   id: string;
   name: string;
@@ -448,6 +569,8 @@ export interface WargameScenario {
   phase: ScenarioPhase;
   objectives: ScenarioObjective[];
   turnLog: ScenarioTurnLog[];
+  /** Isolated turn-based simulation state (optional; keeps canon Age safe during gameplay) */
+  gameState?: ScenarioGameState;
   updatedAt: string;
 }
 

@@ -1,4 +1,5 @@
 import { makeId } from '../utils/geo';
+import { clampLonLat } from './invariants';
 import { computeNodeMetrics, DEFAULT_GROWTH_CONFIG } from './math';
 import { analyzeCoupledFront } from './topology';
 import type {
@@ -64,7 +65,8 @@ export function applyAtlasCommand(
 ): { world: WorldState; createdId?: string } {
   switch (cmd.type) {
     case 'PLACE_UNIT': {
-      const created: MilitaryUnit = { ...cmd.payload, id: makeId('unit') };
+      const [lon, lat] = clampLonLat(cmd.payload.lon, cmd.payload.lat);
+      const created: MilitaryUnit = { ...cmd.payload, lon, lat, id: makeId('unit') };
       return {
         world: updateActiveAgeInWorld(world, (a) => ({
           ...a,
@@ -74,19 +76,17 @@ export function applyAtlasCommand(
       };
     }
     case 'MOVE_UNIT': {
+      const [lon, lat] = clampLonLat(cmd.payload.lon, cmd.payload.lat);
       return {
         world: updateActiveAgeInWorld(world, (a) => ({
           ...a,
-          units: a.units.map((u) =>
-            u.id === cmd.payload.id
-              ? { ...u, lon: cmd.payload.lon, lat: cmd.payload.lat }
-              : u
-          ),
+          units: a.units.map((u) => (u.id === cmd.payload.id ? { ...u, lon, lat } : u)),
         })),
       };
     }
     case 'PLACE_NODE': {
-      const created: MapNode = { ...cmd.payload, id: makeId(cmd.payload.category) };
+      const [lon, lat] = clampLonLat(cmd.payload.lon, cmd.payload.lat);
+      const created: MapNode = { ...cmd.payload, lon, lat, id: makeId(cmd.payload.category) };
       return {
         world: updateActiveAgeInWorld(world, (a) => ({
           ...a,
@@ -96,14 +96,11 @@ export function applyAtlasCommand(
       };
     }
     case 'MOVE_NODE': {
+      const [lon, lat] = clampLonLat(cmd.payload.lon, cmd.payload.lat);
       return {
         world: updateActiveAgeInWorld(world, (a) => ({
           ...a,
-          nodes: a.nodes.map((n) =>
-            n.id === cmd.payload.id
-              ? { ...n, lon: cmd.payload.lon, lat: cmd.payload.lat }
-              : n
-          ),
+          nodes: a.nodes.map((n) => (n.id === cmd.payload.id ? { ...n, lon, lat } : n)),
         })),
       };
     }
@@ -128,12 +125,24 @@ export function applyAtlasCommand(
       };
     }
     case 'ADD_EDGE': {
+      // Reject self-loops and exact duplicates to preserve relational graph invariants
+      if (cmd.payload.fromKind === cmd.payload.toKind && cmd.payload.fromId === cmd.payload.toId) {
+        return { world };
+      }
       const created: GraphEdge = { ...cmd.payload, id: makeId('edge') };
       return {
-        world: updateActiveAgeInWorld(world, (a) => ({
-          ...a,
-          edges: [...(a.edges || []), created],
-        })),
+        world: updateActiveAgeInWorld(world, (a) => {
+          const dup = (a.edges || []).some(
+            (e) =>
+              e.relation === created.relation &&
+              e.fromKind === created.fromKind &&
+              e.fromId === created.fromId &&
+              e.toKind === created.toKind &&
+              e.toId === created.toId
+          );
+          if (dup) return a;
+          return { ...a, edges: [...(a.edges || []), created] };
+        }),
         createdId: created.id,
       };
     }

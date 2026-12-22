@@ -25,9 +25,11 @@ import {
   type RuntimeConfig,
 } from '../../engine/config';
 import {
+  analyzeSupplyNetwork,
   getConnectedEntityIds,
   RELATION_META,
   resolveEntityAnchor,
+  resolveUnitFieldSupply,
 } from '../../engine/graph';
 import {
   BAKE_PAD_X,
@@ -72,6 +74,7 @@ import {
   computeTravelEstimates,
   distToSegmentSq,
   formatCoord,
+  haversineKm,
   lonLatToXY,
   pointInPolygon,
   polygonCentroid,
@@ -106,6 +109,24 @@ export interface CanvasContextMenuPayload {
   inActiveBox: boolean;
 }
 
+export interface WargameOverlayData {
+  objectives: Array<{
+    id: string;
+    title: string;
+    lon: number;
+    lat: number;
+    owner?: string | null;
+  }>;
+  moveRing?: { lon: number; lat: number; radiusKm: number; color?: string } | null;
+  attackRing?: { lon: number; lat: number; radiusKm: number; color?: string } | null;
+  actionVectors?: Array<{
+    from: LonLat;
+    to: LonLat;
+    kind: 'move' | 'combat';
+    color?: string;
+  }>;
+}
+
 interface SituationMapCanvasProps {
   age: AgeEra;
   baseMap: WorldBaseMap;
@@ -113,6 +134,12 @@ interface SituationMapCanvasProps {
   galleryClean?: boolean;
   darkMode?: boolean;
   scenarioBounds?: [number, number, number, number] | null;
+  wargameOverlay?: WargameOverlayData | null;
+  onUnitMoveEnd?: (id: string, lon: number, lat: number) => void;
+  supplyVisualMode?: boolean;
+  mapAnchor?: LonLat | null;
+  onMapAnchor?: (lon: number, lat: number) => void;
+  onMapClick?: (lon: number, lat: number) => void;
   runtimeConfig?: RuntimeConfig;
   cacheEpoch?: number;
   onPerfSample?: (sample: PerfTelemetry) => void;
@@ -537,6 +564,12 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       galleryClean = false,
       darkMode = false,
       scenarioBounds = null,
+      wargameOverlay = null,
+      onUnitMoveEnd,
+      supplyVisualMode = false,
+      mapAnchor = null,
+      onMapAnchor,
+      onMapClick,
       runtimeConfig = DEFAULT_RUNTIME_CONFIG,
       cacheEpoch = 0,
       onPerfSample,
@@ -603,6 +636,19 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
     darkModeRef.current = darkMode;
     const scenarioBoundsRef = useRef(scenarioBounds);
     scenarioBoundsRef.current = scenarioBounds;
+    const wargameOverlayRef = useRef<WargameOverlayData | null>(wargameOverlay);
+    wargameOverlayRef.current = wargameOverlay;
+    const onUnitMoveEndRef = useRef(onUnitMoveEnd);
+    onUnitMoveEndRef.current = onUnitMoveEnd;
+    const supplyVisualModeRef = useRef(supplyVisualMode);
+    supplyVisualModeRef.current = supplyVisualMode;
+    const mapAnchorRef = useRef<LonLat | null>(mapAnchor);
+    mapAnchorRef.current = mapAnchor;
+    const onMapAnchorRef = useRef(onMapAnchor);
+    onMapAnchorRef.current = onMapAnchor;
+    const onMapClickRef = useRef(onMapClick);
+    onMapClickRef.current = onMapClick;
+    const unitDragTargetRef = useRef<{ id: string; origin: LonLat; target: LonLat } | null>(null);
     const runtimeConfigRef = useRef<RuntimeConfig>(runtimeConfig);
     runtimeConfigRef.current = runtimeConfig;
     const onPerfSampleRef = useRef(onPerfSample);
@@ -705,6 +751,9 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       galleryClean,
       darkMode,
       scenarioBounds,
+      wargameOverlay,
+      supplyVisualMode,
+      mapAnchor,
       runtimeConfig,
       cacheEpoch,
       activeGeoBox,
@@ -985,36 +1034,61 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             bakeMs: baked.bakeMs,
           };
 
-          // Single blazing-fast blit of the entire seamless continent!
+          // Single high-res blit of the seamless continent (keep 'high' smoothing at ALL zoom levels!)
           ctx.save();
           ctx.translate(width / 2 - cam.x * cam.k, height / 2 - cam.y * cam.k);
           ctx.scale(cam.k, cam.k);
           ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = cam.k > 2.5 ? 'low' : 'high';
+          ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(baked.canvas, -BAKE_PAD_X, -BAKE_PAD_Y, BAKE_WORLD_W, BAKE_WORLD_H);
 
-          // Native-DPI crisp vector coastlines & rivers ONLY when zoomed deep (cfg.detailVectorZoom)
+          // Native-DPI crisp vector coastlines, lakes, rivers & borders when zoomed in (cfg.detailVectorZoom)
           if (cam.k >= cfg.detailVectorZoom) {
             const invK = 1 / cam.k;
-            ctx.strokeStyle = isDarkTheme
-              ? '#7c9ab4'
-              : style === 'resource'
-              ? '#8ea1b2'
-              : style === 'maritime'
-              ? '#4c5c66'
-              : '#5a4f3f';
-            ctx.lineWidth = 1.05 * invK;
-            for (const p of geo.landFine) {
-              ctx.stroke(p);
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            if (L.worldBorders || style === 'gallery' || style === 'resource') {
+              ctx.strokeStyle = isDarkTheme
+                ? 'rgba(186, 208, 232, 0.24)'
+                : style === 'resource'
+                ? 'rgba(218, 224, 232, 0.24)'
+                : 'rgba(78, 68, 54, 0.28)';
+              ctx.lineWidth = 0.9 * invK;
+              ctx.setLineDash([5 * invK, 4 * invK]);
+              for (const b of geo.worldB) ctx.stroke(b);
+              ctx.setLineDash([]);
             }
-            if (L.hydro || style === 'biome') {
+            if (L.hydro || style === 'biome' || style === 'gallery') {
+              ctx.strokeStyle = isDarkTheme
+                ? '#3b6482'
+                : style === 'biome'
+                ? '#3c7294'
+                : '#5e7e91';
+              ctx.lineWidth = 0.85 * invK;
+              for (const lk of geo.lakes) ctx.stroke(lk);
               ctx.strokeStyle = isDarkTheme
                 ? '#4c7ea0'
                 : style === 'biome'
                 ? '#3f7ea3'
                 : '#5e7e91';
-              ctx.lineWidth = 1.0 * invK;
+              ctx.lineWidth = (style === 'biome' ? 1.2 : 0.95) * invK;
               for (const rv of geo.rivers) ctx.stroke(rv);
+            }
+            ctx.strokeStyle = isDarkTheme
+              ? style === 'maritime'
+                ? '#8aa9c4'
+                : '#7c9ab4'
+              : style === 'resource'
+              ? '#8ea1b2'
+              : style === 'maritime'
+              ? '#485862'
+              : style === 'gallery'
+              ? '#78664e'
+              : '#5a4f3f';
+            ctx.lineWidth = 1.05 * invK;
+            ctx.stroke(geo.worldCombined);
+            for (const p of geo.landFine) {
+              ctx.stroke(p);
             }
           }
           ctx.restore();
@@ -1762,6 +1836,196 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           ctx.restore();
         }
 
+        // Modular Wargame Simulation Overlay (movement/attack rings, action vectors, objectives)
+        const wg = wargameOverlayRef.current;
+        if (wg) {
+          ctx.save();
+          // 1. Movement & attack rings for active selected unit
+          const drawGeoRing = (
+            centerLon: number,
+            centerLat: number,
+            radiusKm: number,
+            stroke: string,
+            fill: string,
+            dash: number[]
+          ) => {
+            if (radiusKm <= 1) return;
+            const dLat = radiusKm / 111.32;
+            const dLon = radiusKm / (111.32 * Math.max(0.2, Math.cos((centerLat * Math.PI) / 180)));
+            ctx.beginPath();
+            const steps = 48;
+            for (let i = 0; i <= steps; i++) {
+              const ang = (i / steps) * Math.PI * 2;
+              const [px, py] = toScr(centerLon + Math.cos(ang) * dLon, centerLat + Math.sin(ang) * dLat);
+              if (i === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fillStyle = fill;
+            ctx.fill();
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = 1.6;
+            ctx.setLineDash(dash);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          };
+
+          if (wg.moveRing) {
+            drawGeoRing(
+              wg.moveRing.lon,
+              wg.moveRing.lat,
+              wg.moveRing.radiusKm,
+              wg.moveRing.color || 'rgba(56, 148, 102, 0.85)',
+              'rgba(56, 148, 102, 0.11)',
+              [6, 4]
+            );
+          }
+          if (wg.attackRing) {
+            drawGeoRing(
+              wg.attackRing.lon,
+              wg.attackRing.lat,
+              wg.attackRing.radiusKm,
+              wg.attackRing.color || 'rgba(196, 68, 56, 0.82)',
+              'rgba(196, 68, 56, 0.06)',
+              [3, 4]
+            );
+          }
+
+          // 2. Recent move & combat vectors
+          for (const vec of wg.actionVectors || []) {
+            const [x1, y1] = toScr(vec.from[0], vec.from[1]);
+            const [x2, y2] = toScr(vec.to[0], vec.to[1]);
+            const col = vec.color || (vec.kind === 'combat' ? '#c94336' : '#3a8b68');
+            ctx.strokeStyle = col;
+            ctx.lineWidth = vec.kind === 'combat' ? 2.4 : 1.9;
+            if (vec.kind === 'move') ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            const ang = Math.atan2(y2 - y1, x2 - x1);
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.moveTo(x2, y2);
+            ctx.lineTo(x2 - 9 * Math.cos(ang - 0.42), y2 - 9 * Math.sin(ang - 0.42));
+            ctx.lineTo(x2 - 9 * Math.cos(ang + 0.42), y2 - 9 * Math.sin(ang + 0.42));
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          // 3. Objective control beacons
+          for (const obj of wg.objectives || []) {
+            const [ox, oy] = toScr(obj.lon, obj.lat);
+            const col = obj.owner ? FACTION_COLORS[obj.owner] || '#8c7042' : '#7b7f82';
+            ctx.beginPath();
+            ctx.arc(ox, oy, 11, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255, 252, 245, 0.9)';
+            ctx.fill();
+            ctx.lineWidth = 2.6;
+            ctx.strokeStyle = col;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(ox, oy, 4.5, 0, Math.PI * 2);
+            ctx.fillStyle = col;
+            ctx.fill();
+
+            ctx.font = '700 9.5px "Plus Jakarta Sans", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+            const shortTitle = obj.title.length > 26 ? `${obj.title.slice(0, 24)}…` : obj.title;
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = isDarkStyle ? 'rgba(14, 18, 24, 0.9)' : 'rgba(248, 244, 236, 0.92)';
+            ctx.strokeText(shortTitle, ox, oy + 14);
+            ctx.fillStyle = isDarkStyle ? '#f3ede0' : '#24272b';
+            ctx.fillText(shortTitle, ox, oy + 14);
+          }
+
+          // 4. Live Drag Ghost Preview (when dragging a unit in turn-based Scenario mode)
+          const dragPreview = unitDragTargetRef.current;
+          if (dragPreview) {
+            const [ox, oy] = toScr(dragPreview.origin[0], dragPreview.origin[1]);
+            let tLon = dragPreview.target[0];
+            let tLat = dragPreview.target[1];
+            let distKm = haversineKm(dragPreview.origin, dragPreview.target);
+            const maxKm = wg.moveRing?.radiusKm;
+            let clamped = false;
+            if (typeof maxKm === 'number' && maxKm > 0 && distKm > maxKm) {
+              const ratio = maxKm / distKm;
+              tLon = dragPreview.origin[0] + (tLon - dragPreview.origin[0]) * ratio;
+              tLat = dragPreview.origin[1] + (tLat - dragPreview.origin[1]) * ratio;
+              distKm = maxKm;
+              clamped = true;
+            }
+            const [tx, ty] = toScr(tLon, tLat);
+            const col = clamped ? '#d48b28' : '#2f9e6b';
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 2.4;
+            ctx.setLineDash([6, 5]);
+            ctx.beginPath();
+            ctx.moveTo(ox, oy);
+            ctx.lineTo(tx, ty);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.beginPath();
+            ctx.arc(tx, ty, 12, 0, Math.PI * 2);
+            ctx.fillStyle = clamped ? 'rgba(212, 139, 40, 0.2)' : 'rgba(47, 158, 107, 0.2)';
+            ctx.fill();
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            const label = clamped
+              ? `${Math.round(distKm)} km (max)`
+              : `${Math.round(distKm)} km`;
+            ctx.font = '700 10px "JetBrains Mono", monospace';
+            const tw = ctx.measureText(label).width + 12;
+            ctx.fillStyle = 'rgba(20, 22, 26, 0.88)';
+            ctx.beginPath();
+            ctx.roundRect(tx - tw / 2, ty - 28, tw, 17, 5);
+            ctx.fill();
+            ctx.fillStyle = clamped ? '#f6cf8a' : '#8ef0bf';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(label, tx, ty - 19.5);
+          }
+
+          ctx.restore();
+        }
+
+        // Map Anchor Crosshair Pin (for map-anchored Verd-Bar commands like "add coherent force here")
+        const anchorPt = mapAnchorRef.current;
+        if (anchorPt && !wg) {
+          const [ax, ay] = toScr(anchorPt[0], anchorPt[1]);
+          if (ax >= -40 && ax <= width + 40 && ay >= -40 && ay <= height + 40) {
+            ctx.save();
+            const gold = isDarkStyle ? '#e8c47a' : '#9c732e';
+            ctx.strokeStyle = gold;
+            ctx.fillStyle = isDarkStyle ? 'rgba(232, 196, 122, 0.16)' : 'rgba(156, 115, 46, 0.14)';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(ax, ay, 13, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(ax - 18, ay);
+            ctx.lineTo(ax - 7, ay);
+            ctx.moveTo(ax + 7, ay);
+            ctx.lineTo(ax + 18, ay);
+            ctx.moveTo(ax, ay - 18);
+            ctx.lineTo(ax, ay - 7);
+            ctx.moveTo(ax, ay + 7);
+            ctx.lineTo(ax, ay + 18);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(ax, ay, 2.8, 0, Math.PI * 2);
+            ctx.fillStyle = gold;
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+
         // Soft Painterly Vignette for Painted Folio Showcase Style
         if (style === 'gallery') {
           ctx.save();
@@ -2375,6 +2639,74 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
 
         const multiSet = new Set(multiSelectionRef.current.map((m) => `${m.kind}:${m.id}`));
 
+        // Supply/Command Visual Mode analyzer (multi-hop graph + proximity fallback)
+        const supplyVisOn = supplyVisualModeRef.current;
+        const supplyNet = supplyVisOn ? analyzeSupplyNetwork(A) : null;
+        if (supplyVisOn && supplyNet) {
+          ctx.save();
+          // Determine focus chain(s): if a unit/node/group is selected, highlight its multi-hop chain strongly
+          const focusedUnitIds = new Set<string>();
+          if (sel?.kind === 'unit') {
+            focusedUnitIds.add(sel.id);
+          } else if (sel?.kind === 'node') {
+            for (const [uid, res] of supplyNet.unitPaths.entries()) {
+              if (res.chain.includes(`node:${sel.id}`)) focusedUnitIds.add(uid);
+            }
+          } else if (sel?.kind === 'group') {
+            const grp = (A.groups || []).find((g) => g.id === sel.id);
+            if (grp) {
+              for (const m of grp.members) {
+                if (m.kind === 'unit') focusedUnitIds.add(m.id);
+              }
+            }
+          }
+
+          const drawChainSegments = (chain: string[], color: string, widthPx: number, alpha: number, dashed: boolean) => {
+            if (chain.length < 2) return;
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.strokeStyle = color;
+            ctx.lineWidth = widthPx;
+            if (dashed) ctx.setLineDash([6, 4]);
+            for (let i = 0; i < chain.length - 1; i++) {
+              const [fk, fid] = chain[i].split(':') as [GraphEntityKind, string];
+              const [tk, tid] = chain[i + 1].split(':') as [GraphEntityKind, string];
+              const p1 = resolveEntityAnchor(A, fk, fid);
+              const p2 = resolveEntityAnchor(A, tk, tid);
+              if (!p1 || !p2) continue;
+              const [x1, y1] = toScr(p1[0], p1[1]);
+              const [x2, y2] = toScr(p2[0], p2[1]);
+              const mx = (x1 + x2) / 2;
+              const my = (y1 + y2) / 2;
+              const dx = x2 - x1;
+              const dy = y2 - y1;
+              const dist = Math.hypot(dx, dy) || 1;
+              const bend = Math.min(28, dist * 0.14);
+              ctx.beginPath();
+              ctx.moveTo(x1, y1);
+              ctx.quadraticCurveTo(mx - (dy / dist) * bend, my + (dx / dist) * bend, x2, y2);
+              ctx.stroke();
+            }
+            ctx.setLineDash([]);
+            ctx.restore();
+          };
+
+          for (const u of A.units) {
+            const res = resolveUnitFieldSupply(A, u, supplyNet);
+            if (!res.supplied || res.chain.length < 2) continue;
+            const isFocus = focusedUnitIds.size === 0 || focusedUnitIds.has(u.id);
+            const col = res.via === 'graph' ? '#33b87d' : '#5aa6b8';
+            drawChainSegments(
+              res.chain,
+              col,
+              isFocus && focusedUnitIds.size > 0 ? 3.2 : 1.9,
+              isFocus ? (focusedUnitIds.size > 0 ? 0.96 : 0.62) : 0.16,
+              res.via === 'proximity'
+            );
+          }
+          ctx.restore();
+        }
+
         // 11. Military NATO Counters
         if (L.units || flagFocus) {
           for (const u of A.units) {
@@ -2387,6 +2719,40 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             const isSel = (sel?.kind === 'unit' && sel.id === u.id) || multiSet.has(`unit:${u.id}`);
             const dimmed = flagFocus && !isFlagged && !isSel;
             drawNatoCounter(ctx, u, sx, sy, isSel, dimmed, L.reviewFlags, mScale, tScale, isDarkStyle);
+
+            // Supply status halo/badge when Supply/Command Visual Mode is active
+            if (supplyVisOn && supplyNet) {
+              const res = resolveUnitFieldSupply(A, u, supplyNet);
+              ctx.save();
+              if (!res.supplied) {
+                ctx.strokeStyle = '#d9483b';
+                ctx.lineWidth = 2.2;
+                ctx.setLineDash([4, 3]);
+                ctx.beginPath();
+                ctx.arc(sx, sy, 20 * mScale, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.fillStyle = '#c43629';
+                ctx.beginPath();
+                ctx.roundRect(sx - 21, sy - 27 * mScale, 42, 12, 4);
+                ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '700 7.5px "JetBrains Mono", monospace';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('NO SUP', sx, sy - 21 * mScale);
+              } else {
+                ctx.fillStyle = res.via === 'graph' ? '#2c9e6b' : '#4a8f9f';
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.arc(sx + 15 * mScale, sy - 11 * mScale, 4.2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
           }
         }
 
@@ -3313,7 +3679,15 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           requestDraw();
         } else if (d.mode === 'unit') {
           d.moved = true;
-          onMoveUnit(d.id, lon, lat);
+          if (!onUnitMoveEndRef.current) {
+            onMoveUnit(d.id, lon, lat);
+          } else {
+            const u = ageRef.current.units.find((x) => x.id === d.id);
+            if (u) {
+              unitDragTargetRef.current = { id: d.id, origin: [u.lon, u.lat], target: [lon, lat] };
+              requestDraw();
+            }
+          }
         } else if (d.mode === 'node') {
           d.moved = true;
           onMoveNode(d.id, lon, lat);
@@ -3504,11 +3878,31 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           onMultiSelect(picked);
         }
         requestDraw();
+      } else if (d?.mode === 'unit' && d.moved && onUnitMoveEndRef.current && canvasRef.current) {
+        const rect = e.currentTarget.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const [wx, wy] = screenToWorld(sx, sy);
+        const [dropLon, dropLat] = xyToLonLat(wx, wy);
+        unitDragTargetRef.current = null;
+        requestDraw();
+        onUnitMoveEndRef.current(d.id, dropLon, dropLat);
       } else if (d?.mode === 'pan' && !d.moved) {
-        onSelect(null);
-        onMultiSelect([]);
-        onChangeGeoBox?.(null);
+        const rect = e.currentTarget.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const [wx, wy] = screenToWorld(sx, sy);
+        const [clickLon, clickLat] = xyToLonLat(wx, wy);
+        if (onMapClickRef.current) {
+          onMapClickRef.current(clickLon, clickLat);
+        } else {
+          onSelect(null);
+          onMultiSelect([]);
+          onChangeGeoBox?.(null);
+        }
+        onMapAnchorRef.current?.(clickLon, clickLat);
       }
+      unitDragTargetRef.current = null;
       dragRef.current = null;
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);

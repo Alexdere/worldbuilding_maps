@@ -8,7 +8,17 @@ import {
   describeCommand,
   type AtlasControllerAPI,
 } from '../engine/commandBus';
+import {
+  cloneSafe,
+  pruneDeletedEntityRefs,
+  pruneDeletedScenarioRefs,
+  repairAgeIntegrity,
+} from '../engine/invariants';
 import { DEFAULT_GROWTH_CONFIG, projectAgeAtTurn } from '../engine/math';
+import {
+  buildLocalPlanFromTemplate,
+  templateForNodeCategory,
+} from '../engine/localPlans';
 import { createStarterScenarios } from '../engine/scenarios';
 import {
   deleteWorldFromDb,
@@ -40,9 +50,11 @@ import type {
   MapNode,
   MapZone,
   MilitaryUnit,
+  NodeCategory,
   PendingProposal,
   PowerEntry,
   RegionEntry,
+  RelationType,
   TimelineEvent,
   WargameScenario,
   WorldMeta,
@@ -62,7 +74,7 @@ function stripSnapshots(w: WorldState): Omit<WorldState, 'snapshots'> {
 }
 
 function deepClone<T>(val: T): T {
-  return JSON.parse(JSON.stringify(val));
+  return cloneSafe(val);
 }
 
 function normalizeAge(raw: Partial<AgeEra>, fallbackYear = 124): AgeEra {
@@ -860,24 +872,24 @@ export function useWorldStore(
 
   const deleteUnit = useCallback(
     (id: string) => {
-      updateActiveAge(
-        (a) => ({
-          ...a,
-          units: a.units.filter((u) => u.id !== id),
-          groups: (a.groups || []).map((g) => ({
-            ...g,
-            members: g.members.filter((m) => !(m.kind === 'unit' && m.id === id)),
-          })),
-          edges: (a.edges || []).filter(
-            (e) =>
-              !(e.fromKind === 'unit' && e.fromId === id) &&
-              !(e.toKind === 'unit' && e.toId === id)
+      commit(
+        (w) => ({
+          ...w,
+          ages: w.ages.map((a) =>
+            a.id === w.activeAgeId
+              ? pruneDeletedEntityRefs(
+                  { ...a, units: a.units.filter((u) => u.id !== id) },
+                  'unit',
+                  id
+                )
+              : a
           ),
+          scenarios: pruneDeletedScenarioRefs(w.scenarios || [], 'unit', id),
         }),
         true
       );
     },
-    [updateActiveAge]
+    [commit]
   );
 
   // --- Nodes ---
@@ -905,24 +917,24 @@ export function useWorldStore(
 
   const deleteNode = useCallback(
     (id: string) => {
-      updateActiveAge(
-        (a) => ({
-          ...a,
-          nodes: a.nodes.filter((n) => n.id !== id),
-          groups: (a.groups || []).map((g) => ({
-            ...g,
-            members: g.members.filter((m) => !(m.kind === 'node' && m.id === id)),
-          })),
-          edges: (a.edges || []).filter(
-            (e) =>
-              !(e.fromKind === 'node' && e.fromId === id) &&
-              !(e.toKind === 'node' && e.toId === id)
+      commit(
+        (w) => ({
+          ...w,
+          ages: w.ages.map((a) =>
+            a.id === w.activeAgeId
+              ? pruneDeletedEntityRefs(
+                  { ...a, nodes: a.nodes.filter((n) => n.id !== id) },
+                  'node',
+                  id
+                )
+              : a
           ),
+          scenarios: pruneDeletedScenarioRefs(w.scenarios || [], 'node', id),
         }),
         true
       );
     },
-    [updateActiveAge]
+    [commit]
   );
 
   // --- Lines (Turn-aware for pts!) ---
@@ -956,9 +968,24 @@ export function useWorldStore(
 
   const deleteLine = useCallback(
     (id: string) => {
-      updateActiveAge((a) => ({ ...a, lines: a.lines.filter((l) => l.id !== id) }), true);
+      commit(
+        (w) => ({
+          ...w,
+          ages: w.ages.map((a) =>
+            a.id === w.activeAgeId
+              ? pruneDeletedEntityRefs(
+                  { ...a, lines: a.lines.filter((l) => l.id !== id) },
+                  'line',
+                  id
+                )
+              : a
+          ),
+          scenarios: pruneDeletedScenarioRefs(w.scenarios || [], 'line', id),
+        }),
+        true
+      );
     },
-    [updateActiveAge]
+    [commit]
   );
 
   // --- Zones ---
@@ -986,7 +1013,15 @@ export function useWorldStore(
 
   const deleteZone = useCallback(
     (id: string) => {
-      updateActiveAge((a) => ({ ...a, zones: a.zones.filter((z) => z.id !== id) }), true);
+      updateActiveAge(
+        (a) =>
+          pruneDeletedEntityRefs(
+            { ...a, zones: a.zones.filter((z) => z.id !== id) },
+            'zone',
+            id
+          ),
+        true
+      );
     },
     [updateActiveAge]
   );
@@ -1079,17 +1114,12 @@ export function useWorldStore(
   const deleteGroup = useCallback(
     (id: string) => {
       updateActiveAge(
-        (a) => ({
-          ...a,
-          groups: (a.groups || []).filter((g) => g.id !== id),
-          units: a.units.map((u) => (u.groupId === id ? { ...u, groupId: null } : u)),
-          nodes: a.nodes.map((n) => (n.groupId === id ? { ...n, groupId: null } : n)),
-          edges: (a.edges || []).filter(
-            (e) =>
-              !(e.fromKind === 'group' && e.fromId === id) &&
-              !(e.toKind === 'group' && e.toId === id)
+        (a) =>
+          pruneDeletedEntityRefs(
+            { ...a, groups: (a.groups || []).filter((g) => g.id !== id) },
+            'group',
+            id
           ),
-        }),
         true
       );
       onNotify?.('Ungrouped formation (members preserved)');
@@ -1185,16 +1215,40 @@ export function useWorldStore(
 
   const deleteCoupledFront = useCallback(
     (id: string) => {
-      updateActiveAge(
-        (a) => ({
-          ...a,
-          coupledFronts: (a.coupledFronts || []).filter((cf) => cf.id !== id),
+      commit(
+        (w) => ({
+          ...w,
+          ages: w.ages.map((a) =>
+            a.id === w.activeAgeId
+              ? pruneDeletedEntityRefs(
+                  { ...a, coupledFronts: (a.coupledFronts || []).filter((cf) => cf.id !== id) },
+                  'coupledFront',
+                  id
+                )
+              : a
+          ),
+          scenarios: pruneDeletedScenarioRefs(w.scenarios || [], 'coupledFront', id),
         }),
         true
       );
     },
-    [updateActiveAge]
+    [commit]
   );
+
+  const repairActiveAgeIntegrity = useCallback(() => {
+    let summary: string[] = [];
+    updateActiveAge((a) => {
+      const res = repairAgeIntegrity(a);
+      summary = res.fixes;
+      return res.age;
+    }, true);
+    if (summary.length > 0) {
+      onNotify?.(`Repaired: ${summary.join(' · ')}`);
+    } else {
+      onNotify?.('World invariants already clean');
+    }
+    return summary;
+  }, [updateActiveAge, onNotify]);
 
   // --- Bulk Selection Actions ---
   const bulkUpdateSelection = useCallback(
@@ -1403,45 +1457,10 @@ export function useWorldStore(
 
   // --- Local Plans ---
   const createLocalPlanForNode = useCallback(
-    (nodeId: string, name: string): LocalPlan => {
+    (nodeId: string, name: string, category?: NodeCategory, templateOverride?: LocalPlan['templateId']): LocalPlan => {
       const planId = makeId('plan');
-      const newPlan: LocalPlan = {
-        id: planId,
-        name: `${name} — Local Works Plan`,
-        sub: 'Custom fortress / station plan · scale in metres',
-        extent: [4800, 3400],
-        coast: [
-          [
-            [400, 1200],
-            [1600, 900],
-            [2900, 1150],
-            [3500, 1750],
-            [2700, 2350],
-            [1100, 2500],
-            [300, 2000],
-          ],
-        ],
-        features: [
-          {
-            id: makeId('feat'),
-            k: 'battery',
-            n: 'Primary Coastal Battery',
-            t: 'Main firing battery overlooking the approach channel.',
-            at: [2750, 1450],
-            face: 20,
-            spread: 80,
-            range: 1400,
-            retract: 1,
-          },
-          {
-            id: makeId('feat'),
-            k: 'magazine',
-            n: 'Central Magazine',
-            t: 'Cut-rock ordnance store linked by gallery.',
-            at: [1850, 1700],
-          },
-        ],
-      };
+      const tpl = templateOverride || templateForNodeCategory(category);
+      const newPlan = buildLocalPlanFromTemplate(tpl, name, planId);
       commit((w) => ({
         ...w,
         localPlans: { ...w.localPlans, [planId]: newPlan },
@@ -1454,7 +1473,7 @@ export function useWorldStore(
             : a
         ),
       }));
-      onNotify?.(`Created local plan for ${name}`);
+      onNotify?.(`Created local plan (${tpl}) for ${name}`);
       return newPlan;
     },
     [commit, onNotify]
@@ -1701,6 +1720,87 @@ export function useWorldStore(
     [commit, onNotify]
   );
 
+  const batchCreateForce = useCallback(
+    (spec: {
+      groupName: string;
+      side: FactionId;
+      depot: Omit<MapNode, 'id'>;
+      units: Array<Omit<MilitaryUnit, 'id'>>;
+      edges: Array<{
+        from: 'depot' | number;
+        to: number;
+        relation: RelationType;
+        label?: string;
+      }>;
+    }): { groupId: string; unitIds: string[]; depotId: string } => {
+      const depotId = makeId(spec.depot.category);
+      const groupId = makeId('grp');
+      const createdDepot: MapNode = { ...spec.depot, id: depotId, groupId };
+      const createdUnits: MilitaryUnit[] = spec.units.map((u) => ({
+        ...u,
+        id: makeId('unit'),
+        groupId,
+      }));
+      const createdEdges: GraphEdge[] = spec.edges
+        .map((e) => {
+          const toUnit = createdUnits[e.to];
+          if (!toUnit) return null;
+          if (e.from === 'depot') {
+            return {
+              id: makeId('edge'),
+              fromKind: 'node' as const,
+              fromId: depotId,
+              toKind: 'unit' as const,
+              toId: toUnit.id,
+              relation: e.relation,
+              label: e.label,
+            };
+          }
+          const fromUnit = createdUnits[e.from];
+          if (!fromUnit) return null;
+          return {
+            id: makeId('edge'),
+            fromKind: 'unit' as const,
+            fromId: fromUnit.id,
+            toKind: 'unit' as const,
+            toId: toUnit.id,
+            relation: e.relation,
+            label: e.label,
+          };
+        })
+        .filter(Boolean) as GraphEdge[];
+
+      const createdGroup: EntityGroup = {
+        id: groupId,
+        name: spec.groupName,
+        kind: 'formation',
+        side: spec.side,
+        collapsed: false,
+        members: [
+          { kind: 'node', id: depotId },
+          ...createdUnits.map((u) => ({ kind: 'unit' as const, id: u.id })),
+        ],
+        notes: `Coherent force deployed with ${createdUnits.length} units, forward depot, and ${createdEdges.length} command/supply links.`,
+      };
+
+      updateActiveAge(
+        (a) => ({
+          ...a,
+          nodes: [...a.nodes, createdDepot],
+          units: [...a.units, ...createdUnits],
+          edges: [...(a.edges || []), ...createdEdges],
+          groups: [...(a.groups || []), createdGroup],
+        }),
+        true
+      );
+      onNotify?.(
+        `Deployed ${spec.groupName}: ${createdUnits.length} units + depot + ${createdEdges.length} links`
+      );
+      return { groupId, unitIds: createdUnits.map((u) => u.id), depotId };
+    },
+    [updateActiveAge, onNotify]
+  );
+
   return {
     world,
     activeAge,
@@ -1758,6 +1858,8 @@ export function useWorldStore(
     deleteCoupledFront,
     bulkUpdateSelection,
     batchUpdateActiveAge,
+    batchCreateForce,
+    repairActiveAgeIntegrity,
     dispatchCommand,
     proposeCommand,
     acceptProposal,

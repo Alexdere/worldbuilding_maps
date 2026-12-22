@@ -525,6 +525,438 @@ out center 90;
     });
   });
 
+  // Safe allowlisted tile proxy for Local Plan Studio real-world backdrops (prevents CORS taint on PNG export)
+  app.get('/api/local-map-tile', async (req, res) => {
+    const style = String(req.query.style || 'satellite');
+    const z = Number(req.query.z);
+    const x = Number(req.query.x);
+    const y = Number(req.query.y);
+
+    if (
+      !Number.isInteger(z) ||
+      !Number.isInteger(x) ||
+      !Number.isInteger(y) ||
+      z < 4 ||
+      z > 18
+    ) {
+      res.status(400).json({ error: 'Invalid tile coordinates.' });
+      return;
+    }
+    const maxTile = Math.pow(2, z);
+    if (x < 0 || y < 0 || x >= maxTile || y >= maxTile) {
+      res.status(400).json({ error: 'Tile index out of range.' });
+      return;
+    }
+
+    let targetUrl: string;
+    if (style === 'topo') {
+      targetUrl = `https://tile.opentopomap.org/${z}/${x}/${y}.png`;
+    } else if (style === 'osm') {
+      targetUrl = `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+    } else if (style === 'satellite') {
+      targetUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+    } else {
+      res.status(400).json({ error: 'Unsupported tile style.' });
+      return;
+    }
+
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 8000);
+      const resp = await fetch(targetUrl, {
+        headers: {
+          'User-Agent': 'ThraceAtlasStudio/1.0 (local-plan-backdrop)',
+          Accept: 'image/png,image/jpeg,image/*;q=0.8',
+        },
+        signal: ctrl.signal,
+      });
+      clearTimeout(timer);
+      if (!resp.ok) {
+        res.status(resp.status).json({ error: `Tile upstream HTTP ${resp.status}` });
+        return;
+      }
+      const contentType = resp.headers.get('content-type') || 'image/png';
+      const buf = Buffer.from(await resp.arrayBuffer());
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.status(200).send(buf);
+    } catch {
+      res.status(502).json({ error: 'Failed to load map tile.' });
+    }
+  });
+
+  // High-detail Overpass vector geometry + 5x5 Open-Meteo DEM grid projected directly to plan metres
+  app.get('/api/local-map-features', async (req, res) => {
+    const lat = Number(req.query.lat);
+    const lon = Number(req.query.lon);
+    const widthM = Math.max(200, Math.min(12000, Number(req.query.widthM) || 1600));
+    const heightM = Math.max(200, Math.min(12000, Number(req.query.heightM) || 1200));
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -85 || lat > 85 || lon < -180 || lon > 180) {
+      res.status(400).json({ error: 'Valid lat and lon coordinates are required.' });
+      return;
+    }
+
+    const mPerLat = 111320;
+    const mPerLon = Math.max(15000, 111320 * Math.cos((lat * Math.PI) / 180));
+    const dLat = heightM / 2 / mPerLat;
+    const dLon = widthM / 2 / mPerLon;
+    const south = lat - dLat;
+    const north = lat + dLat;
+    const west = lon - dLon;
+    const east = lon + dLon;
+
+    const toPlanXY = (pLat: number, pLon: number): [number, number] => [
+      Math.round((widthM / 2 + (pLon - lon) * mPerLon) * 10) / 10,
+      Math.round((heightM / 2 - (pLat - lat) * mPerLat) * 10) / 10,
+    ];
+
+    // 1. 5x5 Elevation grid (25 points in one Open-Meteo call)
+    const cols = 5;
+    const rows = 5;
+    const gridLats: number[] = [];
+    const gridLons: number[] = [];
+    for (let r = 0; r < rows; r++) {
+      const fY = r / (rows - 1);
+      const pLat = north - fY * (north - south);
+      for (let c = 0; c < cols; c++) {
+        const fX = c / (cols - 1);
+        const pLon = west + fX * (east - west);
+        gridLats.push(pLat);
+        gridLons.push(pLon);
+      }
+    }
+
+    const elevPromise = (async () => {
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 6000);
+        const url = `https://api.open-meteo.com/v1/elevation?latitude=${gridLats
+          .map((v) => v.toFixed(5))
+          .join(',')}&longitude=${gridLons.map((v) => v.toFixed(5)).join(',')}`;
+        const resp = await fetch(url, { signal: ctrl.signal });
+        clearTimeout(timer);
+        if (!resp.ok) return null;
+        const json = (await resp.json()) as { elevation?: number[] };
+        if (!Array.isArray(json.elevation) || json.elevation.length < cols * rows) return null;
+        const values = json.elevation.slice(0, cols * rows).map((v) => Math.round(Number(v) || 0));
+        return {
+          cols,
+          rows,
+          values,
+          minM: Math.min(...values),
+          maxM: Math.max(...values),
+          visible: true,
+        };
+      } catch {
+        return null;
+      }
+    })();
+
+    // 2. Overpass vector geometry inside exact plan bounding box
+    const bbox = `${south.toFixed(6)},${west.toFixed(6)},${north.toFixed(6)},${east.toFixed(6)}`;
+    const overpassQuery = `
+[out:json][timeout:10];
+(
+  way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|track)$"](${bbox});
+  way["railway"~"^(rail|light_rail)$"](${bbox});
+  way["aeroway"~"^(runway|taxiway|apron)$"](${bbox});
+  node["aeroway"="helipad"](${bbox});
+  way["man_made"~"^(pier|breakwater|quay|groyne)$"](${bbox});
+  way["waterway"~"^(river|canal|stream)$"](${bbox});
+  way["natural"~"^(water|wood|coastline)$"](${bbox});
+  way["landuse"~"^(forest|harbour|military|industrial)$"](${bbox});
+  way["barrier"~"^(wall|city_wall|fence)$"](${bbox});
+  way["historic"~"^(fort|castle|bunker)$"](${bbox});
+  node["historic"~"^(fort|castle|bunker)$"](${bbox});
+  way["building"](${bbox});
+);
+out geom 260;
+`.trim();
+
+    interface OsmGeomPt {
+      lat: number;
+      lon: number;
+    }
+    interface OsmGeomEl {
+      type: 'node' | 'way' | 'relation';
+      id: number;
+      lat?: number;
+      lon?: number;
+      geometry?: OsmGeomPt[];
+      tags?: Record<string, string>;
+    }
+
+    const osmPromise = (async (): Promise<{ elements: OsmGeomEl[]; degraded: boolean }> => {
+      const endpoints = [
+        'https://overpass-api.de/api/interpreter',
+        'https://overpass.kumi.systems/api/interpreter',
+      ];
+      for (const ep of endpoints) {
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 9500);
+          const resp = await fetch(ep, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              'User-Agent': 'ThraceAtlasStudio/1.0 (local-plan-import)',
+            },
+            body: `data=${encodeURIComponent(overpassQuery)}`,
+            signal: ctrl.signal,
+          });
+          clearTimeout(timer);
+          if (!resp.ok) continue;
+          const json = (await resp.json()) as { elements?: OsmGeomEl[] };
+          if (Array.isArray(json.elements)) {
+            return { elements: json.elements, degraded: false };
+          }
+        } catch {
+          // try fallback
+        }
+      }
+      return { elements: [], degraded: true };
+    })();
+
+    const [elevation, osm] = await Promise.all([elevPromise, osmPromise]);
+
+    const simplify = (pts: [number, number][], maxPts = 42): [number, number][] => {
+      if (pts.length <= maxPts) return pts;
+      const step = (pts.length - 1) / (maxPts - 1);
+      const out: [number, number][] = [];
+      for (let i = 0; i < maxPts; i++) out.push(pts[Math.round(i * step)]);
+      return out;
+    };
+
+    type ImportGroup = 'roads' | 'water' | 'forests' | 'buildings' | 'ports_air' | 'forts';
+    interface ImportedItem {
+      group: ImportGroup;
+      k: string;
+      n: string;
+      at?: [number, number];
+      pts?: [number, number][];
+      poly?: [number, number][];
+      w?: number;
+      h?: number;
+      strokeW?: number;
+    }
+
+    const items: ImportedItem[] = [];
+    const buildings: Array<{ area: number; item: ImportedItem }> = [];
+
+    for (const el of osm.elements) {
+      const tags = el.tags || {};
+      const name = (tags.name || '').trim();
+
+      if (el.type === 'node' && typeof el.lat === 'number' && typeof el.lon === 'number') {
+        const at = toPlanXY(el.lat, el.lon);
+        if (tags.aeroway === 'helipad') {
+          items.push({ group: 'ports_air', k: 'helipad', n: name || 'Helipad', at });
+        } else if (tags.historic === 'bunker') {
+          items.push({ group: 'forts', k: 'bunker', n: name || 'Bunker', at });
+        } else if (tags.historic === 'fort' || tags.historic === 'castle') {
+          items.push({ group: 'forts', k: 'hq', n: name || 'Historic Fort', at });
+        }
+        continue;
+      }
+
+      if (el.type !== 'way' || !Array.isArray(el.geometry) || el.geometry.length < 2) continue;
+      const rawPts = el.geometry.map((p) => toPlanXY(p.lat, p.lon));
+      const first = el.geometry[0];
+      const last = el.geometry[el.geometry.length - 1];
+      const isClosed =
+        el.geometry.length >= 4 &&
+        Math.hypot(first.lat - last.lat, first.lon - last.lon) < 0.00015;
+
+      if (tags.aeroway === 'runway') {
+        items.push({
+          group: 'ports_air',
+          k: 'runway',
+          n: name || 'Runway',
+          pts: simplify(rawPts, 24),
+          strokeW: 36,
+        });
+      } else if (tags.aeroway === 'taxiway') {
+        items.push({
+          group: 'ports_air',
+          k: 'road',
+          n: name || 'Taxiway',
+          pts: simplify(rawPts, 24),
+          strokeW: 16,
+        });
+      } else if (tags.aeroway === 'apron' && isClosed) {
+        items.push({
+          group: 'ports_air',
+          k: 'zone',
+          n: name || 'Apron',
+          poly: simplify(rawPts.slice(0, -1), 36),
+        });
+      } else if (tags.man_made === 'pier' || tags.man_made === 'breakwater' || tags.man_made === 'quay' || tags.man_made === 'groyne') {
+        items.push({
+          group: 'ports_air',
+          k: 'pier',
+          n: name || (tags.man_made === 'breakwater' ? 'Breakwater' : 'Pier'),
+          pts: simplify(rawPts, 32),
+          strokeW: tags.man_made === 'breakwater' ? 20 : 18,
+        });
+      } else if (tags.railway === 'rail' || tags.railway === 'light_rail') {
+        items.push({
+          group: 'roads',
+          k: 'rail',
+          n: name || 'Rail Line',
+          pts: simplify(rawPts, 40),
+        });
+      } else if (tags.highway) {
+        const hw = tags.highway;
+        const strokeW =
+          hw === 'motorway' || hw === 'trunk'
+            ? 20
+            : hw === 'primary' || hw === 'secondary'
+              ? 14
+              : hw === 'tertiary' || hw === 'residential'
+                ? 10
+                : 7;
+        items.push({
+          group: 'roads',
+          k: 'road',
+          n: name || hw[0].toUpperCase() + hw.slice(1),
+          pts: simplify(rawPts, 36),
+          strokeW,
+        });
+      } else if (tags.barrier === 'wall' || tags.barrier === 'city_wall') {
+        items.push({
+          group: 'forts',
+          k: 'wall',
+          n: name || 'Wall',
+          pts: simplify(rawPts, 36),
+        });
+      } else if (tags.barrier === 'fence') {
+        items.push({
+          group: 'forts',
+          k: 'fence',
+          n: name || 'Fence',
+          pts: simplify(rawPts, 36),
+        });
+      } else if (tags.historic === 'fort' || tags.historic === 'castle') {
+        if (isClosed) {
+          items.push({
+            group: 'forts',
+            k: 'islandfort',
+            n: name || 'Fort',
+            poly: simplify(rawPts.slice(0, -1), 40),
+          });
+        } else {
+          items.push({
+            group: 'forts',
+            k: 'wall',
+            n: name || 'Fort Wall',
+            pts: simplify(rawPts, 36),
+          });
+        }
+      } else if (tags.natural === 'water' || tags.landuse === 'harbour') {
+        if (isClosed) {
+          items.push({
+            group: 'water',
+            k: 'water',
+            n: name || (tags.landuse === 'harbour' ? 'Harbour Basin' : 'Water'),
+            poly: simplify(rawPts.slice(0, -1), 44),
+          });
+        }
+      } else if (tags.natural === 'coastline') {
+        items.push({
+          group: 'water',
+          k: 'pier',
+          n: 'Coastline',
+          pts: simplify(rawPts, 48),
+          strokeW: 5,
+        });
+      } else if (tags.waterway) {
+        items.push({
+          group: 'water',
+          k: 'tunnel',
+          n: name || tags.waterway[0].toUpperCase() + tags.waterway.slice(1),
+          pts: simplify(rawPts, 42),
+          strokeW: tags.waterway === 'river' ? 18 : tags.waterway === 'canal' ? 14 : 7,
+        });
+      } else if (tags.natural === 'wood' || tags.landuse === 'forest') {
+        if (isClosed) {
+          items.push({
+            group: 'forests',
+            k: 'forest',
+            n: name || 'Woodland',
+            poly: simplify(rawPts.slice(0, -1), 38),
+          });
+        }
+      } else if ((tags.landuse === 'military' || tags.landuse === 'industrial') && isClosed) {
+        items.push({
+          group: 'buildings',
+          k: 'zone',
+          n: name || (tags.landuse === 'military' ? 'Military Area' : 'Industrial Yard'),
+          poly: simplify(rawPts.slice(0, -1), 36),
+        });
+      } else if (tags.building && isClosed) {
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minY = Infinity;
+        let maxY = -Infinity;
+        for (const [px, py] of rawPts) {
+          if (px < minX) minX = px;
+          if (px > maxX) maxX = px;
+          if (py < minY) minY = py;
+          if (py > maxY) maxY = py;
+        }
+        const area = Math.max(0, (maxX - minX) * (maxY - minY));
+        if (area >= 120) {
+          buildings.push({
+            area,
+            item: {
+              group: 'buildings',
+              k: area > 2200 ? 'warehouse' : 'zone',
+              n: name || 'Building',
+              poly: simplify(rawPts.slice(0, -1), 16),
+              at: [(minX + maxX) / 2, (minY + maxY) / 2],
+              w: Math.max(18, Math.round(maxX - minX)),
+              h: Math.max(14, Math.round(maxY - minY)),
+            },
+          });
+        }
+      }
+    }
+
+    // Keep largest 45 buildings as crisp polygons so the studio stays uncluttered
+    buildings.sort((a, b) => b.area - a.area);
+    for (const b of buildings.slice(0, 45)) {
+      items.push({
+        group: 'buildings',
+        k: 'zone',
+        n: b.item.n,
+        poly: b.item.poly,
+      });
+    }
+
+    const counts: Record<ImportGroup, number> = {
+      roads: 0,
+      water: 0,
+      forests: 0,
+      buildings: 0,
+      ports_air: 0,
+      forts: 0,
+    };
+    for (const it of items) counts[it.group]++;
+
+    res.json({
+      lat,
+      lon,
+      widthM,
+      heightM,
+      osmDegraded: osm.degraded,
+      elevation,
+      counts,
+      items,
+      sources: ['OpenStreetMap Overpass (ODbL)', 'Open-Meteo Copernicus DEM'],
+    });
+  });
+
   app.post('/api/kernel', async (req, res) => {
     const body = (req.body || {}) as KernelRequestBody;
     const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
@@ -554,7 +986,7 @@ out center 90;
         : [
             'You are the integrated Verd-Bar Interaction Kernel co-pilot inside a worldbuilding and tabletop wargame atlas spanning Europe, the Atlantic Ocean, the Mediterranean, the Middle East, and Africa (lon -18 to 60, lat 10 to 60).',
             'Help the creator every step of the way: navigate the map, switch between the 5 map styles (maritime/biome/resource/gallery/tactical), analyze supply lines, fronts, powers, climate/resources, or worldbuilding realism, and propose new units, cities, bases, or routes when asked.',
-            'Use real geographic coordinates (lon, lat) within [-18..60, 10..60] for any flyTo or placement proposals.',
+            'Use real geographic coordinates (lon, lat) within [-18..60, 10..60] for any flyTo or placement proposals. When context.mapAnchor is provided and the user says "here", "this point", or requests placing forces without naming another city, anchor proposals tightly around context.mapAnchor with clean tactical spacing and consider context.nearestToAnchor.',
             'Keep replies concise, insightful, and practical (2-4 sentences). Always include 2-3 helpful clickable followUps.',
             'Always return valid JSON matching the exact schema.',
           ].join(' ');

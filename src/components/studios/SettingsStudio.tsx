@@ -65,6 +65,7 @@ interface SettingsStudioProps {
   onRejectProposal: (id: string) => void;
   onSelectOnMap: (sel: SelectionTarget) => void;
   onFlyToMap: (lon: number, lat: number, zoom: number) => void;
+  onRepairIntegrity?: () => string[];
 }
 
 const inputCls =
@@ -90,6 +91,7 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
   onRejectProposal,
   onSelectOnMap,
   onFlyToMap,
+  onRepairIntegrity,
 }) => {
   const [section, setSection] = useState<'theater' | 'growth' | 'topology' | 'api' | 'visibility' | 'debug'>(
     initialSection
@@ -903,44 +905,71 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
 
               {/* Core Invariants Health Check */}
               <div className="rounded-2xl border border-[#2c2f33]/10 bg-[#f6f3ec] p-5 space-y-3">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#24272b]">
-                  <ShieldCheck className="h-4 w-4 text-[#4c7c57]" />
-                  <span>Core State Invariants Audit ({age.name})</span>
+                <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#24272b]">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-[#4c7c57]" />
+                    <span>Core State Invariants Audit ({age.name})</span>
+                  </div>
+                  {onRepairIntegrity && (
+                    <button
+                      type="button"
+                      onClick={() => onRepairIntegrity()}
+                      className="rounded-lg border border-[#2c2f33]/15 bg-[#fbf9f4] px-2.5 py-1 text-[11px] font-medium text-[#2c2f33] hover:bg-white transition-colors"
+                    >
+                      Auto-Repair
+                    </button>
+                  )}
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                   <div className="rounded-xl bg-[#fbf9f4] p-3">
-                    <div className="text-[11px] text-[#6d7175]">Orphan Graph Edges</div>
+                    <div className="text-[11px] text-[#6d7175]">Orphan / Bad Edges</div>
                     <div
                       className={`mt-0.5 font-mono-num font-semibold ${
-                        integrity.orphanEdgeIds.length === 0 ? 'text-[#4c7c57]' : 'text-[#a8493c]'
+                        integrity.orphanEdgeIds.length +
+                          integrity.selfLoopEdgeIds.length +
+                          integrity.duplicateEdgeIds.length ===
+                        0
+                          ? 'text-[#4c7c57]'
+                          : 'text-[#a8493c]'
                       }`}
                     >
-                      {integrity.orphanEdgeIds.length}
+                      {integrity.orphanEdgeIds.length +
+                        integrity.selfLoopEdgeIds.length +
+                        integrity.duplicateEdgeIds.length}
                     </div>
                   </div>
                   <div className="rounded-xl bg-[#fbf9f4] p-3">
-                    <div className="text-[11px] text-[#6d7175]">Broken Group Refs</div>
+                    <div className="text-[11px] text-[#6d7175]">Group Refs / Sync</div>
                     <div
                       className={`mt-0.5 font-mono-num font-semibold ${
-                        integrity.brokenGroupMemberCount === 0 ? 'text-[#4c7c57]' : 'text-[#a8493c]'
+                        integrity.brokenGroupMemberCount + integrity.groupIdDesyncCount === 0
+                          ? 'text-[#4c7c57]'
+                          : 'text-[#a8493c]'
                       }`}
                     >
-                      {integrity.brokenGroupMemberCount}
+                      {integrity.brokenGroupMemberCount + integrity.groupIdDesyncCount}
                     </div>
                   </div>
                   <div className="rounded-xl bg-[#fbf9f4] p-3">
-                    <div className="text-[11px] text-[#6d7175]">Out-of-Bounds Units</div>
+                    <div className="text-[11px] text-[#6d7175]">Stale Turn Deltas</div>
                     <div
                       className={`mt-0.5 font-mono-num font-semibold ${
-                        integrity.outOfBoundsUnits === 0 ? 'text-[#4c7c57]' : 'text-[#b87b2b]'
+                        integrity.staleTurnDeltaKeyCount === 0 ? 'text-[#4c7c57]' : 'text-[#b87b2b]'
                       }`}
                     >
-                      {integrity.outOfBoundsUnits}
+                      {integrity.staleTurnDeltaKeyCount}
                     </div>
                   </div>
                   <div className="rounded-xl bg-[#fbf9f4] p-3">
-                    <div className="text-[11px] text-[#6d7175]">Default Config Match</div>
-                    <div className="mt-0.5 font-mono-num font-semibold text-[#51686a]">
+                    <div className="text-[11px] text-[#6d7175]">Out-of-Bounds / Config</div>
+                    <div
+                      className={`mt-0.5 font-mono-num font-semibold ${
+                        integrity.outOfBoundsUnits + integrity.outOfBoundsNodes === 0
+                          ? 'text-[#51686a]'
+                          : 'text-[#b87b2b]'
+                      }`}
+                    >
+                      {integrity.outOfBoundsUnits + integrity.outOfBoundsNodes} ·{' '}
                       {JSON.stringify(runtimeConfig) === JSON.stringify(DEFAULT_RUNTIME_CONFIG)
                         ? 'Default'
                         : 'Custom'}

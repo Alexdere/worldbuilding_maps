@@ -19,6 +19,10 @@ import {
 } from '../../data/seedWorld';
 import { getEntityEdges, RELATION_META, resolveEntityLabel } from '../../engine/graph';
 import {
+  LOCAL_TEMPLATE_META,
+  templateForNodeCategory,
+} from '../../engine/localPlans';
+import {
   computeGroupSummary,
   computeNodeMetrics,
   DEFAULT_GROWTH_CONFIG,
@@ -32,10 +36,12 @@ import type {
   FactionId,
   GraphEdge,
   GroupKind,
+  LocalPlanTemplateId,
   MapLine,
   MapNode,
   MapZone,
   MilitaryUnit,
+  NodeCategory,
   RelationType,
   ReviewMeta,
   ReviewStatus,
@@ -67,7 +73,12 @@ interface EntityInspectorProps {
   onUpdateCoupledFront: (id: string, patch: Partial<CoupledFront>, record?: boolean) => void;
   onDeleteCoupledFront: (id: string) => void;
   onOpenLocalPlan: (planId: string) => void;
-  onCreateLocalPlan: (nodeId: string, name: string) => void;
+  onCreateLocalPlan: (
+    nodeId: string,
+    name: string,
+    category?: NodeCategory,
+    templateId?: LocalPlanTemplateId
+  ) => void;
   onOpenGrowthTuner: () => void;
   onFlyTo: (lon: number, lat: number, zoom: number) => void;
 }
@@ -77,6 +88,26 @@ const inputCls =
 const labelCls = 'block text-[11px] font-medium text-[#5f6367] mb-1';
 
 const REVIEW_OPTIONS: ReviewStatus[] = ['canon', 'unsure', 'out_of_place', 'rework'];
+const LOCAL_PLAN_CATEGORIES = new Set<NodeCategory>([
+  'fort',
+  'base',
+  'airfield',
+  'depot',
+  'place',
+  'industry',
+  'oil',
+  'crossing',
+  'site',
+  'mine',
+]);
+const QUICK_PLAN_TEMPLATES: Array<{ id: LocalPlanTemplateId; short: string }> = [
+  { id: 'fob', short: 'FOB' },
+  { id: 'inland_fort', short: 'Fortress' },
+  { id: 'port', short: 'Port' },
+  { id: 'airfield', short: 'Airfield' },
+  { id: 'coastal_fort', short: 'Coastal' },
+  { id: 'blank', short: 'Blank' },
+];
 
 export const EntityInspector: React.FC<EntityInspectorProps> = ({
   age,
@@ -662,37 +693,69 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
             {/* UNIVERSAL NODE EDITOR */}
             {node && (
               <>
-                {(node.category === 'fort' || node.category === 'base') && (
-                  <div className="border border-[#2c2f33]/16 bg-[#ebe7dd] p-3">
-                    <div className="text-xs font-medium text-[#7b6137] mb-1">
-                      Nested Local Works Plan
+                {LOCAL_PLAN_CATEGORIES.has(node.category) && (() => {
+                  const defaultTemplate = templateForNodeCategory(node.category);
+                  const defaultLabel = LOCAL_TEMPLATE_META[defaultTemplate].label;
+                  return (
+                    <div className="rounded-xl border border-[#2c2f33]/14 bg-[#ebe7dd] p-3">
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="text-xs font-semibold text-[#5c4724]">
+                          Local Plan Studio
+                        </span>
+                        <span className="text-[10px] font-medium uppercase tracking-wide text-[#6b655a]">
+                          Metre-scale
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#565a5e] mb-2.5 leading-relaxed">
+                        {node.localPlanId
+                          ? 'Open this site blueprint to edit buildings, walls, piers, runways, firing arcs, and terrain.'
+                          : `Sketch a detailed FOB, fortress, port, airfield, or custom layout. Default starter: ${defaultLabel}.`}
+                      </p>
+                      {node.localPlanId ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenLocalPlan(node.localPlanId!)}
+                          className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#2c2f33] px-3 py-2 text-xs font-semibold text-[#fbf9f4] hover:bg-[#3c4045] transition-colors"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          Open Local Plan Studio
+                        </button>
+                      ) : (
+                        <div className="space-y-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onCreateLocalPlan(node.id, node.name, node.category, defaultTemplate)
+                            }
+                            className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#2c2f33] px-3 py-2 text-xs font-semibold text-[#fbf9f4] hover:bg-[#3c4045] transition-colors"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            Create Plan ({QUICK_PLAN_TEMPLATES.find((t) => t.id === defaultTemplate)?.short || 'Starter'})
+                          </button>
+                          <div className="grid grid-cols-3 gap-1">
+                            {QUICK_PLAN_TEMPLATES.map((tpl) => (
+                              <button
+                                key={tpl.id}
+                                type="button"
+                                onClick={() =>
+                                  onCreateLocalPlan(node.id, node.name, node.category, tpl.id)
+                                }
+                                title={`Start with ${LOCAL_TEMPLATE_META[tpl.id].label}`}
+                                className={`rounded-md border px-1.5 py-1 text-[10px] font-medium transition-colors ${
+                                  tpl.id === defaultTemplate
+                                    ? 'border-[#8c7042]/60 bg-[#f6f1e6] text-[#4e3b1c] hover:bg-[#efe7d4]'
+                                    : 'border-[#2c2f33]/15 bg-[#fbf9f4] text-[#45494e] hover:bg-[#f2ede2]'
+                                }`}
+                              >
+                                {tpl.short}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
-                    <p className="text-[11px] text-[#5f6367] mb-2.5 leading-relaxed">
-                      {node.localPlanId
-                        ? 'Inspect and edit metre-scale batteries, firing arcs, tunnels, magazines, and shoreline works.'
-                        : 'Attach a custom metre-scale tactical works plan to this fortress or station.'}
-                    </p>
-                    {node.localPlanId ? (
-                      <button
-                        type="button"
-                        onClick={() => onOpenLocalPlan(node.localPlanId!)}
-                        className="flex w-full items-center justify-center gap-1.5 bg-[#2c2f33] px-3 py-2 text-xs font-semibold text-[#fbf9f4] hover:bg-[#3c4045]"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        Open Local Plan Studio
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => onCreateLocalPlan(node.id, node.name)}
-                        className="flex w-full items-center justify-center gap-1.5 border border-[#8c7042]/50 bg-[#fbf9f4] px-3 py-2 text-xs font-medium text-[#e5be74] hover:bg-[#e5e0d4]"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        Create Local Plan
-                      </button>
-                    )}
-                  </div>
-                )}
+                  );
+                })()}
 
                 <div>
                   <label className={labelCls}>Name</label>

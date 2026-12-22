@@ -1,5 +1,3 @@
-import type { AgeEra } from './types';
-
 export type BaseMapQuality = 'performance' | 'balanced' | 'ultra';
 export type LabelDensity = 'minimal' | 'balanced' | 'dense';
 export type UiTextScale = 'normal' | 'comfortable' | 'large';
@@ -55,15 +53,15 @@ export interface PerfTelemetry {
 }
 
 export const QUALITY_WIDTH_PX: Record<BaseMapQuality, number> = {
-  performance: 1536,
-  balanced: 2304,
-  ultra: 3200,
+  performance: 2048,
+  balanced: 3072,
+  ultra: 4096,
 };
 
 export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
   baseMapQuality: 'balanced',
-  maxDpr: 1.5,
-  detailVectorZoom: 3.2,
+  maxDpr: 2,
+  detailVectorZoom: 1.5,
   labelDensity: 'balanced',
   textScale: 1.0,
   markerScale: 1.0,
@@ -139,40 +137,40 @@ export const RUNTIME_PRESETS: Record<
 > = {
   performance: {
     label: '60 FPS Performance',
-    desc: '1x DPR, compact offscreen cache, minimal weather animation — silky smooth on any laptop.',
+    desc: '1.5x DPR, 2048px offscreen cache, crisp vectors & calm weather — fast on any laptop.',
     patch: {
       baseMapQuality: 'performance',
-      maxDpr: 1,
-      detailVectorZoom: 4.5,
+      maxDpr: 1.5,
+      detailVectorZoom: 2.4,
       labelDensity: 'minimal',
       animateWeatherFlows: false,
     },
   },
   balanced: {
     label: 'Balanced Studio',
-    desc: '1.5x DPR, 2304px cached base map, subtle weather flows & crisp zoom-in vectors.',
+    desc: '2x Retina DPR, 3072px high-res base map, early vector sharpening & weather flows.',
     patch: {
       baseMapQuality: 'balanced',
-      maxDpr: 1.5,
-      detailVectorZoom: 3.2,
+      maxDpr: 2,
+      detailVectorZoom: 1.5,
       labelDensity: 'balanced',
       animateWeatherFlows: true,
     },
   },
   ultra: {
     label: 'Ultra Cartography',
-    desc: '2x Retina DPR, 3200px ultra offscreen bake, early vector sharpening & dense labels.',
+    desc: '2x Retina DPR, 4096px ultra offscreen bake, always-on crisp vectors & dense labels.',
     patch: {
       baseMapQuality: 'ultra',
       maxDpr: 2,
-      detailVectorZoom: 2.2,
+      detailVectorZoom: 0.9,
       labelDensity: 'dense',
       animateWeatherFlows: true,
     },
   },
 };
 
-const CONFIG_STORAGE_KEY = 'thrace_runtime_config_v1';
+const CONFIG_STORAGE_KEY = 'thrace_runtime_config_v2';
 
 export function loadRuntimeConfig(): RuntimeConfig {
   try {
@@ -184,7 +182,7 @@ export function loadRuntimeConfig(): RuntimeConfig {
     return {
       ...DEFAULT_RUNTIME_CONFIG,
       ...parsed,
-      maxDpr: parsed.maxDpr === 1 || parsed.maxDpr === 1.5 || parsed.maxDpr === 2 ? parsed.maxDpr : 1.5,
+      maxDpr: parsed.maxDpr === 1 || parsed.maxDpr === 1.5 || parsed.maxDpr === 2 ? parsed.maxDpr : 2,
       textScale: Math.max(0.75, Math.min(1.85, Number(parsed.textScale ?? DEFAULT_RUNTIME_CONFIG.textScale))),
       markerScale: Math.max(0.75, Math.min(1.6, Number(parsed.markerScale ?? DEFAULT_RUNTIME_CONFIG.markerScale))),
       lineWidthScale: Math.max(
@@ -217,67 +215,4 @@ export function saveRuntimeConfig(cfg: RuntimeConfig): void {
   }
 }
 
-export interface IntegrityReport {
-  orphanEdgeIds: string[];
-  brokenGroupMemberCount: number;
-  outOfBoundsUnits: number;
-  outOfBoundsNodes: number;
-  totalEntities: number;
-}
-
-/**
- * Shared Core Invariant Auditor: checks relational graph edges, group memberships,
- * and geographic coordinate bounds for the active Age.
- */
-export function auditAgeIntegrity(age: AgeEra): IntegrityReport {
-  const unitIds = new Set(age.units.map((u) => u.id));
-  const nodeIds = new Set(age.nodes.map((n) => n.id));
-  const groupIds = new Set((age.groups || []).map((g) => g.id));
-  const zoneIds = new Set(age.zones.map((z) => z.id));
-
-  const exists = (kind: string, id: string) => {
-    if (kind === 'unit') return unitIds.has(id);
-    if (kind === 'node') return nodeIds.has(id);
-    if (kind === 'group') return groupIds.has(id);
-    if (kind === 'zone') return zoneIds.has(id);
-    return false;
-  };
-
-  const orphanEdgeIds: string[] = [];
-  for (const e of age.edges || []) {
-    if (!exists(e.fromKind, e.fromId) || !exists(e.toKind, e.toId)) {
-      orphanEdgeIds.push(e.id);
-    }
-  }
-
-  let brokenGroupMemberCount = 0;
-  for (const g of age.groups || []) {
-    for (const m of g.members) {
-      if (!exists(m.kind, m.id)) brokenGroupMemberCount++;
-    }
-  }
-
-  let outOfBoundsUnits = 0;
-  for (const u of age.units) {
-    if (u.lon < -30 || u.lon > 70 || u.lat < 5 || u.lat > 68) outOfBoundsUnits++;
-  }
-
-  let outOfBoundsNodes = 0;
-  for (const n of age.nodes) {
-    if (n.lon < -30 || n.lon > 70 || n.lat < 5 || n.lat > 68) outOfBoundsNodes++;
-  }
-
-  return {
-    orphanEdgeIds,
-    brokenGroupMemberCount,
-    outOfBoundsUnits,
-    outOfBoundsNodes,
-    totalEntities:
-      age.units.length +
-      age.nodes.length +
-      age.lines.length +
-      age.zones.length +
-      (age.groups || []).length +
-      (age.coupledFronts || []).length,
-  };
-}
+export { auditAgeIntegrity, repairAgeIntegrity, type IntegrityReport } from './invariants';
