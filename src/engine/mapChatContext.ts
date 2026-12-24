@@ -1,13 +1,33 @@
 import { haversineKm } from '../utils/geo';
+import {
+  analyzeNetworkBottlenecks,
+  analyzeSupplyNetwork,
+  getEntityEdges,
+  RELATION_META,
+  resolveEntityLabel,
+  resolveUnitFieldSupply,
+  type ChokePointReport,
+} from './graph';
+import {
+  MEMORY_KIND_META,
+  MEMORY_LIFECYCLE_META,
+  retrieveRelevantMemories,
+} from './knowledgeIO';
+import { getTechNode } from './strategy';
 import type {
   AgeEra,
+  ChatThreadMessage,
+  ChatThreadRecord,
   CoupledFront,
+  GraphEntityKind,
+  LibraryDocCategory,
   LonLat,
   MapLine,
   MapNode,
   MapZone,
   MilitaryUnit,
   TimelineEvent,
+  WorldMemoryEntry,
   WorldState,
 } from './types';
 
@@ -26,6 +46,154 @@ export const MAP_CHAT_HOUSE_RULES = [
 
 export const MAP_CHAT_KEEP_LAST_MESSAGES = 20;
 const MAX_PLACE_CHARS = 24000; // ~6,000 tokens cap for local ground entries
+const MAX_PINNED_DOC_CHARS = 10000;
+
+export type ChatWorkshopMode = 'discuss' | 'narrative' | 'in_universe' | 'coauthor';
+
+export type InUniverseVoice =
+  | 'compact_command'
+  | 'turkish_staff'
+  | 'correspondent'
+  | 'syndicate_broker'
+  | 'fourth_archive';
+
+export interface ChatModeMeta {
+  id: ChatWorkshopMode;
+  label: string;
+  shortLabel: string;
+  description: string;
+  tone: string;
+  iconHint: 'message' | 'feather' | 'scroll' | 'compass';
+  placeholderHint: string;
+  defaultLibraryCategory: LibraryDocCategory;
+}
+
+export const CHAT_MODE_META: Record<ChatWorkshopMode, ChatModeMeta> = {
+  discuss: {
+    id: 'discuss',
+    label: 'Discuss & Theorize',
+    shortLabel: 'Discuss',
+    description:
+      'Analytical worldbuilding, strategy, logistics tradeoffs, alternate-history what-ifs, and canon debates.',
+    tone: 'Analytical, grounded, inquisitive',
+    iconHint: 'message',
+    placeholderHint: 'Debate supply lines, doctrine, alternate history, or lore tensions…',
+    defaultLibraryCategory: 'note',
+  },
+  narrative: {
+    id: 'narrative',
+    label: 'Write Narrative / Scene',
+    shortLabel: 'Narrative',
+    description:
+      'Atmospheric literary scenes, character vignettes, battle dispatches, and chronicles anchored in real map ground.',
+    tone: 'Sensory, dramatic, literary',
+    iconHint: 'feather',
+    placeholderHint: 'Describe a scene, POV, weather, or dramatic beat to draft…',
+    defaultLibraryCategory: 'lore',
+  },
+  in_universe: {
+    id: 'in_universe',
+    label: 'In-Universe Desk',
+    shortLabel: 'In-Universe',
+    description:
+      'Period-formatted staff dispatches, press wires, syndicate ledgers, and Fourth Archive folios written strictly in voice.',
+    tone: 'Diegetic, period-authentic, partisan',
+    iconHint: 'scroll',
+    placeholderHint: 'Request a staff estimate, frontline wire, freight circular, or archive folio…',
+    defaultLibraryCategory: 'lore',
+  },
+  coauthor: {
+    id: 'coauthor',
+    label: 'Map Co-Author',
+    shortLabel: 'Co-Author',
+    description:
+      'Concrete units, fortifications, supply hubs, corridors, story hooks, and map-ready proposals around the anchor.',
+    tone: 'Structured, cartographic, actionable',
+    iconHint: 'compass',
+    placeholderHint: 'Propose units, forts, supply hubs, or story pins around this spot…',
+    defaultLibraryCategory: 'reference',
+  },
+};
+
+export interface InUniverseVoiceMeta {
+  id: InUniverseVoice;
+  label: string;
+  shortLabel: string;
+  callsign: string;
+  signatureHeader: string;
+  personaInstructions: string;
+  defaultCategory: LibraryDocCategory;
+}
+
+export const IN_UNIVERSE_VOICE_META: Record<InUniverseVoice, InUniverseVoiceMeta> = {
+  compact_command: {
+    id: 'compact_command',
+    label: 'Compact High Command Dispatch',
+    shortLabel: 'Compact HQ',
+    callsign: 'HQ-COMPACT / OPS-3',
+    signatureHeader: 'COMPACT SUPREME OPERATIONS DIRECTORATE // SIGNAL PRIORITY FLASH',
+    personaInstructions:
+      'Write as a senior staff officer in Compact High Command. Crisp military staff prose, railhead distances, brigade readiness, logistics tonnage, understated institutional confidence, and sober attention to overstretched flanks and opposing Turkish/regional rail power.',
+    defaultCategory: 'faction',
+  },
+  turkish_staff: {
+    id: 'turkish_staff',
+    label: 'Turkish General Staff Memorandum',
+    shortLabel: 'Turkish Staff',
+    callsign: 'ERKAN-I HARBIYE / THRACE DESK',
+    signatureHeader: 'GENERAL STAFF OF THE REPUBLIC // THEATRE OPERATIONS BUREAU (EYES ONLY)',
+    personaInstructions:
+      'Write as an operations planner on the Turkish General Staff. Unsentimental, disciplined analysis focused on the Straits, Gallipoli approaches, Anatolian rail bottlenecks, coastal artillery coverage, reserve mobilization, and preserving operational depth.',
+    defaultCategory: 'faction',
+  },
+  correspondent: {
+    id: 'correspondent',
+    label: 'Frontline Correspondent Wire',
+    shortLabel: 'Correspondent',
+    callsign: 'PRESS WIRE / FIELD DESPATCH',
+    signatureHeader: 'PRESS WIRELESS CABLE // VIA THESSALONIKI RELAY — PASSED BY FIELD CENSOR',
+    personaInstructions:
+      'Write as a veteran interwar/near-modern war correspondent filing from a damp telegraph office or troop-train siding. Vivid human observation—mud, coal smoke, requisitioned lorries, soldiers’ rumours, occasional `[EXCISED BY CENSOR]` gaps, journalistic rhythm balancing eyewitness grit with strategic stakes.',
+    defaultCategory: 'lore',
+  },
+  syndicate_broker: {
+    id: 'syndicate_broker',
+    label: 'Mediterranean Merchant Syndicate Ledger',
+    shortLabel: 'Syndicate',
+    callsign: 'CLEARING DESK // AEGEAN LEDGER',
+    signatureHeader: 'LEVANT & AEGEAN CLEARING HOUSE // PRIVATE FREIGHT & WAR-RISK CIRCULAR',
+    personaInstructions:
+      'Write as an astute Mediterranean freight broker, underwriter, and smuggling syndicate factor. Interpret military reality through hull war-risk premia, bunker oil availability, scrip discount rates, customs bribes, neutral flags, and which port cranes are still turning.',
+    defaultCategory: 'reference',
+  },
+  fourth_archive: {
+    id: 'fourth_archive',
+    label: 'Fourth Archive Encrypted Folio',
+    shortLabel: 'Fourth Archive',
+    callsign: 'ARCHIVIST-IV / SEAL RECORD',
+    signatureHeader: 'FOURTH ARCHIVE // MARGINALIA FOLIO — SEAL GRADE IV (RESTRICTED)',
+    personaInstructions:
+      'Write as a meticulous archivist-investigator of the Fourth Archive compiling cross-referenced marginalia. Keep every supernatural or anomalous thread strictly implied and anchored in physical discrepancies—shifted survey benchmarks, quiet seal-houses, mismatched casualty rolls, weather diverging from meteorological tables. Scholarly, haunted, spare.',
+    defaultCategory: 'lore',
+  },
+};
+
+export interface ChatSelectedEntityContext {
+  kind: string;
+  id: string;
+  label: string;
+  summary?: string;
+  lon?: number;
+  lat?: number;
+}
+
+export interface ChatPinnedDocContext {
+  id: string;
+  title: string;
+  category?: string;
+  yearTag?: string;
+  body: string;
+}
 
 export interface MapChatMessage {
   id: string;
@@ -34,6 +202,10 @@ export interface MapChatMessage {
   createdAt: string;
   anchor?: LonLat;
   targetYear?: number;
+  mode?: ChatWorkshopMode;
+  voice?: InUniverseVoice;
+  source?: 'live' | 'offline_desk';
+  modelLabel?: string;
 }
 
 export interface SavedMapTalk {
@@ -48,6 +220,8 @@ export interface SavedMapTalk {
   startingAgeName: string;
   startingYear: number;
   startingTurnLabel?: string;
+  mode?: ChatWorkshopMode;
+  voice?: InUniverseVoice;
   messages: MapChatMessage[];
   olderSummary?: string;
   heldProposals: Array<{
@@ -74,6 +248,88 @@ export interface ResolvedChatYear {
   hasSharedYearSibling: boolean;
   chipLabel: string;
   yearHeader: string;
+}
+
+/**
+ * Builds the mode-aware system prompt for the Narrative & Worldbuilding Discussion Studio.
+ * Keeps backward-compatible defaults when invoked without options.
+ */
+export function buildMapChatSystemPrompt(options?: {
+  mode?: ChatWorkshopMode;
+  voice?: InUniverseVoice;
+  pinnedDocTitle?: string;
+  selectedEntityLabel?: string;
+  worldTitle?: string;
+  memoryCount?: number;
+}): string {
+  const mode: ChatWorkshopMode = options?.mode || 'discuss';
+  const voice: InUniverseVoice = options?.voice || 'compact_command';
+  const worldTitle = options?.worldTitle ? `"${options.worldTitle}"` : 'this worldbuilding atlas';
+
+  const sharedGround = [
+    `You are collaborating with the creator (Elara) on ${worldTitle}. The World Guide, active Age map entries, timeline, and any pinned dossier are your canonical ground.`,
+    'Respect real distances, terrain, rail/sea supply, seasonal weather, industrial cost, and force correlation. Play every faction honestly without cartoon bias.',
+    'Where older notes or versions disagree, note briefly which branch you are building on and what changes under the other; never silently flatten contradictions.',
+    'Entries marked "unsure" or "rework" are open placements, not settled canon. Clearly distinguish existing map canon from newly invented suggestions.',
+    'Keep any supernatural or Fourth Archive elements understated and implied through physical detail rather than overt melodrama.',
+    'If the chosen target year has no dedicated map page, briefly note which starting map page you are extrapolating from.',
+  ];
+
+  const modeDirectives: Record<ChatWorkshopMode, string[]> = {
+    discuss: [
+      '=== MODE: DISCUSS & THEORIZE ===',
+      'Act as a sharp, deeply informed worldbuilding partner, military geographer, and alternate-history interlocutor.',
+      'Explore logistical consequences, geopolitics, operational doctrine, technological tradeoffs, civilian fallout, and second-order causal chains grounded in the actual map entities and choke points.',
+      'Use clean Markdown headings, crisp analytical paragraphs, and targeted bullet points where helpful.',
+      'Close with 2–3 sharp, concrete clarifying questions or "what-if" forks that help the creator decide canon or push the world deeper.',
+    ],
+    narrative: [
+      '=== MODE: WRITE NARRATIVE / SCENE ===',
+      'Act as a literary historical-fiction and dramatic scene writer immersed in this world.',
+      'Write atmospheric, grounded, sensory narrative prose—scenes, character vignettes, battle dispatches, or chronicle chapters—rooted strictly in the active Age’s actual places, units, factions, weather, and year.',
+      'Deliver 3–6 rich paragraphs with concrete physical texture (coal smoke, mud, telegraph chatter, diesel, limestone, sea salt, tension between officers and locals) and natural dialogue where appropriate.',
+      'Avoid robotic bullet-point summaries unless the user explicitly asks for an outline. Give the piece a compelling Markdown `##` title and optional short `>` dateline/epigraph.',
+    ],
+    in_universe: [
+      '=== MODE: IN-UNIVERSE DESK ===',
+      `VOICE: ${IN_UNIVERSE_VOICE_META[voice].label} (${IN_UNIVERSE_VOICE_META[voice].callsign})`,
+      `SIGNATURE HEADER: ${IN_UNIVERSE_VOICE_META[voice].signatureHeader}`,
+      IN_UNIVERSE_VOICE_META[voice].personaInstructions,
+      'Write ENTIRELY in character as a period-authentic primary source document with matching header metadata (Callsign, Date/Year/Season, Sector, Classification/Routing), authentic formatting, and world-accurate institutional blind spots.',
+      'Cite the real nearby places, formations, supply lines, choke points, and recent timeline events from the map context. Do not break character with out-of-universe meta commentary unless explicitly requested.',
+    ],
+    coauthor: [
+      '=== MODE: MAP CO-AUTHOR ===',
+      'Act as a cartographic co-author who turns ideas into concrete, map-ready canon around the active anchor.',
+      'Propose specific units, fortifications, supply hubs, rail/route corridors, local factions, story pins, or timeline hooks tied to realistic coordinates (`lat°N, lon°E`) near the anchor.',
+      'Label every invented suggestion plainly as `[Idea / unsure]` and note how it connects to existing neighboring places, supply lines, or fronts so it can be staged cleanly onto the map.',
+      'End directly on concrete content rather than open-ended chatter.',
+    ],
+  };
+
+  const pinInstructions: string[] = [];
+  if (options?.selectedEntityLabel) {
+    pinInstructions.push(
+      `PINNED FOCUS ENTITY: "${options.selectedEntityLabel}" is actively pinned from the map. Foreground its dossier, notes, and relational graph connections wherever relevant.`
+    );
+  }
+  if (options?.pinnedDocTitle) {
+    pinInstructions.push(
+      `PINNED LIBRARY DOCUMENT: "${options.pinnedDocTitle}" is pinned into context. Treat it as active primary reference material for tone, terminology, and continuity.`
+    );
+  }
+  if (options?.memoryCount && options.memoryCount > 0) {
+    pinInstructions.push(
+      `WORLD MEMORY VAULT: ${options.memoryCount} high-signal continuity card(s) are loaded below. Honor Pinned Canon facts, active character arcs, and world laws consistently without contradicting them.`
+    );
+  }
+
+  return [
+    ...sharedGround,
+    '',
+    ...modeDirectives[mode],
+    ...(pinInstructions.length > 0 ? ['', ...pinInstructions] : []),
+  ].join('\n');
 }
 
 function minDistToPointsKm(anchor: LonLat, pts: LonLat[] | undefined): number {
@@ -119,6 +375,15 @@ function minDistToPolylineKm(anchor: LonLat, pts: LonLat[] | undefined, closed =
   return best;
 }
 
+function polylineLengthKm(pts: LonLat[] | undefined): number {
+  if (!pts || pts.length < 2) return 0;
+  let sum = 0;
+  for (let i = 1; i < pts.length; i++) {
+    sum += haversineKm(pts[i - 1], pts[i]);
+  }
+  return sum;
+}
+
 function pointInPolygon(pt: LonLat, poly: LonLat[]): boolean {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -147,6 +412,15 @@ function minDistToCoupledFrontKm(anchor: LonLat, cf: CoupledFront): number {
     minDistToPointsKm(anchor, cf.leftRearPts),
     minDistToPointsKm(anchor, cf.rightRearPts)
   );
+}
+
+function compassBearing(from: LonLat, to: LonLat): string {
+  const dLon = (to[0] - from[0]) * Math.cos(((from[1] + to[1]) * 0.5 * Math.PI) / 180);
+  const dLat = to[1] - from[1];
+  if (Math.abs(dLon) < 1e-5 && Math.abs(dLat) < 1e-5) return 'at anchor';
+  const deg = ((Math.atan2(dLon, dLat) * 180) / Math.PI + 360) % 360;
+  const dirs = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
+  return dirs[Math.round(deg / 45) % 8];
 }
 
 function applyLastTurn(age: AgeEra): { effectiveAge: AgeEra; lastTurnLabel: string | null; lastTurnNotes: string } {
@@ -243,7 +517,7 @@ export function resolveChatYearAge(
 
   const headerLines = [
     `Chosen year: ${targetYear}`,
-    `Starting map page: ${chosen.name} (Year ${startingYear}${lastTurnLabel ? `, final turn: ${lastTurnLabel}` : ''})`,
+    `Starting map page: ${chosen.name} (Year ${startingYear}${chosen.meta?.season ? `, ${chosen.meta.season}` : ''}${lastTurnLabel ? `, final turn: ${lastTurnLabel}` : ''})`,
   ];
   if (lastTurnNotes) headerLines.push(`Final turn note: ${lastTurnNotes}`);
   if (isBeforeFirstAge) {
@@ -295,6 +569,290 @@ export function findNearestPlaceName(age: AgeEra | null, anchor: LonLat): string
   return bestDist < 12 ? bestName : `Near ${bestName} (${Math.round(bestDist)} km)`;
 }
 
+function formatGraphNeighbors(age: AgeEra, kind: GraphEntityKind, id: string): string[] {
+  const { incoming, outgoing } = getEntityEdges(age, kind, id);
+  const lines: string[] = [];
+  for (const e of outgoing.slice(0, 8)) {
+    const rel = RELATION_META[e.relation]?.label || e.relation;
+    const target = resolveEntityLabel(age, e.toKind, e.toId);
+    lines.push(`  → ${rel} ${target} [${e.toKind}]${e.label ? ` (${e.label})` : ''}`);
+  }
+  for (const e of incoming.slice(0, 8)) {
+    const rel = RELATION_META[e.relation]?.label || e.relation;
+    const src = resolveEntityLabel(age, e.fromKind, e.fromId);
+    lines.push(`  ← ${src} [${e.fromKind}] ${rel.toLowerCase()} this${e.label ? ` (${e.label})` : ''}`);
+  }
+  return lines;
+}
+
+function buildSelectedEntityDossier(
+  world: WorldState,
+  age: AgeEra | null,
+  selectedEntity: ChatSelectedEntityContext | null | undefined
+): string {
+  if (!selectedEntity) return '';
+  const lines: string[] = [];
+
+  if (age && selectedEntity.kind === 'unit') {
+    const u = age.units.find((x) => x.id === selectedEntity.id);
+    if (u) {
+      const supply = resolveUnitFieldSupply(age, u);
+      const groups = (age.groups || [])
+        .filter((g) => g.members.some((m) => m.kind === 'unit' && m.id === u.id))
+        .map((g) => g.name);
+      lines.push(
+        formatEntryLine([
+          `[SELECTED UNIT] ${u.label}`,
+          u.side && `side=${u.side}`,
+          u.type && `type=${u.type}`,
+          u.echelon && `echelon=${u.echelon}`,
+          u.strength && `strength=${u.strength}`,
+          u.numericStrength != null && `troops≈${u.numericStrength}`,
+          u.posture && `posture=${u.posture}`,
+          u.affiliation && `leaning=${u.affiliation}`,
+          `${u.lat.toFixed(3)}°N, ${u.lon.toFixed(3)}°E`,
+        ])
+      );
+      lines.push(
+        `  Supply: ${
+          supply.supplied
+            ? `Supplied via ${supply.via} from ${supply.sourceLabel || 'hub'} (${supply.hops} hop${supply.hops === 1 ? '' : 's'})`
+            : 'UNSUPPLIED / isolated'
+        }`
+      );
+      if (groups.length > 0) lines.push(`  Formation/Group: ${groups.join(', ')}`);
+      if (u.reviewStatus && u.reviewStatus !== 'canon') {
+        lines.push(`  Canon status: ${u.reviewStatus}${u.reviewNote ? ` — ${u.reviewNote}` : ''}`);
+      }
+      if (u.notes?.trim()) lines.push(`  Notes: ${u.notes.trim()}`);
+      const neighbors = formatGraphNeighbors(age, 'unit', u.id);
+      if (neighbors.length > 0) {
+        lines.push('  Relational Graph Connections:');
+        lines.push(...neighbors);
+      }
+      return lines.join('\n');
+    }
+  }
+
+  if (age && selectedEntity.kind === 'node') {
+    const n = age.nodes.find((x) => x.id === selectedEntity.id);
+    if (n) {
+      const localPlan = n.localPlanId ? world.localPlans?.[n.localPlanId] : undefined;
+      lines.push(
+        formatEntryLine([
+          `[SELECTED ${n.category.toUpperCase()}] ${n.name}`,
+          n.faction && `side=${n.faction}`,
+          n.subtype && `kind=${n.subtype}`,
+          n.tier != null && `tier=${n.tier}`,
+          n.year && `year=${n.year}`,
+          n.basePop != null && `pop=${n.popOverride ?? n.basePop}k`,
+          n.baseOutput != null && `output=${n.outputOverride ?? n.baseOutput}`,
+          `${n.lat.toFixed(3)}°N, ${n.lon.toFixed(3)}°E`,
+        ])
+      );
+      if (n.storyTitle) lines.push(`  Story Title: ${n.storyTitle}`);
+      if (localPlan) {
+        lines.push(
+          `  Attached Tactical Local Plan: ${localPlan.name} (${localPlan.features.length} mapped features${localPlan.sub ? ` — ${localPlan.sub}` : ''})`
+        );
+      }
+      if (n.reviewStatus && n.reviewStatus !== 'canon') {
+        lines.push(`  Canon status: ${n.reviewStatus}${n.reviewNote ? ` — ${n.reviewNote}` : ''}`);
+      }
+      if (n.notes?.trim()) lines.push(`  Notes: ${n.notes.trim()}`);
+      const neighbors = formatGraphNeighbors(age, 'node', n.id);
+      if (neighbors.length > 0) {
+        lines.push('  Relational Graph Connections:');
+        lines.push(...neighbors);
+      }
+      return lines.join('\n');
+    }
+  }
+
+  if (age && selectedEntity.kind === 'line') {
+    const l = age.lines.find((x) => x.id === selectedEntity.id);
+    if (l) {
+      const lenKm = Math.round(polylineLengthKm(l.pts));
+      lines.push(
+        formatEntryLine([
+          `[SELECTED LINE:${l.category}] ${l.label}`,
+          l.side && `side=${l.side}`,
+          l.subtype && `kind=${l.subtype}`,
+          l.cadence && `cadence=${l.cadence}`,
+          `length≈${lenKm} km (${l.pts.length} pts)`,
+        ])
+      );
+      if (l.reviewStatus && l.reviewStatus !== 'canon') {
+        lines.push(`  Canon status: ${l.reviewStatus}${l.reviewNote ? ` — ${l.reviewNote}` : ''}`);
+      }
+      if (l.notes?.trim()) lines.push(`  Notes: ${l.notes.trim()}`);
+      return lines.join('\n');
+    }
+  }
+
+  if (age && selectedEntity.kind === 'zone') {
+    const z = age.zones.find((x) => x.id === selectedEntity.id);
+    if (z) {
+      lines.push(
+        formatEntryLine([
+          `[SELECTED ZONE:${z.category}] ${z.label}`,
+          z.side && `side=${z.side}`,
+          z.subtype && `kind=${z.subtype}`,
+          z.center && `${z.center[1].toFixed(3)}°N, ${z.center[0].toFixed(3)}°E`,
+        ])
+      );
+      if (z.notes?.trim()) lines.push(`  Notes: ${z.notes.trim()}`);
+      const neighbors = formatGraphNeighbors(age, 'zone', z.id);
+      if (neighbors.length > 0) {
+        lines.push('  Relational Graph Connections:');
+        lines.push(...neighbors);
+      }
+      return lines.join('\n');
+    }
+  }
+
+  if (age && selectedEntity.kind === 'group') {
+    const g = (age.groups || []).find((x) => x.id === selectedEntity.id);
+    if (g) {
+      const memberLabels = g.members
+        .slice(0, 15)
+        .map((m) => resolveEntityLabel(age, m.kind, m.id));
+      lines.push(
+        formatEntryLine([
+          `[SELECTED GROUP:${g.kind}] ${g.name}`,
+          g.side && `side=${g.side}`,
+          `${g.members.length} members`,
+        ])
+      );
+      if (memberLabels.length > 0) lines.push(`  Members: ${memberLabels.join(', ')}`);
+      if (g.notes?.trim()) lines.push(`  Notes: ${g.notes.trim()}`);
+      const neighbors = formatGraphNeighbors(age, 'group', g.id);
+      if (neighbors.length > 0) {
+        lines.push('  Relational Graph Connections:');
+        lines.push(...neighbors);
+      }
+      return lines.join('\n');
+    }
+  }
+
+  if (age && selectedEntity.kind === 'coupledFront') {
+    const cf = (age.coupledFronts || []).find((x) => x.id === selectedEntity.id);
+    if (cf) {
+      const arcKm = Math.round(polylineLengthKm(cf.arcPts));
+      lines.push(
+        `[SELECTED COUPLED FRONT] ${cf.name} · ${cf.leftLabel} (${cf.leftSide}) vs ${cf.rightLabel} (${cf.rightSide}) · arc≈${arcKm} km`
+      );
+      if (cf.notes?.trim()) lines.push(`  Notes: ${cf.notes.trim()}`);
+      return lines.join('\n');
+    }
+  }
+
+  // Generic fallback (e.g. if year shifted to another Age)
+  lines.push(
+    formatEntryLine([
+      `[SELECTED ${selectedEntity.kind.toUpperCase()}] ${selectedEntity.label}`,
+      selectedEntity.lat != null &&
+        selectedEntity.lon != null &&
+        `${selectedEntity.lat.toFixed(3)}°N, ${selectedEntity.lon.toFixed(3)}°E`,
+    ])
+  );
+  if (selectedEntity.summary?.trim()) {
+    lines.push(`  Summary: ${selectedEntity.summary.trim()}`);
+  }
+  return lines.join('\n');
+}
+
+function buildStrategicSituationSummary(
+  age: AgeEra | null,
+  anchor: LonLat
+): {
+  text: string;
+  chokePoints: ChokePointReport[];
+  unlockedTechCount: number;
+} {
+  if (!age) {
+    return { text: '', chokePoints: [], unlockedTechCount: 0 };
+  }
+
+  const lines: string[] = [];
+  const chokePoints = analyzeNetworkBottlenecks(age, 6);
+  const supply = analyzeSupplyNetwork(age);
+
+  if (chokePoints.length > 0) {
+    lines.push('Top Network Choke Points & Bottlenecks:');
+    for (const cp of chokePoints) {
+      const distKm = Math.round(haversineKm(anchor, [cp.lon, cp.lat]));
+      lines.push(
+        `- ${cp.label} [${cp.entityKind}] · criticality ${cp.criticalityScore} · ${distKm} km from anchor · ${cp.dependentUnits} dependent unit(s), ${cp.dependentNodes} node(s) — ${cp.reason}`
+      );
+    }
+  }
+
+  if (supply.supplyEdgeCount > 0 || supply.commandEdgeCount > 0) {
+    lines.push(
+      `Relational Logistics Graph: ${supply.suppliedUnitIds.size} graph-supplied unit(s), ${supply.unsuppliedUnitIds.size} relying on field/unlinked supply (${supply.supplyEdgeCount} supply edges, ${supply.commandEdgeCount} command edges).`
+    );
+  }
+
+  // Tech unlocks & active builds from age.strategy
+  let unlockedTechCount = 0;
+  const strategy = age.strategy;
+  if (strategy) {
+    const techLines: string[] = [];
+    for (const [faction, techIds] of Object.entries(strategy.unlockedTechs || {})) {
+      if (!techIds || techIds.length === 0) continue;
+      unlockedTechCount += techIds.length;
+      const names = techIds.map((id) => getTechNode(id)?.name || id);
+      techLines.push(`- ${faction}: ${names.join(', ')}`);
+    }
+    if (techLines.length > 0) {
+      lines.push('Unlocked Doctrines & Technologies:');
+      lines.push(...techLines);
+    }
+
+    const activeResearch = (strategy.researchProjects || []).filter((p) => p.progress < 100);
+    if (activeResearch.length > 0) {
+      lines.push('Active Research Programs:');
+      for (const rp of activeResearch.slice(0, 6)) {
+        const name = getTechNode(rp.techId)?.name || rp.techId;
+        lines.push(`- ${rp.faction}: ${name} (${Math.round(rp.progress)}%, +${rp.pointsPerTurn}/turn)`);
+      }
+    }
+
+    const activeBuilds = (strategy.buildQueue || []).filter(
+      (b) => b.status === 'building' || b.status === 'planned'
+    );
+    if (activeBuilds.length > 0) {
+      lines.push('Strategic Construction & Mobilization Queue:');
+      for (const b of activeBuilds.slice(0, 6)) {
+        const d = Math.round(haversineKm(anchor, [b.targetLon, b.targetLat]));
+        lines.push(
+          `- ${b.faction} · ${b.title} (${b.kind}, ${b.status}, ${b.turnsDone}/${b.turnsRequired} turns, ${d} km away)`
+        );
+      }
+    }
+  }
+
+  // Major regional powers snapshot
+  if ((age.powers || []).length > 0) {
+    const topPowers = [...age.powers]
+      .sort((a, b) => (b.out || 0) - (a.out || 0))
+      .slice(0, 5);
+    lines.push('Major Powers Balance:');
+    for (const p of topPowers) {
+      lines.push(
+        `- ${p.n} (${p.side}): output=${p.out}, steel=${p.steel}, oil=${p.oil}, air=${p.planes}, armour=${p.tanks}${p.hulls ? `, fleet=${p.hulls}` : ''}`
+      );
+    }
+  }
+
+  return {
+    text: lines.join('\n'),
+    chokePoints,
+    unlockedTechCount,
+  };
+}
+
 export interface BuiltMapChatContext {
   resolved: ResolvedChatYear;
   placeName: string;
@@ -302,12 +860,69 @@ export interface BuiltMapChatContext {
   yearText: string;
   placeText: string;
   timelineText: string;
+  selectedEntityText: string;
+  pinnedDocText: string;
+  strategicText: string;
+  memoryText: string;
+  injectedMemoryCount: number;
+  injectedMemories: WorldMemoryEntry[];
+  systemPrompt: string;
+  contextBlock: string;
+  chokePointCount: number;
+  unlockedTechCount: number;
   droppedCount: number;
   includedCount: number;
   recentMessages: MapChatMessage[];
   olderSummary: string;
   approxTokens: number;
   whatItSees: string;
+}
+
+const MAX_MEMORY_BODY_CHARS = 280;
+
+function resolveSelectedEntityMeta(
+  age: AgeEra | null,
+  selectedEntity: ChatSelectedEntityContext | null | undefined
+): { factionId?: string; entityCanonicalId?: string } {
+  if (!age || !selectedEntity) return {};
+  if (selectedEntity.kind === 'unit') {
+    const u = age.units.find((x) => x.id === selectedEntity.id);
+    return u ? { factionId: u.side, entityCanonicalId: u.canonicalId || u.id } : {};
+  }
+  if (selectedEntity.kind === 'node') {
+    const n = age.nodes.find((x) => x.id === selectedEntity.id);
+    return n ? { factionId: n.faction, entityCanonicalId: n.canonicalId || n.id } : {};
+  }
+  if (selectedEntity.kind === 'line') {
+    const l = age.lines.find((x) => x.id === selectedEntity.id);
+    return l ? { factionId: l.side, entityCanonicalId: l.canonicalId || l.id } : {};
+  }
+  if (selectedEntity.kind === 'zone') {
+    const z = age.zones.find((x) => x.id === selectedEntity.id);
+    return z ? { factionId: z.side, entityCanonicalId: z.canonicalId || z.id } : {};
+  }
+  if (selectedEntity.kind === 'group') {
+    const g = (age.groups || []).find((x) => x.id === selectedEntity.id);
+    return g ? { factionId: g.side, entityCanonicalId: g.canonicalId || g.id } : {};
+  }
+  return {};
+}
+
+function formatMemoryVaultBlock(memories: WorldMemoryEntry[]): string {
+  if (memories.length === 0) return '';
+  return memories
+    .map((m) => {
+      const lifecycleLabel = MEMORY_LIFECYCLE_META[m.lifecycle]?.label || m.lifecycle;
+      const kindLabel = MEMORY_KIND_META[m.kind]?.short || m.kind;
+      const compactBody = m.body.replace(/\s+/g, ' ').trim();
+      const clippedBody =
+        compactBody.length > MAX_MEMORY_BODY_CHARS
+          ? `${compactBody.slice(0, MAX_MEMORY_BODY_CHARS - 1).trimEnd()}…`
+          : compactBody;
+      const tagsStr = m.tags && m.tags.length > 0 ? ` [${m.tags.slice(0, 4).join(', ')}]` : '';
+      return `- [${lifecycleLabel} · ${kindLabel}] **${m.title}**: ${clippedBody}${tagsStr}`;
+    })
+    .join('\n');
 }
 
 export function buildMapChatContext(params: {
@@ -318,8 +933,35 @@ export function buildMapChatContext(params: {
   history: MapChatMessage[];
   olderSummary?: string;
   activeAgeId?: string;
+  mode?: ChatWorkshopMode;
+  voice?: InUniverseVoice;
+  selectedEntity?: ChatSelectedEntityContext | null;
+  includeSelectedEntity?: boolean;
+  pinnedDoc?: ChatPinnedDocContext | null;
+  includeStrategicTelemetry?: boolean;
+  memoryEntries?: WorldMemoryEntry[];
+  includeMemory?: boolean;
+  queryText?: string;
 }): BuiltMapChatContext {
-  const { world, anchor, targetYear, radiusKm, history, olderSummary = '', activeAgeId } = params;
+  const {
+    world,
+    anchor,
+    targetYear,
+    radiusKm,
+    history,
+    olderSummary = '',
+    activeAgeId,
+    mode = 'discuss',
+    voice = 'compact_command',
+    selectedEntity = null,
+    includeSelectedEntity = true,
+    pinnedDoc = null,
+    includeStrategicTelemetry = true,
+    memoryEntries,
+    includeMemory = true,
+    queryText = '',
+  } = params;
+
   const resolved = resolveChatYearAge(world, targetYear, activeAgeId);
   const age = resolved.effectiveAge;
   const placeName = findNearestPlaceName(age, anchor);
@@ -327,6 +969,68 @@ export function buildMapChatContext(params: {
   // 2. World guide — always whole from age-guide, fixed position for caching
   const guideAge = world.ages.find((a) => a.id === 'age-guide');
   const guideText = (guideAge?.meta?.notes || '').trim();
+
+  // 3a. World Memory Vault (top-K relevant pinned/active/expiring memories, zero prompt bloat)
+  const sourceMemories = memoryEntries ?? world.memoryEntries ?? [];
+  const selectedMeta = includeSelectedEntity ? resolveSelectedEntityMeta(age, selectedEntity) : {};
+  const recentUserQuery = history
+    .filter((m) => m.role === 'user')
+    .slice(-2)
+    .map((m) => m.text)
+    .join(' ');
+  const combinedQueryText = [
+    queryText,
+    recentUserQuery,
+    includeSelectedEntity ? selectedEntity?.label : '',
+    placeName,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const injectedMemories = includeMemory
+    ? retrieveRelevantMemories(
+        sourceMemories,
+        {
+          ageId: resolved.startingAgeId || activeAgeId,
+          factionId: selectedMeta.factionId,
+          entityCanonicalId: selectedMeta.entityCanonicalId,
+          anchor,
+          queryText: combinedQueryText,
+        },
+        8
+      )
+    : [];
+  const memoryText = formatMemoryVaultBlock(injectedMemories);
+  const injectedMemoryCount = injectedMemories.length;
+
+  // 3b. Selected Entity Dossier (when pinned)
+  const selectedEntityText =
+    includeSelectedEntity && selectedEntity
+      ? buildSelectedEntityDossier(world, age, selectedEntity)
+      : '';
+
+  // 3c. Pinned Library Lore Document (when pinned)
+  let pinnedDocText = '';
+  if (pinnedDoc && pinnedDoc.body.trim()) {
+    const trimmed = pinnedDoc.body.trim();
+    const truncated = trimmed.length > MAX_PINNED_DOC_CHARS;
+    const excerpt = truncated
+      ? `${trimmed.slice(0, MAX_PINNED_DOC_CHARS)}\n\n[…trimmed at ${MAX_PINNED_DOC_CHARS.toLocaleString()} chars for context budget]`
+      : trimmed;
+    const docMeta = [
+      pinnedDoc.title,
+      pinnedDoc.category && `category=${pinnedDoc.category}`,
+      pinnedDoc.yearTag && `era=${pinnedDoc.yearTag}`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    pinnedDocText = `Document: ${docMeta}\n\n${excerpt}`;
+  }
+
+  // 3d. Strategic Situation Summary (choke points, supply graph, tech, builds, powers)
+  const strategic = includeStrategicTelemetry
+    ? buildStrategicSituationSummary(age, anchor)
+    : { text: '', chokePoints: [], unlockedTechCount: 0 };
 
   // 4. Local ground within radiusKm, nearest first
   interface ScoredEntry {
@@ -446,7 +1150,10 @@ export function buildMapChatContext(params: {
   const placeHeader = `Marked spot: ${placeName} (${anchor[1].toFixed(3)}°N, ${anchor[0].toFixed(3)}°E) · Radius: ${radiusKm} km · ${keptTexts.length} entries${
     droppedCount > 0 ? ` (${droppedCount} farthest dropped to stay within ~6,000 tokens)` : ''
   }`;
-  const placeText = keptTexts.length > 0 ? `${placeHeader}\n\n${keptTexts.join('\n')}` : `${placeHeader}\n(No map entries inside this radius.)`;
+  const placeText =
+    keptTexts.length > 0
+      ? `${placeHeader}\n\n${keptTexts.join('\n')}`
+      : `${placeHeader}\n(No map entries inside this radius.)`;
 
   // 5. Timeline events: targetYear - 10 to targetYear + 5
   const events: TimelineEvent[] = [...(world.timeline || [])]
@@ -455,19 +1162,51 @@ export function buildMapChatContext(params: {
   const timelineText =
     events.length > 0
       ? events
-          .map((ev) => `- Year ${ev.year}${ev.season ? ` (${ev.season})` : ''} · ${ev.title} [${ev.category}]: ${ev.text}`)
+          .map(
+            (ev) =>
+              `- Year ${ev.year}${ev.season ? ` (${ev.season})` : ''} · ${ev.title} [${ev.category}]: ${ev.text}`
+          )
           .join('\n')
       : `(No timeline events recorded between Year ${targetYear - 10} and Year ${targetYear + 5}.)`;
 
   // 6. Keep last 20 messages whole; earlier messages ride in olderSummary
   const recentMessages = history.slice(-MAP_CHAT_KEEP_LAST_MESSAGES);
 
+  const systemPrompt = buildMapChatSystemPrompt({
+    mode,
+    voice,
+    pinnedDocTitle: pinnedDoc?.title,
+    selectedEntityLabel: includeSelectedEntity ? selectedEntity?.label : undefined,
+    worldTitle: world.title,
+    memoryCount: injectedMemoryCount,
+  });
+
+  const contextSections = [
+    guideText ? `=== WORLD GUIDE ===\n${guideText}` : '',
+    `=== YEAR & STARTING PAGE ===\n${resolved.yearHeader}`,
+    memoryText ? `=== WORLD MEMORY VAULT ===\n${memoryText}` : '',
+    selectedEntityText ? `=== PINNED SELECTED ENTITY DOSSIER ===\n${selectedEntityText}` : '',
+    pinnedDocText ? `=== PINNED LIBRARY DOCUMENT ===\n${pinnedDocText}` : '',
+    strategic.text ? `=== STRATEGIC TELEMETRY (CHOKE POINTS, TECH & POWERS) ===\n${strategic.text}` : '',
+    `=== GROUND WITHIN ${radiusKm} KM ===\n${placeText}`,
+    `=== TIMELINE (${targetYear - 10} TO ${targetYear + 5}) ===\n${timelineText}`,
+    olderSummary ? `=== EARLIER CONVERSATION SUMMARY ===\n${olderSummary}` : '',
+  ].filter(Boolean);
+
+  const contextBlock = contextSections.join('\n\n');
+
   const whatItSeesParts = [
-    `=== 1. HOUSE RULES (SYSTEM) ===\n${MAP_CHAT_HOUSE_RULES}`,
+    `=== 1. SYSTEM DIRECTIVES (${CHAT_MODE_META[mode].label}${mode === 'in_universe' ? ` · ${IN_UNIVERSE_VOICE_META[voice].shortLabel}` : ''}) ===\n${systemPrompt}`,
     guideText
       ? `=== 2. WORLD GUIDE (age-guide · ${guideText.length.toLocaleString()} chars) ===\n${guideText}`
       : `=== 2. WORLD GUIDE ===\n(No age-guide page found in this world.)`,
     `=== 3. YEAR & STARTING PAGE ===\n${resolved.yearHeader}`,
+    memoryText
+      ? `=== 3A. WORLD MEMORY VAULT (${injectedMemoryCount} card${injectedMemoryCount === 1 ? '' : 's'}) ===\n${memoryText}`
+      : '',
+    selectedEntityText ? `=== 3B. SELECTED ENTITY DOSSIER ===\n${selectedEntityText}` : '',
+    pinnedDocText ? `=== 3C. PINNED LIBRARY DOCUMENT ===\n${pinnedDocText}` : '',
+    strategic.text ? `=== 3D. STRATEGIC CHOKE POINTS & TECH ===\n${strategic.text}` : '',
     `=== 4. GROUND WITHIN ${radiusKm} KM ===\n${placeText}`,
     `=== 5. TIMELINE (${targetYear - 10} TO ${targetYear + 5}) ===\n${timelineText}`,
     olderSummary ? `=== 6. EARLIER CONVERSATION SUMMARY ===\n${olderSummary}` : '',
@@ -483,6 +1222,16 @@ export function buildMapChatContext(params: {
     yearText: resolved.yearHeader,
     placeText,
     timelineText,
+    selectedEntityText,
+    pinnedDocText,
+    strategicText: strategic.text,
+    memoryText,
+    injectedMemoryCount,
+    injectedMemories,
+    systemPrompt,
+    contextBlock,
+    chokePointCount: strategic.chokePoints.length,
+    unlockedTechCount: strategic.unlockedTechCount,
     droppedCount,
     includedCount: keptTexts.length,
     recentMessages,
@@ -490,6 +1239,858 @@ export function buildMapChatContext(params: {
     approxTokens,
     whatItSees,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Offline Grounded Story Desk Generator (Zero API Key Required)
+// ---------------------------------------------------------------------------
+
+export interface OfflineStoryDeskParams {
+  world: WorldState;
+  anchor: LonLat;
+  targetYear: number;
+  radiusKm: number;
+  mode: ChatWorkshopMode;
+  voice?: InUniverseVoice;
+  prompt: string;
+  activeAgeId?: string;
+  selectedEntity?: ChatSelectedEntityContext | null;
+  pinnedDoc?: ChatPinnedDocContext | null;
+  includeStrategicTelemetry?: boolean;
+}
+
+function prettyFaction(side?: string): string {
+  if (!side) return 'Unaligned';
+  const map: Record<string, string> = {
+    compact: 'the Compact',
+    turkey: 'Turkey',
+    greece: 'Greece',
+    spain: 'Spain',
+    france: 'France',
+    host: 'the Host',
+    hungary: 'Hungary',
+    vienna_linz: 'Vienna–Linz',
+    rebels: 'local rebels',
+    independent: 'independent locals',
+    tribes: 'local tribes',
+    guerrillas: 'irregular guerrillas',
+    pirates: 'maritime raiders',
+    gangs: 'syndicate crews',
+    other: 'regional actors',
+    plan: 'contingency planners',
+  };
+  return map[side] || side.replace(/_/g, ' ');
+}
+
+function titleCaseFaction(side?: string): string {
+  const s = prettyFaction(side);
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function extractMatchingReferenceSnippets(
+  prompt: string,
+  pinnedDoc?: ChatPinnedDocContext | null,
+  guideText?: string
+): Array<{ source: string; snippet: string }> {
+  const stop = new Set([
+    'about', 'after', 'around', 'before', 'between', 'could', 'draft', 'from', 'have', 'into',
+    'like', 'make', 'more', 'near', 'note', 'scene', 'should', 'some', 'story', 'that', 'their',
+    'there', 'these', 'they', 'this', 'what', 'when', 'where', 'which', 'while', 'with', 'would',
+    'write', 'year', 'dispatch', 'debate', 'discuss',
+  ]);
+  const keywords = Array.from(
+    new Set(
+      prompt
+        .toLowerCase()
+        .replace(/[^a-z0-9\s-]/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 4 && !stop.has(w))
+    )
+  );
+
+  const hits: Array<{ source: string; snippet: string; score: number }> = [];
+  const scanText = (source: string, body: string) => {
+    const paragraphs = body
+      .split(/\n{2,}/)
+      .map((p) => p.replace(/\s+/g, ' ').trim())
+      .filter((p) => p.length >= 40 && !p.startsWith('#'));
+    for (const p of paragraphs) {
+      const lower = p.toLowerCase();
+      let score = 0;
+      for (const kw of keywords) {
+        if (lower.includes(kw)) score += 1;
+      }
+      if (score > 0 || (keywords.length === 0 && hits.length === 0)) {
+        hits.push({
+          source,
+          snippet: p.length > 210 ? `${p.slice(0, 207).trimEnd()}…` : p,
+          score,
+        });
+      }
+    }
+  };
+
+  if (pinnedDoc?.body) scanText(pinnedDoc.title, pinnedDoc.body);
+  if (guideText) scanText('World Guide', guideText);
+
+  hits.sort((a, b) => b.score - a.score);
+  return hits.slice(0, 2).map(({ source, snippet }) => ({ source, snippet }));
+}
+
+function seasonAtmosphere(seasonRaw: string, promptLower: string): {
+  seasonLabel: string;
+  weather: string;
+  light: string;
+  sound: string;
+} {
+  const s = (seasonRaw || 'autumn').toLowerCase();
+  if (/rain|storm|mud|wet/.test(promptLower)) {
+    return {
+      seasonLabel: seasonRaw || 'Late Autumn',
+      weather: 'a low wind-driven drizzle turning the unpaved verge to axle-deep clay',
+      light: 'wet slate dusk under ragged storm cloud',
+      sound: 'rain drumming on corrugated iron roofs and tarpaulin gun-covers',
+    };
+  }
+  if (/night|midnight|dark|shadow|blackout/.test(promptLower)) {
+    return {
+      seasonLabel: seasonRaw || 'Autumn',
+      weather: 'cold night air smelling of wet coal smoke and damp limestone',
+      light: 'shuttered blackout lamps and the blue flicker of a signal torch',
+      sound: 'distant shunting yards and the rhythmic click of field-telephone relays',
+    };
+  }
+  if (s.includes('winter')) {
+    return {
+      seasonLabel: seasonRaw || 'Winter',
+      weather: 'iron frost and biting north wind off the ridges',
+      light: 'pale winter glare scraping low across iced telegraph wires',
+      sound: 'crunching hobnails on frozen ballast and diesel engines idling to keep oil warm',
+    };
+  }
+  if (s.includes('spring')) {
+    return {
+      seasonLabel: seasonRaw || 'Spring',
+      weather: 'thaw-swollen streams and cool mist clinging to the low ground',
+      light: 'washed silver morning light breaking through river fog',
+      sound: 'pontoon timbers groaning in high water and lorry convoys shifting down on the grade',
+    };
+  }
+  if (s.includes('summer')) {
+    return {
+      seasonLabel: seasonRaw || 'Summer',
+      weather: 'dry heat shimmering over chalk roads and sun-baked rail sleepers',
+      light: 'harsh amber late-afternoon sun throwing long dust plumes behind every column',
+      sound: 'cicadas silenced by the low metallic rumble of engines along the highway',
+    };
+  }
+  return {
+    seasonLabel: seasonRaw || 'Autumn',
+    weather: 'brisk grey mist carrying coal smoke, damp pine, and grease from the sidings',
+    light: 'low pewter daylight fading early over the horizon',
+    sound: 'couplings clanking on a supply siding and the steady mutter of a field wireless set',
+  };
+}
+
+/**
+ * Generates a rich, world-grounded local Narrative / Discussion / In-Universe / Co-Author draft
+ * straight from live WorldState telemetry without needing an external LLM API key.
+ */
+export function generateOfflineStoryDeskDraft(params: OfflineStoryDeskParams): string {
+  const {
+    world,
+    anchor,
+    targetYear,
+    radiusKm,
+    mode,
+    voice = 'compact_command',
+    prompt,
+    activeAgeId,
+    selectedEntity,
+    pinnedDoc,
+    includeStrategicTelemetry = true,
+  } = params;
+
+  const resolved = resolveChatYearAge(world, targetYear, activeAgeId);
+  const age = resolved.effectiveAge;
+  const focusAnchor: LonLat =
+    selectedEntity && typeof selectedEntity.lon === 'number' && typeof selectedEntity.lat === 'number'
+      ? [selectedEntity.lon, selectedEntity.lat]
+      : anchor;
+
+  const placeName = findNearestPlaceName(age, focusAnchor);
+  const cleanPlace = placeName.replace(/^Near\s+/i, '').replace(/\s*\(\d+\s*km\)$/i, '').trim() || placeName;
+  const promptClean = prompt.trim();
+  const promptLower = promptClean.toLowerCase();
+  const guideText = (world.ages.find((a) => a.id === 'age-guide')?.meta?.notes || '').trim();
+
+  // Gather live local ground
+  const nearbyNodes = (age?.nodes || [])
+    .map((n) => ({ node: n, distKm: haversineKm(focusAnchor, [n.lon, n.lat]) }))
+    .filter((x) => x.distKm <= radiusKm)
+    .sort((a, b) => a.distKm - b.distKm);
+
+  const nearbyUnits = (age?.units || [])
+    .map((u) => ({ unit: u, distKm: haversineKm(focusAnchor, [u.lon, u.lat]) }))
+    .filter((x) => x.distKm <= radiusKm)
+    .sort((a, b) => a.distKm - b.distKm);
+
+  const nearbyLines = (age?.lines || [])
+    .map((l) => ({ line: l, distKm: minDistToPolylineKm(focusAnchor, l.pts, false) }))
+    .filter((x) => x.distKm <= radiusKm)
+    .sort((a, b) => a.distKm - b.distKm);
+
+  const nearbyFronts = (age?.coupledFronts || [])
+    .map((cf) => ({ front: cf, distKm: minDistToCoupledFrontKm(focusAnchor, cf) }))
+    .filter((x) => x.distKm <= radiusKm)
+    .sort((a, b) => a.distKm - b.distKm);
+
+  const nearbyEvents = [...(world.timeline || [])]
+    .filter((ev) => ev.year >= targetYear - 10 && ev.year <= targetYear + 5)
+    .sort((a, b) => Math.abs(a.year - targetYear) - Math.abs(b.year - targetYear));
+
+  const chokePoints =
+    age && includeStrategicTelemetry ? analyzeNetworkBottlenecks(age, 6) : [];
+  const nearestChoke = [...chokePoints].sort(
+    (a, b) => haversineKm(focusAnchor, [a.lon, a.lat]) - haversineKm(focusAnchor, [b.lon, b.lat])
+  )[0];
+
+  const factionCounts = new Map<string, number>();
+  for (const { unit } of nearbyUnits) {
+    factionCounts.set(unit.side, (factionCounts.get(unit.side) || 0) + 1);
+  }
+  const rankedFactions = Array.from(factionCounts.entries()).sort((a, b) => b[1] - a[1]);
+
+  const leadUnit = nearbyUnits[0]?.unit;
+  const opposingUnit = nearbyUnits.find((x) => leadUnit && x.unit.side !== leadUnit.side)?.unit;
+  const irregularUnit = nearbyUnits.find(
+    (x) =>
+      ['independent', 'tribes', 'guerrillas', 'pirates', 'gangs', 'rebels'].includes(x.unit.side) ||
+      ['tribe', 'guerrilla', 'pirate', 'gang'].includes(x.unit.type)
+  )?.unit;
+
+  const primaryPlaceNode =
+    nearbyNodes.find((x) => x.node.category === 'place' || x.node.category === 'fort' || x.node.category === 'base')
+      ?.node || nearbyNodes[0]?.node;
+  const infraNode = nearbyNodes.find((x) =>
+    ['depot', 'crossing', 'oil', 'industry', 'airfield', 'fort', 'base'].includes(x.node.category)
+  )?.node;
+  const fourthNode = nearbyNodes.find(
+    (x) => x.node.category === 'fourthSeal' || x.node.category === 'housePost'
+  )?.node;
+  const primaryCorridor =
+    nearbyLines.find((x) => ['rail', 'supply', 'oilFlow', 'route', 'front', 'axis'].includes(x.line.category))
+      ?.line || nearbyLines[0]?.line;
+
+  const unsureEntries = [
+    ...nearbyUnits
+      .filter((x) => x.unit.reviewStatus && x.unit.reviewStatus !== 'canon')
+      .map((x) => `${x.unit.label} (${x.unit.reviewStatus})`),
+    ...nearbyNodes
+      .filter((x) => x.node.reviewStatus && x.node.reviewStatus !== 'canon')
+      .map((x) => `${x.node.name} (${x.node.reviewStatus})`),
+  ].slice(0, 4);
+
+  const atmo = seasonAtmosphere(age?.meta?.season || 'Autumn', promptLower);
+  const refSnippets = extractMatchingReferenceSnippets(promptClean, pinnedDoc, guideText);
+
+  const formatProsePlace = (raw: string) =>
+    /^[A-Z0-9\s\-']+$/.test(raw) && raw.length > 3
+      ? raw.replace(/\b([A-Z])([A-Z']*)\b/g, (_m, a: string, b: string) => a + b.toLowerCase())
+      : raw;
+  const prosePlace = formatProsePlace(cleanPlace);
+  const focusSubject = formatProsePlace(selectedEntity?.label || primaryPlaceNode?.name || cleanPlace);
+  const seasonCap = atmo.seasonLabel.charAt(0).toUpperCase() + atmo.seasonLabel.slice(1);
+  const coordStr = `${focusAnchor[1].toFixed(2)}°N, ${focusAnchor[0].toFixed(2)}°E`;
+  const yearJumpNote = !resolved.exactYearMatch
+    ? `> *Continuity anchor:* Year ${targetYear} has no dedicated map page yet — extrapolating from **${resolved.startingAgeName}** (Year ${resolved.startingYear}${resolved.startingTurnLabel ? `, ${resolved.startingTurnLabel}` : ''}).\n\n`
+    : '';
+
+  // ── 1. NARRATIVE / SCENE MODE ────────────────────────────────────────────
+  if (mode === 'narrative') {
+    const sceneTitle = selectedEntity
+      ? `The Watch at ${selectedEntity.label}`
+      : promptClean.length > 8 && promptClean.length <= 58
+        ? promptClean.replace(/[.?!]+$/, '')
+        : `Dispatches from ${prosePlace}`;
+
+    const leadFactionName = titleCaseFaction(leadUnit?.side || primaryPlaceNode?.faction);
+    const oppFactionName = opposingUnit ? prettyFaction(opposingUnit.side) : 'the far side of the frontier';
+    const oppDist = opposingUnit ? Math.round(haversineKm(focusAnchor, [opposingUnit.lon, opposingUnit.lat])) : null;
+    const oppBearing = opposingUnit ? compassBearing(focusAnchor, [opposingUnit.lon, opposingUnit.lat]) : 'beyond the ridge';
+
+    const p1 = `${seasonCap} settled over **${focusSubject}** in ${atmo.weather}. Beneath ${atmo.light}, the sector looked deceptively ordinary until you listened past the wind: ${atmo.sound}. ${
+      primaryCorridor
+        ? `Along **${primaryCorridor.label}**, traffic moved in staggered, blackout-disciplined pulses—never fast enough to satisfy staff timetables, never quiet enough to let the town forget how close the line stood.`
+        : `Every road into ${prosePlace} carried the quiet arithmetic of a mobilisation that had outlasted everyone's first optimistic calendar.`
+    }`;
+
+    const p2 = leadUnit
+      ? `At the forward post, officers of **${leadUnit.label}** (${leadFactionName}${leadUnit.strength ? `, ${leadUnit.strength}` : ''}) worked over grease-pencilled acetate maps by lantern light. ${
+          opposingUnit && oppDist != null
+            ? `Roughly **${oppDist} km to the ${oppBearing}**, **${opposingUnit.label}** (${oppFactionName}) sat squarely across the approaches—close enough that every wireless intercept sounded like a clock winding tight.`
+            : `No one pretended the quiet would hold past the next change in weather.`
+        }${
+          infraNode
+            ? ` Everything depended on keeping **${infraNode.name}** (${infraNode.category}) open; lose that hinge, and every requisition chit in the district turned to scrap paper overnight.`
+            : ''
+        }`
+      : `In the municipal clerk's back room, the local watch kept two ledgers: one stamped for visiting inspectors from ${leadFactionName}, and another in pencil listing the real tonnage of coal, flour, and lamp oil still left inside ${prosePlace}.`;
+
+    const promptFocus = promptClean
+      .replace(/^(write|draft|describe|create|tell|show me|give me)\s+(a|an|the)?\s*/i, '')
+      .replace(/[.?!]+$/, '')
+      .trim();
+
+    const p3 =
+      fourthNode || /fourth|seal|archive|ghost|anomaly|strange/.test(promptLower)
+        ? `Just before the midnight relief, a junior surveyor laid an unlabelled grease-paper tracing beside the dispatch tray${
+            fourthNode ? `—brought down from **${fourthNode.name}** without a counter-signature` : ''
+          }. Nobody raised their voice. The bearings were off by half a kilometre against last decade's trigonometrical plates, and the barometer needle had refused to move since noon—small, dry discrepancies that men in this sector had learned not to enter into the main log.`
+        : irregularUnit
+          ? `Outside the sentry wire, word travelled faster than staff couriers. Scouts tied to **${irregularUnit.label}** (${irregularUnit.posture || 'local network'}) knew which siding was short of fuel and which bridge guard took silver over scrip. By first light, every whisper in the yard turned back to *${promptFocus.slice(0, 120)}*—the one hinge nobody wanted to test before the relief train arrived.`
+          : `At the edge of the yard, a liaison runner stamped mud from his boots and handed over a folded dispatch regarding *${promptFocus.slice(0, 130)}*. Nobody answered immediately. Out beyond ${prosePlace}, a single locomotive whistle cut short into the damp air, leaving only the hum of the generator and the certainty that morning orders would redraw whatever truce tonight still held.`;
+
+    const beats: string[] = [];
+    if (selectedEntity) {
+      beats.push(`- **Focal Anchor:** \`${selectedEntity.kind}\` **${selectedEntity.label}**${selectedEntity.summary ? ` — ${selectedEntity.summary}` : ''}`);
+    }
+    if (nearestChoke) {
+      const d = Math.round(haversineKm(focusAnchor, [nearestChoke.lon, nearestChoke.lat]));
+      beats.push(
+        `- **Logistics Pressure:** **${nearestChoke.label}** (${d} km away, criticality \`${nearestChoke.criticalityScore}\`) — ${nearestChoke.reason}.`
+      );
+    }
+    if (nearbyEvents[0]) {
+      beats.push(
+        `- **Chronicle Resonance:** Year ${nearbyEvents[0].year} — *${nearbyEvents[0].title}*: ${nearbyEvents[0].text.slice(0, 150)}${nearbyEvents[0].text.length > 150 ? '…' : ''}`
+      );
+    }
+    if (refSnippets[0]) {
+      beats.push(`- **Grounded Reference (${refSnippets[0].source}):** "${refSnippets[0].snippet}"`);
+    }
+
+    return [
+      `## ${sceneTitle}`,
+      `> **Year ${targetYear}, ${atmo.seasonLabel}** · ${placeName} (\`${coordStr}\`) · *Grounded Story Desk Draft*`,
+      '',
+      `${yearJumpNote}${p1}`,
+      '',
+      p2,
+      '',
+      p3,
+      '',
+      '---',
+      '### Continuity & Craft Notes',
+      ...(beats.length > 0
+        ? beats
+        : [
+            `- **Nearby Ground:** ${nearbyNodes.length} mapped node(s) and ${nearbyUnits.length} formation(s) within ${radiusKm} km.`,
+          ]),
+      `- **Next Beat Ideas:** Escalate into a tense checkpoint confrontation at **${infraNode?.name || cleanPlace}**, shift POV to ${opposingUnit ? `an observer inside **${opposingUnit.label}**` : 'a civilian railwayman'}, or click **Stamp Story Pin** below to anchor this episode on the map.`,
+    ].join('\n');
+  }
+
+  // ── 2. IN-UNIVERSE DESK MODE ─────────────────────────────────────────────
+  if (mode === 'in_universe') {
+    const vMeta = IN_UNIVERSE_VOICE_META[voice];
+    const headerBlock = [
+      `### ${vMeta.signatureHeader}`,
+      `> **CALLSIGN:** \`${vMeta.callsign}\` · **DATE:** Year ${targetYear} (${atmo.seasonLabel}) · **SECTOR:** ${placeName} (\`${coordStr}\`)`,
+      `> **SUBJECT:** ${promptClean.slice(0, 120)}`,
+    ].join('\n');
+
+    if (voice === 'compact_command') {
+      const compactUnits = nearbyUnits.filter((x) => x.unit.side === 'compact').slice(0, 4);
+      const nonCompactUnits = nearbyUnits.filter((x) => x.unit.side !== 'compact').slice(0, 4);
+      const compactTechs = (age?.strategy?.unlockedTechs?.compact || [])
+        .map((id) => getTechNode(id)?.short || id)
+        .slice(0, 4);
+
+      return [
+        headerBlock,
+        '',
+        yearJumpNote +
+          `1. **Operational Assessment.** Sector watch centred on **${focusSubject}** reports ${atmo.weather}. Within ${radiusKm} km of the marked grid, Directorate plots track **${compactUnits.length}** Compact formation(s) against **${nonCompactUnits.length}** external/opposing element(s).`,
+        '',
+        `2. **Order of Battle (Immediate Radius).**`,
+        compactUnits.length > 0
+          ? compactUnits
+              .map(
+                (x) =>
+                  `- **Friendly:** ${x.unit.label} (${x.unit.echelon || x.unit.type}${x.unit.strength ? `, ${x.unit.strength}` : ''}) — ${Math.round(x.distKm)} km ${compassBearing(focusAnchor, [x.unit.lon, x.unit.lat])}`
+              )
+              .join('\n')
+          : `- **Friendly:** No standing Compact brigades plotted inside ${radiusKm} km; sector relies on mobile reserve staging or rail transit.`,
+        nonCompactUnits.length > 0
+          ? nonCompactUnits
+              .map(
+                (x) =>
+                  `- **Observed (${titleCaseFaction(x.unit.side)}):** ${x.unit.label} (${x.unit.type}) — ${Math.round(x.distKm)} km ${compassBearing(focusAnchor, [x.unit.lon, x.unit.lat])}`
+              )
+              .join('\n')
+          : `- **Observed:** No opposing regular divisions confirmed within immediate radius; frontier patrol reporting remains thin.`,
+        '',
+        `3. **Logistics & Bottleneck Exposure.** ${
+          nearestChoke
+            ? `Critical dependency verified at **${nearestChoke.label}** (score \`${nearestChoke.criticalityScore}\`, ${Math.round(haversineKm(focusAnchor, [nearestChoke.lon, nearestChoke.lat]))} km). ${nearestChoke.reason}.`
+            : primaryCorridor
+              ? `Primary sustainment corridor runs along **${primaryCorridor.label}** (${primaryCorridor.category}).`
+              : 'Local depot density is sparse; sustained offensive tempo will require pre-positioned fuel and railhead expansion.'
+        }${compactTechs.length > 0 ? ` Active Compact doctrine assets available: \`${compactTechs.join('`, `')}\`.` : ''}`,
+        '',
+        `4. **Directive.** Maintain strict rail-timetable priority toward **${infraNode?.name || cleanPlace}**, verify doubtful dispositions${
+          unsureEntries.length > 0 ? ` (specifically: ${unsureEntries.join('; ')})` : ''
+        }, and submit updated frontage trace by 0600 hrs.`,
+        '',
+        `*— Filed by OPS-3 Desk, Compact Supreme Operations Directorate (Year ${targetYear})*`,
+      ].join('\n');
+    }
+
+    if (voice === 'turkish_staff') {
+      const turkishUnits = nearbyUnits.filter((x) => x.unit.side === 'turkey').slice(0, 4);
+      const rivalUnits = nearbyUnits.filter((x) => x.unit.side !== 'turkey').slice(0, 4);
+      const trTechs = (age?.strategy?.unlockedTechs?.turkey || [])
+        .map((id) => getTechNode(id)?.short || id)
+        .slice(0, 4);
+
+      return [
+        headerBlock,
+        '',
+        yearJumpNote +
+          `**I. Strategic Appraisal.** Reviewing the **${focusSubject}** sector in light of recent desk queries (*${promptClean.slice(0, 110)}*). Terrain and ${atmo.seasonLabel.toLowerCase()} conditions favour prepared defence along river crossings and rail defiles, provided our artillery parks and coastal approaches are not outflanked.`,
+        '',
+        `**II. Force Correlation (${radiusKm} km Envelope).**`,
+        turkishUnits.length > 0
+          ? turkishUnits
+              .map(
+                (x) =>
+                  `- **Republic Forces:** ${x.unit.label} (${x.unit.echelon || x.unit.type}${x.unit.strength ? `, ${x.unit.strength}` : ''}) at ${Math.round(x.distKm)} km`
+              )
+              .join('\n')
+          : `- **Republic Forces:** Forward garrison presence is light inside this immediate circle; defensive depth depends on rapid rail reinforcement.`,
+        rivalUnits.length > 0
+          ? rivalUnits
+              .map(
+                (x) =>
+                  `- **External Concentration (${titleCaseFaction(x.unit.side)}):** ${x.unit.label} (${Math.round(x.distKm)} km ${compassBearing(focusAnchor, [x.unit.lon, x.unit.lat])})`
+              )
+              .join('\n')
+          : `- **External Concentration:** No hostile massing confirmed inside ${radiusKm} km, though reconnaissance sweeps must continue.`,
+        '',
+        `**III. Rail, Straits & Supply Vulnerability.** ${
+          nearestChoke
+            ? `Staff wargaming flags **${nearestChoke.label}** as the decisive hinge (${nearestChoke.dependentUnits} dependent unit(s), criticality \`${nearestChoke.criticalityScore}\`). Disruption here degrades theatre cohesion within 72 hours.`
+            : `Sustainment hinges on protecting **${primaryCorridor?.label || 'the trunk railhead'}** and denying forward crossings near **${cleanPlace}**.`
+        }${trTechs.length > 0 ? ` Doctrinal readiness incorporates \`${trTechs.join('`, `')}\`.` : ''}`,
+        '',
+        `**IV. Staff Recommendation.** Pre-stock ammunition forward of **${infraNode?.name || cleanPlace}**, restrict non-essential civilian freight during dusk movements, and keep one mobile counter-attack echelon clear of fixed trench lines.`,
+      ].join('\n');
+    }
+
+    if (voice === 'correspondent') {
+      return [
+        headerBlock,
+        '',
+        yearJumpNote +
+          `**${cleanPlace.toUpperCase()}, YEAR ${targetYear} —** By the time the afternoon dispatch train wheezed into the siding here, everybody on the platform already knew the official communique was three days behind the mud. Outside the telegraph shack, ${atmo.weather}, and soldiers from **${leadUnit?.label || 'the local garrison'}** stood collar-up beside stacked ammunition crates, trading dry tobacco for rumours from the rear.`,
+        '',
+        `Ask anyone along **${primaryCorridor?.label || `the ${cleanPlace} road`}** about *${promptClean.slice(0, 110)}* and you get two answers: the clipped one given within earshot of military police, and the honest one whispered once the kettle boils. ${
+          opposingUnit
+            ? `Everybody here knows **${opposingUnit.label}** sits barely ${Math.round(haversineKm(focusAnchor, [opposingUnit.lon, opposingUnit.lat]))} kilometres ${compassBearing(focusAnchor, [opposingUnit.lon, opposingUnit.lat])}, yet the baker on the square still opens his shutters at five.`
+            : `Even without a barrage shaking the windowpanes, the price of lamp oil tells you everything the bulletin leaves out.`
+        } Two paragraphs of my morning notes on **${infraNode?.name || focusSubject}** were struck cleanly through in blue pencil — \`[TWELVE LINES EXCISED BY FIELD CENSOR]\`.`,
+        '',
+        nearbyEvents[0]
+          ? `Older hands compare the mood to Year ${nearbyEvents[0].year} (*${nearbyEvents[0].title}*), when the timetables broke down before the front ever moved. Whether headquarters admits it or not, the story of this season is being written right here in wet wool, ration tins, and half-empty rail cars.`
+          : `For now the wire stays open, the coffee stays bitter, and the men on the siding wait for orders that nobody expects to arrive on time.`,
+        '',
+        `*ENDS — FILE PRIORITY PRESS COLLECT*`,
+      ].join('\n');
+    }
+
+    if (voice === 'syndicate_broker') {
+      const scripTrust = age?.meta?.scripTrust != null ? `${Math.round(age.meta.scripTrust * 100)}%` : 'volatile';
+      const oilNodes = nearbyNodes.filter((x) => x.node.category === 'oil' || x.node.category === 'industry');
+      return [
+        headerBlock,
+        '',
+        yearJumpNote +
+          `**CONFIDENTIAL TO PARTNERS.** Regarding client inquiry (*${promptClean.slice(0, 110)}*) across the **${focusSubject}** corridor. Official scrip confidence currently prints near **${scripTrust}**, though waterfront factors near **${cleanPlace}** are already demanding hard bullion or diesel chits for forward delivery.`,
+        '',
+        `### Risk & Freight Ledger (${radiusKm} km Radius)`,
+        `- **Force Congestion:** ${nearbyUnits.length} armed formation(s) plotted nearby (${rankedFactions.map(([s, c]) => `${titleCaseFaction(s)}: ${c}`).join(', ') || 'light garrison footprint'}). Expect requisition delays on lorries and coastal coasters.`,
+        `- **Corridor Exposure:** ${primaryCorridor ? `**${primaryCorridor.label}** (${primaryCorridor.category}) carries heavy military priority; private consignments should clear under split manifests.` : 'No primary trunk corridor mapped directly across anchor — overland cartage adds 14–18% surcharge.'}`,
+        `- **Choke-Point Premium:** ${nearestChoke ? `Underwriters are adding +6.5% war-risk rider on cargoes transiting **${nearestChoke.label}** (criticality \`${nearestChoke.criticalityScore}\`).` : 'Standard regional war-risk schedules apply.'}`,
+        oilNodes.length > 0
+          ? `- **Industrial / Fuel Assets:** Active pricing leverage near ${oilNodes.slice(0, 3).map((x) => `**${x.node.name}** (${x.node.category})`).join(', ')}.`
+          : `- **Fuel Market:** No refinery/oil node inside immediate radius; bunker reserves command a seller's premium.`,
+        '',
+        irregularUnit
+          ? `> *Back-channel Note:* Factors affiliated with **${irregularUnit.label}** (${irregularUnit.affiliation || irregularUnit.posture || 'unofficial brokerage'}) are still moving night tonnage past customs pickets for 9% on invoice.`
+          : `> *Clearing Advice:* Hold neutral-flagged bills of lading until the next staff turn clarifies frontage around **${cleanPlace}**.`,
+      ].join('\n');
+    }
+
+    // fourth_archive
+    return [
+      headerBlock,
+      '',
+      yearJumpNote +
+        `**FOLIO ENTRY — CROSS-REFERENCE ${targetYear}.${String(Math.abs(Math.round(focusAnchor[0] * 10))).padStart(3, '0')}.** Filed pursuant to inquiry: *"${promptClean.slice(0, 130)}"*.`,
+      '',
+      `1. **Physical Record.** Routine inspection of survey sheets around **${focusSubject}** (\`${coordStr}\`) confirms the expected military layer—${nearbyUnits.length} listed formation(s), ${nearbyNodes.length} registered site(s)${
+        primaryCorridor ? `, and freight movement along **${primaryCorridor.label}**` : ''
+      }. Nothing in the open staff ledger accounts for the three quiet marginal notes appended in pencil to the older cadastral plate.`,
+      '',
+      `2. **Anomalous Concordance.** ${
+        fourthNode
+          ? `Proximity to **${fourthNode.name}** (${fourthNode.category}, ${Math.round(haversineKm(focusAnchor, [fourthNode.lon, fourthNode.lat]))} km) correlates with two separate reports: field compasses drifting two degrees east after dusk, and railway clerks recording an extra night consist that never cleared the junction ledger.`
+          : `Although no sealed house is publicly plotted inside this ${radiusKm} km ring, local watchmen around **${cleanPlace}** still observe an older curfew custom whenever ${atmo.weather.split(' ').slice(0, 5).join(' ')} rolls in.`
+      }${
+        refSnippets[0]
+          ? ` Compare archival fragment (*${refSnippets[0].source}*): "${refSnippets[0].snippet}"`
+          : ''
+      }`,
+      '',
+      `3. **Marginalia Query.** ${
+        nearbyEvents[0]
+          ? `Cross-check whether the Year ${nearbyEvents[0].year} disruption (*${nearbyEvents[0].title}*) coincided with a change in custodianship at **${infraNode?.name || cleanPlace}**.`
+          : `Do not issue an open inquiry through Army Signals. Verify local parish registers and bridge-keeper logs under routine hydrographic cover.`
+      }`,
+      '',
+      `> *Seal Grade IV — Leave no copy outside the reading room.*`,
+    ].join('\n');
+  }
+
+  // ── 3. CO-AUTHOR MODE ────────────────────────────────────────────────────
+  if (mode === 'coauthor') {
+    const offA: LonLat = [focusAnchor[0] + 0.14, focusAnchor[1] + 0.08];
+    const offB: LonLat = [focusAnchor[0] - 0.16, focusAnchor[1] - 0.06];
+    const dominantSide = rankedFactions[0]?.[0] || primaryPlaceNode?.faction || 'other';
+    const rivalSide = rankedFactions[1]?.[0] || 'independent';
+
+    return [
+      `## Map Co-Author Sketch: ${focusSubject} (Year ${targetYear})`,
+      `> Grounded around **${placeName}** (\`${coordStr}\`) · Radius \`${radiusKm} km\` · *Prompt:* ${promptClean.slice(0, 120)}`,
+      '',
+      `${yearJumpNote}### Existing Ground Snapshot`,
+      `- **Mapped Density:** ${nearbyNodes.length} node(s), ${nearbyUnits.length} unit(s), ${nearbyLines.length} corridor/front line(s), and ${nearbyFronts.length} coupled front(s) within ${radiusKm} km.`,
+      `- **Dominant Presence:** ${rankedFactions.length > 0 ? rankedFactions.map(([s, c]) => `${titleCaseFaction(s)} (${c})`).join(' · ') : 'Sparse/frontier zone — high creative freedom.'}`,
+      unsureEntries.length > 0
+        ? `- **Open / Unsure Items Nearby:** ${unsureEntries.join(', ')} — prime candidates to resolve or expand.`
+        : `- **Canon Clarity:** No flagged \`unsure\` entries inside immediate radius.`,
+      '',
+      `### Concrete Canon Proposals (\`[Idea / unsure]\`)`,
+      `1. **Forward Story Pin — "${cleanPlace} Night Siding"** (\`${focusAnchor[1].toFixed(3)}°N, ${focusAnchor[0].toFixed(3)}°E\`)`,
+      `   - *Role:* Anchors the prompt (*${promptClean.slice(0, 80)}*) directly to **${focusSubject}** with a human-scale tension between ${prettyFaction(dominantSide)} requisition officers and local rail/port crews. Use **Stamp Story Pin** below to place it immediately.`,
+      `2. **Logistics / Tactical Node — "${cleanPlace} Auxiliary Depot & Signal Post"** (\`${offA[1].toFixed(3)}°N, ${offA[0].toFixed(3)}°E\`, \`depot\`, side=\`${dominantSide}\`)`,
+      `   - *Rationale:* ${
+        nearestChoke
+          ? `Relieves single-point dependency on **${nearestChoke.label}** (criticality \`${nearestChoke.criticalityScore}\`), creating a realistic secondary target for raids or sabotage.`
+          : `Bridges local sustainment gap near **${primaryCorridor?.label || cleanPlace}** so forward units stay supplied during autumn/winter turns.`
+      }`,
+      `3. **Local Friction Element — "${cleanPlace} Watch / Irregular Cell"** (\`${offB[1].toFixed(3)}°N, ${offB[0].toFixed(3)}°E\`, \`guerrilla\` / \`local force\`, side=\`${rivalSide}\`)`,
+      `   - *Rationale:* Introduces asymmetric reconnaissance, smuggling, or contested loyalty along the secondary roads off **${cleanPlace}**, keeping both major powers honest about rear-area security.`,
+      `4. **Chronology Hook (Year ${targetYear}, ${atmo.seasonLabel})**`,
+      `   - *Event:* *"Emergency Tariff & Rail Requisition at ${cleanPlace}"* — click **Add to Timeline** below to record the turn's political/logistical ripple in the world chronicle.`,
+    ].join('\n');
+  }
+
+  // ── 4. DISCUSS & THEORIZE MODE (DEFAULT) ─────────────────────────────────
+  const powerLines = (age?.powers || [])
+    .slice(0, 3)
+    .map((p) => `**${p.n}** (out ${p.out}, steel ${p.steel}, oil ${p.oil})`)
+    .join(' · ');
+
+  const activeBuildCount = (age?.strategy?.buildQueue || []).filter(
+    (b) => b.status === 'building' || b.status === 'planned'
+  ).length;
+  const totalUnlockedTechs = Object.values(age?.strategy?.unlockedTechs || {}).reduce(
+    (acc, list) => acc + (list?.length || 0),
+    0
+  );
+
+  const whatIfs: string[] = [
+    nearestChoke
+      ? `**What if \`${nearestChoke.label}\` goes offline for three weeks?** With ${nearestChoke.dependentUnits} dependent unit(s) and criticality \`${nearestChoke.criticalityScore}\`, which nearby faction pivots first—and does it improvise coastal coasters, horse-drawn columns, or a tactical withdrawal?`
+      : `**What breaks first in a prolonged stalemate around ${cleanPlace}?** Is the limiting factor fuel, rail wagons, local scrip trust, or political patience in the capital?`,
+    opposingUnit && leadUnit
+      ? `**Force asymmetry between ${leadUnit.label} and ${opposingUnit.label}:** If ${prettyFaction(leadUnit.side)} commits to a local push in ${atmo.seasonLabel.toLowerCase()} weather, does ${prettyFaction(opposingUnit.side)} trade space along **${primaryCorridor?.label || cleanPlace}** or counter-punch the flank?`
+      : `**Who actually runs ${cleanPlace} after dark?** When regular command is thin or stretched, which local syndicate, municipal council, or partisan broker sets the real terms of supply?`,
+    nearbyEvents[0]
+      ? `**Causal shadow of Year ${nearbyEvents[0].year} (${nearbyEvents[0].title}):** How are commanders or civilians in Year ${targetYear} still over-correcting for that shock—fighting the last crisis instead of the next one?`
+      : `**Unintended second-order fallout:** If your premise (*"${promptClean.slice(0, 90)}"*) becomes settled canon in Year ${targetYear}, what neighboring Age or faction treaty has to bend to absorb it?`,
+    selectedEntity
+      ? `**Spotlight on ${selectedEntity.label}:** Should this ${selectedEntity.kind} remain a quiet background anchor, or become the named flashpoint that forces an operational turn in the next season?`
+      : `**Information fog & quiet archives:** What does the official map show here that locals—or the Fourth Archive—quietly know is inaccurate?`,
+  ];
+
+  return [
+    `## Discussion Brief: ${focusSubject} (Year ${targetYear})`,
+    `> *Topic:* ${promptClean} · *Anchor:* ${placeName} (\`${coordStr}\`, ${radiusKm} km radius)`,
+    '',
+    `${yearJumpNote}### 1. Ground Reality & Force Balance`,
+    `- **Local Footprint:** **${nearbyUnits.length}** unit(s), **${nearbyNodes.length}** landmark/facility node(s), and **${nearbyLines.length}** corridor/front line(s) inside ${radiusKm} km.`,
+    `- **Faction Presence:** ${
+      rankedFactions.length > 0
+        ? rankedFactions.map(([s, c]) => `**${titleCaseFaction(s)}** (${c} unit${c === 1 ? '' : 's'})`).join(' vs. ')
+        : 'No regular military units inside this immediate radius — ripe for frontier politics, smuggling, or rapid staging.'
+    }`,
+    selectedEntity
+      ? `- **Pinned Entity Focus:** \`${selectedEntity.kind}\` **${selectedEntity.label}**${selectedEntity.summary ? ` — ${selectedEntity.summary}` : ''}.`
+      : '',
+    primaryCorridor
+      ? `- **Key Spine:** **${primaryCorridor.label}** (${primaryCorridor.category}${primaryCorridor.side ? `, ${prettyFaction(primaryCorridor.side)}` : ''}) shapes movement tempo across this sector.`
+      : '',
+    '',
+    `### 2. Logistics, Choke Points & Doctrine`,
+    nearestChoke
+      ? `- **Nearest Critical Bottleneck:** **${nearestChoke.label}** (${Math.round(haversineKm(focusAnchor, [nearestChoke.lon, nearestChoke.lat]))} km away, criticality \`${nearestChoke.criticalityScore}\`) — ${nearestChoke.reason}.`
+      : `- **Network Topology:** No acute single-point graph bottleneck detected nearby; vulnerability shifts to road/rail capacity and weather.`,
+    `- **Strategic Posture:** ${totalUnlockedTechs} unlocked tech doctrine(s) and ${activeBuildCount} queued construction order(s) active in this Age.${powerLines ? ` Top power indices: ${powerLines}.` : ''}`,
+    unsureEntries.length > 0
+      ? `- **Unsettled Canon Nearby:** ${unsureEntries.join(' · ')} (marked unsure/rework — ideal discussion points).`
+      : '',
+    refSnippets.length > 0
+      ? `\n### 3. Pinned Reference & Lore Echoes\n${refSnippets.map((r) => `> **${r.source}:** ${r.snippet}`).join('\n>\n')}`
+      : nearbyEvents.length > 0
+        ? `\n### 3. Surrounding Chronicle Anchors\n${nearbyEvents
+            .slice(0, 3)
+            .map((ev) => `- **Year ${ev.year}${ev.season ? ` (${ev.season})` : ''} — ${ev.title}:** ${ev.text}`)
+            .join('\n')}`
+        : '',
+    '',
+    `### Sharp "What-If" Questions to Develop Canon`,
+    ...whatIfs.map((q, idx) => `${idx + 1}. ${q}`),
+  ]
+    .filter((line) => line !== '')
+    .join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Mode-Specific Smart Starter Prompts
+// ---------------------------------------------------------------------------
+
+export interface StarterPromptItem {
+  label: string;
+  prompt: string;
+}
+
+export function buildModeStarterPrompts(params: {
+  world: WorldState;
+  anchor: LonLat;
+  targetYear: number;
+  radiusKm: number;
+  mode: ChatWorkshopMode;
+  voice: InUniverseVoice;
+  activeAgeId?: string;
+  selectedEntity?: ChatSelectedEntityContext | null;
+}): StarterPromptItem[] {
+  const { world, anchor, targetYear, radiusKm, mode, voice, activeAgeId, selectedEntity } = params;
+  const resolved = resolveChatYearAge(world, targetYear, activeAgeId);
+  const age = resolved.effectiveAge;
+  const placeRaw = findNearestPlaceName(age, anchor);
+  const place = placeRaw.replace(/^Near\s+/i, '').replace(/\s*\(\d+\s*km\)$/i, '').trim() || placeRaw;
+  const focus = selectedEntity?.label || place;
+
+  const nearbyUnits = (age?.units || [])
+    .map((u) => ({ u, d: haversineKm(anchor, [u.lon, u.lat]) }))
+    .filter((x) => x.d <= radiusKm)
+    .sort((a, b) => a.d - b.d);
+  const leadUnit = nearbyUnits[0]?.u;
+  const choke = age ? analyzeNetworkBottlenecks(age, 3)[0] : undefined;
+  const nearEvent = [...(world.timeline || [])]
+    .filter((ev) => Math.abs(ev.year - targetYear) <= 12)
+    .sort((a, b) => Math.abs(a.year - targetYear) - Math.abs(b.year - targetYear))[0];
+
+  if (mode === 'narrative') {
+    return [
+      {
+        label: `Night dispatch from ${place}`,
+        prompt: `Write a rain-soaked night scene near ${focus} in Year ${targetYear}${leadUnit ? ` as ${leadUnit.label} holds the line` : ''}, focused on quiet tension and physical sensory detail.`,
+      },
+      {
+        label: `Checkpoint vignette`,
+        prompt: `Draft a dramatic checkpoint or railway siding vignette at ${focus} where military orders clash with civilian realities and local rumours.`,
+      },
+      {
+        label: `Chronicle chapter opener`,
+        prompt: `Open a literary historical chronicle chapter set in ${place} during Year ${targetYear}, weaving in the terrain, weather, and unspoken dread of the coming season.`,
+      },
+    ];
+  }
+
+  if (mode === 'in_universe') {
+    const voiceSpecific: Record<InUniverseVoice, StarterPromptItem[]> = {
+      compact_command: [
+        {
+          label: `Flash Ops Estimate: ${focus}`,
+          prompt: `Issue a Compact High Command Flash Operations Assessment on the ${focus} sector for Year ${targetYear}, covering force correlation and rail vulnerability.`,
+        },
+        {
+          label: `Choke-Point Contingency`,
+          prompt: `Draft an eyes-only contingency directive if ${choke?.label || `the ${place} railhead`} is interdicted for 14 days.`,
+        },
+        {
+          label: `Brigade Readiness Signal`,
+          prompt: `Write a terse signal order to ${leadUnit?.label || `forward formations near ${place}`} clarifying ammunition rationing and defensive priorities.`,
+        },
+      ],
+      turkish_staff: [
+        {
+          label: `Defensive Estimate: ${focus}`,
+          prompt: `Draft a Turkish General Staff defensive memorandum assessing whether we can hold ${focus} if forward rail supply falters in Year ${targetYear}.`,
+        },
+        {
+          label: `Straits & Flank Review`,
+          prompt: `Assess coastal artillery coverage, reserve deployment, and counter-attack axes around ${place}.`,
+        },
+        {
+          label: `Attrition & Reserve Note`,
+          prompt: `Write a candid General Staff readiness estimate balancing manpower attrition against holding forward fortified lines.`,
+        },
+      ],
+      correspondent: [
+        {
+          label: `Frontline wire from ${place}`,
+          prompt: `File a frontline correspondent wire from a damp telegraph office near ${focus} in Year ${targetYear}, complete with eyewitness grit and censor cuts.`,
+        },
+        {
+          label: `Troop train notebook`,
+          prompt: `Write an eyewitness dispatch riding a night supply consist toward ${place}, listening to soldiers and railwaymen talk.`,
+        },
+        {
+          label: `Town behind the line`,
+          prompt: `Profile civilian daily life, rationing, and whispered rumours in ${place} just behind the front.`,
+        },
+      ],
+      syndicate_broker: [
+        {
+          label: `War-risk freight circular`,
+          prompt: `Circulate a Mediterranean Syndicate private risk & freight ledger pricing bunker oil, scrip trust, and corridor surcharges around ${focus} in Year ${targetYear}.`,
+        },
+        {
+          label: `Smuggling & customs memo`,
+          prompt: `Detail which back-channel routes, neutral flags, and port cranes near ${place} still move profitable cargo despite military checkpoints.`,
+        },
+        {
+          label: `Arbitrage under siege`,
+          prompt: `Advise syndicate partners how to hedge fuel and grain contracts if ${choke?.label || place} faces disruption next season.`,
+        },
+      ],
+      fourth_archive: [
+        {
+          label: `Seal Grade IV marginalia`,
+          prompt: `Draft a Fourth Archive marginalia folio on ${focus} in Year ${targetYear}, recording subtle survey discrepancies and quiet local customs without breaking restraint.`,
+        },
+        {
+          label: `Cross-reference anomaly`,
+          prompt: `Compile an encrypted archive note comparing official military logs near ${place} against older pre-Compact boundary records.`,
+        },
+        {
+          label: `Quiet watch report`,
+          prompt: `Write an archivist's field memorandum noting meteorological and ledger irregularities around ${place}${nearEvent ? ` since Year ${nearEvent.year}` : ''}.`,
+        },
+      ],
+    };
+    return voiceSpecific[voice];
+  }
+
+  if (mode === 'coauthor') {
+    return [
+      {
+        label: `3 canon additions near ${place}`,
+        prompt: `Propose 3 concrete map additions (a supply depot or fort, a local irregular faction, and a story pin) with coordinates around ${focus} in Year ${targetYear}.`,
+      },
+      {
+        label: `Flesh out local tensions`,
+        prompt: `Design a grounded local political/logistical conflict around ${focus} that connects existing nearby units, rail lines, and settlements.`,
+      },
+      {
+        label: `Resolve unsure entries`,
+        prompt: `Audit nearby map entries within ${radiusKm} km of ${place} and propose concrete ways to tighten open/unsure placements into solid canon.`,
+      },
+    ];
+  }
+
+  // discuss
+  return [
+    {
+      label: `Debate holding ${focus}`,
+      prompt: `Debate whether the defending side can realistically hold ${focus} in Year ${targetYear} if ${choke?.label || 'primary rail supply'} comes under pressure.`,
+    },
+    {
+      label: `Logistics & force audit`,
+      prompt: `Analyze the force balance, terrain advantages, and supply bottlenecks within ${radiusKm} km of ${place}, and surface the sharpest strategic dilemmas.`,
+    },
+    {
+      label: nearEvent ? `Aftermath of Year ${nearEvent.year}` : `Alternate-history fork`,
+      prompt: nearEvent
+        ? `Discuss how "${nearEvent.title}" (Year ${nearEvent.year}) ripples into Year ${targetYear} around ${focus}, and what changes if a different choice had been made.`
+        : `Explore a plausible alternate-history turning point around ${focus} in Year ${targetYear} and trace its logistical and political consequences.`,
+    },
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// Helpers for Turning Assistant Replies Into World Canon
+// ---------------------------------------------------------------------------
+
+export function extractTitleAndExcerptFromMarkdown(
+  markdown: string,
+  fallbackTitle: string
+): { title: string; excerpt: string; plainBody: string } {
+  const lines = markdown
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((l) => l.trim());
+
+  let title = '';
+  for (const line of lines) {
+    const h = line.match(/^#{1,4}\s+(.+)$/);
+    if (h) {
+      title = h[1]
+        .replace(/\*\*|__|`/g, '')
+        .replace(/\s*\/\/\s*/g, ' — ')
+        .trim();
+      break;
+    }
+  }
+  if (!title) {
+    const firstNonEmpty = lines.find((l) => l.length > 0 && !l.startsWith('>') && !/^---+$/.test(l));
+    title = firstNonEmpty
+      ? firstNonEmpty
+          .replace(/^[-*•\d.)\s]+/, '')
+          .replace(/\*\*|__|`/g, '')
+          .slice(0, 64)
+          .trim()
+      : fallbackTitle;
+  }
+  if (title.length > 72) title = `${title.slice(0, 69).trimEnd()}…`;
+
+  const plainBody = markdown
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/^#{1,6}\s+.*$/gm, '')
+    .replace(/^>\s?/gm, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*\n]+)\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\n{2,}/g, '\n')
+    .trim();
+
+  const excerpt =
+    plainBody.length > 360 ? `${plainBody.slice(0, 357).trimEnd()}…` : plainBody || title;
+
+  return { title: title || fallbackTitle, excerpt, plainBody };
+}
+
+export function normalizeSeason(raw?: string): 'spring' | 'summer' | 'autumn' | 'winter' {
+  const s = (raw || '').toLowerCase();
+  if (s.includes('spring')) return 'spring';
+  if (s.includes('summer')) return 'summer';
+  if (s.includes('winter')) return 'winter';
+  return 'autumn';
 }
 
 /**
@@ -518,8 +2119,15 @@ export function exportWorldReaderMarkdown(world: WorldState): string {
     );
     const noted = age.nodes.filter((n) => n.notes && n.notes.trim().length > 0 && n.category !== 'place');
     const flagged = [
-      ...age.units.filter((u) => u.reviewStatus && u.reviewStatus !== 'canon').map((u) => `- [UNIT:${u.reviewStatus}] ${u.label}: ${u.reviewNote || u.notes || ''}`),
-      ...noted.slice(0, 25).map((n) => `- [${n.category}${n.reviewStatus && n.reviewStatus !== 'canon' ? `:${n.reviewStatus}` : ''}] ${n.name}: ${n.notes!.replace(/\s+/g, ' ').slice(0, 180)}`),
+      ...age.units
+        .filter((u) => u.reviewStatus && u.reviewStatus !== 'canon')
+        .map((u) => `- [UNIT:${u.reviewStatus}] ${u.label}: ${u.reviewNote || u.notes || ''}`),
+      ...noted
+        .slice(0, 25)
+        .map(
+          (n) =>
+            `- [${n.category}${n.reviewStatus && n.reviewStatus !== 'canon' ? `:${n.reviewStatus}` : ''}] ${n.name}: ${n.notes!.replace(/\s+/g, ' ').slice(0, 180)}`
+        ),
     ];
     if (flagged.length > 0) {
       lines.push('\nNotable & flagged entries:\n' + flagged.slice(0, 35).join('\n'));
@@ -530,7 +2138,9 @@ export function exportWorldReaderMarkdown(world: WorldState): string {
   if (world.timeline.length > 0) {
     lines.push('---\n\n# Timeline\n');
     for (const ev of [...world.timeline].sort((a, b) => a.year - b.year)) {
-      lines.push(`- **Year ${ev.year}**${ev.season ? ` (${ev.season})` : ''} — **${ev.title}** [${ev.category}]: ${ev.text}`);
+      lines.push(
+        `- **Year ${ev.year}**${ev.season ? ` (${ev.season})` : ''} — **${ev.title}** [${ev.category}]: ${ev.text}`
+      );
     }
   }
 
@@ -561,16 +2171,22 @@ export function saveSavedTalks(worldId: string, talks: SavedMapTalk[]): void {
 }
 
 export function formatTalkAsText(talk: SavedMapTalk): string {
+  const modeLabel = talk.mode ? CHAT_MODE_META[talk.mode]?.label : undefined;
+  const voiceLabel =
+    talk.mode === 'in_universe' && talk.voice ? IN_UNIVERSE_VOICE_META[talk.voice]?.label : undefined;
   const header = [
     `# ${talk.title}`,
     `Place: ${talk.placeName} (${talk.anchor[1].toFixed(3)}°N, ${talk.anchor[0].toFixed(3)}°E)`,
     `Year: ${talk.targetYear} (starting from ${talk.startingAgeName}, Year ${talk.startingYear}${talk.startingTurnLabel ? ` · ${talk.startingTurnLabel}` : ''})`,
+    modeLabel ? `Mode: ${modeLabel}${voiceLabel ? ` (${voiceLabel})` : ''}` : '',
     `Radius: ${talk.radiusKm} km`,
     `Updated: ${talk.updatedAt}`,
     '',
-  ].join('\n');
+  ]
+    .filter((l, idx, arr) => l !== '' || idx === arr.length - 1)
+    .join('\n');
   const body = talk.messages
-    .map((m) => `**${m.role === 'user' ? 'Elara' : 'Map Chat'}**:\n${m.text}`)
+    .map((m) => `**${m.role === 'user' ? 'Elara' : m.source === 'offline_desk' ? 'Story Desk (Local)' : 'Narrative Studio'}**:\n${m.text}`)
     .join('\n\n---\n\n');
   const held =
     talk.heldProposals.length > 0
@@ -579,3 +2195,98 @@ export function formatTalkAsText(talk: SavedMapTalk): string {
       : '';
   return header + body + held;
 }
+
+// --- Converters between Legacy SavedMapTalk and Persistent WorldState ChatThreadRecord ---
+
+const VALID_IN_UNIVERSE_VOICES = new Set<InUniverseVoice>([
+  'compact_command',
+  'turkish_staff',
+  'correspondent',
+  'syndicate_broker',
+  'fourth_archive',
+]);
+
+/**
+ * Converts a legacy localStorage `SavedMapTalk` into a persistent `ChatThreadRecord`
+ * that travels seamlessly inside `WorldState.chatThreads`, exports, and Library.
+ */
+export function talkToThreadRecord(talk: SavedMapTalk): ChatThreadRecord {
+  const messages: ChatThreadMessage[] = (talk.messages || []).map((m) => ({
+    id: m.id,
+    role: m.role,
+    text: m.text,
+    at: m.createdAt || talk.updatedAt,
+    mode: m.mode,
+    voice: m.voice,
+    source: m.source === 'offline_desk' ? 'local' : m.source === 'live' ? 'ai' : undefined,
+    modelLabel: m.modelLabel,
+  }));
+
+  const createdAt = messages[0]?.at || talk.updatedAt || new Date().toISOString();
+  const startingVersion = talk.startingAgeName
+    ? `${talk.startingAgeName} · Y${talk.startingYear}${talk.startingTurnLabel ? ` (${talk.startingTurnLabel})` : ''}`
+    : undefined;
+
+  return {
+    id: talk.id,
+    title: talk.title,
+    createdAt,
+    updatedAt: talk.updatedAt || createdAt,
+    anchor: [talk.anchor[0], talk.anchor[1]],
+    placeName: talk.placeName,
+    targetYear: talk.targetYear,
+    radiusKm: talk.radiusKm || 250,
+    startingVersion,
+    mode: talk.mode,
+    voice: talk.voice,
+    olderSummary: talk.olderSummary,
+    messages,
+  };
+}
+
+/**
+ * Converts a persistent `ChatThreadRecord` back into a `SavedMapTalk` shape
+ * for backward-compatible map chat rendering and legacy localStorage fallback.
+ */
+export function threadRecordToTalk(thread: ChatThreadRecord, worldId: string): SavedMapTalk {
+  const voice: InUniverseVoice | undefined =
+    thread.voice && VALID_IN_UNIVERSE_VOICES.has(thread.voice as InUniverseVoice)
+      ? (thread.voice as InUniverseVoice)
+      : undefined;
+
+  const messages: MapChatMessage[] = (thread.messages || []).map((m) => ({
+    id: m.id,
+    role: m.role,
+    text: m.text,
+    createdAt: m.at || thread.updatedAt,
+    anchor: thread.anchor,
+    targetYear: thread.targetYear,
+    mode: m.mode || thread.mode,
+    voice:
+      m.voice && VALID_IN_UNIVERSE_VOICES.has(m.voice as InUniverseVoice)
+        ? (m.voice as InUniverseVoice)
+        : undefined,
+    source: m.source === 'local' ? 'offline_desk' : m.source === 'ai' ? 'live' : undefined,
+    modelLabel: m.modelLabel,
+  }));
+
+  return {
+    id: thread.id,
+    worldId,
+    title: thread.title,
+    placeName: thread.placeName || `${thread.anchor[1].toFixed(2)}°N, ${thread.anchor[0].toFixed(2)}°E`,
+    anchor: [thread.anchor[0], thread.anchor[1]],
+    targetYear: thread.targetYear,
+    radiusKm: thread.radiusKm || 250,
+    startingAgeId: '',
+    startingAgeName: thread.startingVersion || 'Atlas',
+    startingYear: thread.targetYear,
+    mode: thread.mode,
+    voice,
+    messages,
+    olderSummary: thread.olderSummary,
+    heldProposals: [],
+    updatedAt: thread.updatedAt || thread.createdAt,
+  };
+}
+

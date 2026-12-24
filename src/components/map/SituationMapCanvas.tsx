@@ -38,12 +38,18 @@ import {
   BAKE_PAD_Y,
   BAKE_WORLD_H,
   BAKE_WORLD_W,
+  drawHighZoomArtDetailOverlay,
   getBakedBaseMap,
   getBaseMapCacheStats,
+  isDarkMapStyle,
+  preloadMapArtTextures,
   RESOURCE_PROVINCES,
   WEATHER_STREAMS,
   type CompiledGeoData,
 } from '../../engine/mapRenderer';
+import type { AgeDiffReport } from '../../engine/identity';
+import { drawTerrainArtPatches } from '../../engine/terrainPainter';
+import { drawTileUnderlay } from '../../engine/tileUnderlay';
 import {
   computeGroupSummary,
   computeNodeMetrics,
@@ -69,6 +75,7 @@ import type {
   RelationType,
   ReviewStatus,
   SelectionTarget,
+  TerrainArtPatch,
   WorldBaseMap,
   ZoneCategory,
 } from '../../types/world';
@@ -140,6 +147,9 @@ interface SituationMapCanvasProps {
   darkMode?: boolean;
   scenarioBounds?: [number, number, number, number] | null;
   wargameOverlay?: WargameOverlayData | null;
+  ageDiffOverlay?: AgeDiffReport | null;
+  highlightedLogisticsPath?: { waypoints: LonLat[]; label: string } | null;
+  chokepointIds?: string[];
   onUnitMoveEnd?: (id: string, lon: number, lat: number) => void;
   supplyVisualMode?: boolean;
   mapAnchor?: LonLat | null;
@@ -187,6 +197,11 @@ interface SituationMapCanvasProps {
   onUpdateCoupledFrontArc: (id: string, arcPts: LonLat[]) => void;
   onPushHistory: () => void;
   onOpenLocalPlan: (planId: string) => void;
+  terrainPatches?: TerrainArtPatch[];
+  activeTerrainPatchId?: string | null;
+  terrainPainterOpen?: boolean;
+  onPaintTerrainAt?: (lon: number, lat: number) => void;
+  onExitDrawTool?: () => void;
 }
 
 type CompiledGeo = CompiledGeoData;
@@ -665,6 +680,9 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       darkMode = false,
       scenarioBounds = null,
       wargameOverlay = null,
+      ageDiffOverlay = null,
+      highlightedLogisticsPath = null,
+      chokepointIds = [],
       onUnitMoveEnd,
       supplyVisualMode = false,
       mapAnchor = null,
@@ -707,6 +725,11 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       onChangeGeoBox,
       intelPin = null,
       onCanvasContextMenu,
+      terrainPatches = [],
+      activeTerrainPatchId = null,
+      terrainPainterOpen = false,
+      onPaintTerrainAt,
+      onExitDrawTool,
     },
     ref
   ) {
@@ -738,6 +761,14 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
     scenarioBoundsRef.current = scenarioBounds;
     const wargameOverlayRef = useRef<WargameOverlayData | null>(wargameOverlay);
     wargameOverlayRef.current = wargameOverlay;
+    const ageDiffOverlayRef = useRef<AgeDiffReport | null>(ageDiffOverlay);
+    ageDiffOverlayRef.current = ageDiffOverlay;
+    const highlightedLogisticsPathRef = useRef<{ waypoints: LonLat[]; label: string } | null>(
+      highlightedLogisticsPath
+    );
+    highlightedLogisticsPathRef.current = highlightedLogisticsPath;
+    const chokepointIdsRef = useRef<string[]>(chokepointIds);
+    chokepointIdsRef.current = chokepointIds;
     const onUnitMoveEndRef = useRef(onUnitMoveEnd);
     onUnitMoveEndRef.current = onUnitMoveEnd;
     const supplyVisualModeRef = useRef(supplyVisualMode);
@@ -757,6 +788,15 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
     activeGeoBoxRef.current = activeGeoBox;
     const intelPinRef = useRef<{ lat: number; lon: number; radiusKm: number } | null>(intelPin);
     intelPinRef.current = intelPin;
+    const terrainPatchesRef = useRef<TerrainArtPatch[]>(terrainPatches);
+    terrainPatchesRef.current = terrainPatches;
+    const activeTerrainPatchIdRef = useRef<string | null>(activeTerrainPatchId);
+    activeTerrainPatchIdRef.current = activeTerrainPatchId;
+    const terrainPainterOpenRef = useRef<boolean>(terrainPainterOpen);
+    terrainPainterOpenRef.current = terrainPainterOpen;
+    const onPaintTerrainAtRef = useRef(onPaintTerrainAt);
+    onPaintTerrainAtRef.current = onPaintTerrainAt;
+    const lastPaintStampRef = useRef<number>(0);
     const proposalsRef = useRef(proposals);
     proposalsRef.current = proposals;
     const layersRef = useRef(layers);
@@ -803,6 +843,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
     const dragRef = useRef<
       | { mode: 'pan'; startX: number; startY: number; startCamX: number; startCamY: number; moved: boolean }
       | { mode: 'marquee'; startX: number; startY: number; moved: boolean }
+      | { mode: 'paintTerrain'; moved: boolean }
       | { mode: 'unit'; id: string; moved: boolean }
       | { mode: 'node'; id: string; moved: boolean }
       | { mode: 'group'; id: string; lastLon: number; lastLat: number; moved: boolean }
@@ -818,6 +859,9 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
     };
 
     useEffect(() => {
+      preloadMapArtTextures(() => {
+        requestDraw();
+      });
       const img = new Image();
       img.src = geography.reliefUrl;
       img.onload = () => {
@@ -852,12 +896,18 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       darkMode,
       scenarioBounds,
       wargameOverlay,
+      ageDiffOverlay,
+      highlightedLogisticsPath,
+      chokepointIds,
       supplyVisualMode,
       mapAnchor,
       runtimeConfig,
       cacheEpoch,
       activeGeoBox,
       intelPin,
+      terrainPatches,
+      activeTerrainPatchId,
+      terrainPainterOpen,
       proposals,
       layers,
       selection,
@@ -1031,6 +1081,11 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
         const cfg = runtimeConfigRef.current;
         const styleNow = mapStyleRef.current;
         const animateBiome = styleNow === 'biome' && cfg.animateWeatherFlows;
+        const animateSupply =
+          Boolean(cfg.animateSupplyFlows) ||
+          Boolean(supplyVisualModeRef.current) ||
+          Boolean(highlightedLogisticsPathRef.current) ||
+          (chokepointIdsRef.current?.length ?? 0) > 0;
 
         if (animRef.current) {
           const { from, to, start, dur } = animRef.current;
@@ -1045,7 +1100,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           if (t >= 1) animRef.current = null;
         }
 
-        if (!needsDrawRef.current && !animateBiome) return;
+        if (!needsDrawRef.current && !animateBiome && !animateSupply) return;
         needsDrawRef.current = false;
 
         const frameStart = performance.now();
@@ -1101,7 +1156,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
         const bm = baseMapRef.current;
         const style = styleNow;
         const isDarkTheme = darkModeRef.current;
-        const cleanShowcase = style === 'gallery' && galleryCleanRef.current;
+        const cleanShowcase = (style === 'gallery' || style === 'imperial') && galleryCleanRef.current;
         let bakedMeta = { key: 'blank', width: 0, height: 0, bakeMs: 0 };
 
         if (bm.preset === 'blank_canvas') {
@@ -1124,25 +1179,36 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           }
         } else {
           // Outer ocean backdrop beyond baked canvas edges so zooming super far out stays seamless
-          ctx.fillStyle = isDarkTheme
-            ? style === 'maritime'
-              ? '#0e151e'
+          ctx.fillStyle =
+            style === 'warroom'
+              ? '#09111a'
+              : style === 'satellite_ops'
+              ? '#102233'
+              : style === 'pastel_relief'
+              ? '#141c27'
+              : isDarkTheme
+              ? style === 'maritime'
+                ? '#0e151e'
+                : style === 'resource'
+                ? '#0b1118'
+                : style === 'biome'
+                ? '#13222e'
+                : style === 'imperial'
+                ? '#13222b'
+                : style === 'gallery'
+                ? '#111a22'
+                : '#151d26'
+              : style === 'imperial'
+              ? '#3d6373'
+              : style === 'maritime'
+              ? '#f2f2ea'
               : style === 'resource'
-              ? '#0b1118'
+              ? '#212e39'
               : style === 'biome'
-              ? '#13222e'
+              ? '#5a849e'
               : style === 'gallery'
-              ? '#111a22'
-              : '#151d26'
-            : style === 'maritime'
-            ? '#f2f2ea'
-            : style === 'resource'
-            ? '#212e39'
-            : style === 'biome'
-            ? '#5a849e'
-            : style === 'gallery'
-            ? '#6e8ea1'
-            : '#9bb0bd';
+              ? '#6e8ea1'
+              : '#9bb0bd';
           ctx.fillRect(0, 0, width, height);
 
           const baked = getBakedBaseMap({
@@ -1170,61 +1236,132 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           ctx.imageSmoothingEnabled = true;
           ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(baked.canvas, -BAKE_PAD_X, -BAKE_PAD_Y, BAKE_WORLD_W, BAKE_WORLD_H);
+          ctx.restore();
+
+          // Live High-Res Satellite / Topo / Relief Tile Underlay for satellite_ops
+          if (style === 'satellite_ops') {
+            drawTileUnderlay({
+              ctx,
+              style: cfg.satelliteUnderlayLayer || 'satellite',
+              width,
+              height,
+              cam,
+              alpha: 0.94,
+              onTileReady: () => {
+                needsDrawRef.current = true;
+              },
+            });
+          }
+
+          // Regional High-Res Painted Terrain Art Patches (DEM + OSM / Atlas Relief + user brush)
+          const tPatches = terrainPatchesRef.current;
+          if (tPatches && tPatches.length > 0) {
+            ctx.save();
+            ctx.translate(width / 2 - cam.x * cam.k, height / 2 - cam.y * cam.k);
+            ctx.scale(cam.k, cam.k);
+            drawTerrainArtPatches(
+              ctx,
+              tPatches,
+              style,
+              isDarkTheme,
+              lonLatToXY,
+              cam,
+              activeTerrainPatchIdRef.current,
+              Boolean(terrainPainterOpenRef.current)
+            );
+            ctx.restore();
+          }
+
+          // High-Resolution Zoomed-In Art Map Detail Pass (1:1 DPI paper/linen grain, seaward ripples, ridge hachures, crisp coastlines)
+          if (cam.k >= 1.5 && style !== 'satellite_ops') {
+            drawHighZoomArtDetailOverlay(ctx, style, isDarkTheme, cam, width, height, geo);
+          }
 
           // Native-DPI crisp vector coastlines, lakes, rivers & borders when zoomed in (cfg.detailVectorZoom)
-          if (cam.k >= cfg.detailVectorZoom) {
+          ctx.save();
+          ctx.translate(width / 2 - cam.x * cam.k, height / 2 - cam.y * cam.k);
+          ctx.scale(cam.k, cam.k);
+          if (cam.k >= cfg.detailVectorZoom || style === 'imperial' || style === 'warroom') {
             const invK = 1 / cam.k;
             ctx.lineJoin = 'round';
             ctx.lineCap = 'round';
-            if (L.worldBorders || style === 'gallery' || style === 'resource') {
-              ctx.strokeStyle = isDarkTheme
-                ? 'rgba(186, 208, 232, 0.24)'
-                : style === 'resource'
-                ? 'rgba(218, 224, 232, 0.24)'
-                : 'rgba(78, 68, 54, 0.28)';
-              ctx.lineWidth = 0.9 * invK;
+            if (L.worldBorders || style === 'gallery' || style === 'resource' || style === 'imperial' || style === 'warroom') {
+              ctx.strokeStyle =
+                style === 'warroom'
+                  ? 'rgba(188, 214, 232, 0.28)'
+                  : style === 'imperial'
+                  ? isDarkTheme
+                    ? 'rgba(214, 186, 134, 0.32)'
+                    : 'rgba(72, 48, 26, 0.34)'
+                  : isDarkTheme
+                  ? 'rgba(186, 208, 232, 0.24)'
+                  : style === 'resource'
+                  ? 'rgba(218, 224, 232, 0.24)'
+                  : 'rgba(78, 68, 54, 0.28)';
+              ctx.lineWidth = (style === 'imperial' ? 1.05 : 0.9) * invK;
               ctx.setLineDash([5 * invK, 4 * invK]);
               for (const b of geo.worldB) ctx.stroke(b);
               ctx.setLineDash([]);
             }
-            if (L.hydro || style === 'biome' || style === 'gallery') {
-              ctx.strokeStyle = isDarkTheme
-                ? '#3b6482'
-                : style === 'biome'
-                ? '#3c7294'
-                : '#5e7e91';
+            if (L.hydro || style === 'biome' || style === 'gallery' || style === 'imperial' || style === 'warroom') {
+              ctx.strokeStyle =
+                style === 'warroom'
+                  ? '#4982a3'
+                  : style === 'imperial'
+                  ? '#3c6e85'
+                  : isDarkTheme
+                  ? '#3b6482'
+                  : style === 'biome'
+                  ? '#3c7294'
+                  : '#5e7e91';
               ctx.lineWidth = 0.85 * invK;
               for (const lk of geo.lakes) ctx.stroke(lk);
-              ctx.strokeStyle = isDarkTheme
-                ? '#4c7ea0'
-                : style === 'biome'
-                ? '#3f7ea3'
-                : '#5e7e91';
-              ctx.lineWidth = (style === 'biome' ? 1.2 : 0.95) * invK;
+              ctx.strokeStyle =
+                style === 'warroom'
+                  ? '#4982a3'
+                  : style === 'imperial'
+                  ? '#3c6e85'
+                  : isDarkTheme
+                  ? '#4c7ea0'
+                  : style === 'biome'
+                  ? '#3f7ea3'
+                  : '#5e7e91';
+              ctx.lineWidth = (style === 'biome' || style === 'imperial' ? 1.15 : 0.95) * invK;
               for (const rv of geo.rivers) ctx.stroke(rv);
             }
-            ctx.strokeStyle = isDarkTheme
-              ? style === 'maritime'
-                ? '#8aa9c4'
-                : '#7c9ab4'
-              : style === 'resource'
-              ? '#8ea1b2'
-              : style === 'maritime'
-              ? '#485862'
-              : style === 'gallery'
-              ? '#78664e'
-              : '#5a4f3f';
-            ctx.lineWidth = 1.05 * invK;
+            ctx.strokeStyle =
+              style === 'warroom'
+                ? '#7ca8c2'
+                : style === 'imperial'
+                ? isDarkTheme
+                  ? '#b89f78'
+                  : '#493520'
+                : style === 'satellite_ops'
+                ? 'rgba(232, 220, 192, 0.45)'
+                : isDarkTheme
+                ? style === 'maritime'
+                  ? '#8aa9c4'
+                  : '#7c9ab4'
+                : style === 'resource'
+                ? '#8ea1b2'
+                : style === 'maritime'
+                ? '#485862'
+                : style === 'gallery'
+                ? '#78664e'
+                : '#5a4f3f';
+            ctx.lineWidth = (style === 'imperial' || style === 'warroom' ? 1.25 : 1.05) * invK;
             ctx.stroke(geo.worldCombined);
-            for (const p of geo.landFine) {
-              ctx.stroke(p);
+            if (cam.k >= cfg.detailVectorZoom) {
+              for (const p of geo.landFine) {
+                ctx.stroke(p);
+              }
             }
           }
           ctx.restore();
 
           // Style-specific lightweight screen-space overlays:
-          // A. Admiralty Chart & Painted Folio Compass Roses / Rhumb Lines
-          if (style === 'maritime' || style === 'gallery') {
+          // A. Admiralty Chart, Painted Folio & Grand Strategy Folio Compass Roses / Rhumb Lines
+          if (style === 'maritime' || style === 'gallery' || style === 'imperial') {
             const roses: [number, number, number][] = [
               [-13.8, 34.5, 34], // North Atlantic Rose
               [18.8, 35.2, 24], // Central Mediterranean Rose
@@ -1239,13 +1376,31 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
                 rx,
                 ry,
                 rad,
-                style === 'maritime' ? '#496a7d' : '#63533d',
-                style === 'maritime' ? '#2c5268' : '#9c783e',
-                style === 'maritime',
+                style === 'maritime' ? '#496a7d' : style === 'imperial' ? '#8c6936' : '#63533d',
+                style === 'maritime' ? '#2c5268' : style === 'imperial' ? '#c99b49' : '#9c783e',
+                style === 'maritime' || style === 'imperial',
                 width,
                 height
               );
             }
+          }
+
+          // A2. War Room Command: Subtle Operational Table Vignette
+          if (style === 'warroom') {
+            ctx.save();
+            const vig = ctx.createRadialGradient(
+              width * 0.5,
+              height * 0.5,
+              Math.min(width, height) * 0.34,
+              width * 0.5,
+              height * 0.5,
+              Math.max(width, height) * 0.72
+            );
+            vig.addColorStop(0, 'rgba(0,0,0,0)');
+            vig.addColorStop(1, 'rgba(4, 8, 14, 0.42)');
+            ctx.fillStyle = vig;
+            ctx.fillRect(0, 0, width, height);
+            ctx.restore();
           }
 
           // B. Biomes, Water & Weather: Ocean Currents & Prevailing Wind Streamlines
@@ -1418,8 +1573,19 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             }
             ctx.closePath();
             ctx.fillStyle = color;
-            ctx.globalAlpha = alpha;
+            ctx.globalAlpha = style === 'imperial' ? Math.min(0.32, alpha * 1.45) : style === 'warroom' ? Math.min(0.28, alpha * 1.35) : alpha;
             ctx.fill();
+            // Grand Strategy Folio & War Room double-lined political borders
+            if (style === 'imperial' || style === 'warroom') {
+              const invK = bm.preset !== 'blank_canvas' ? 1 / Math.max(0.2, cam.k) : 1;
+              ctx.strokeStyle = color;
+              ctx.globalAlpha = style === 'imperial' ? 0.58 : 0.72;
+              ctx.lineWidth = (style === 'imperial' ? 4.2 : 3.2) * invK;
+              ctx.stroke();
+              ctx.globalAlpha = style === 'imperial' ? 0.92 : 0.96;
+              ctx.lineWidth = 1.25 * invK;
+              ctx.stroke();
+            }
           };
 
           if (isThrace124) {
@@ -1466,7 +1632,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           ctx.restore();
         }
 
-        const isDarkStyle = style === 'resource' || style === 'pastel_relief' || isDarkTheme;
+        const isDarkStyle = isDarkMapStyle(style, isDarkTheme);
 
         // 4. Zones (softened / hidden in Painted Folio Clean Art mode)
         if (!cleanShowcase) for (const z of A.zones) {
@@ -1990,6 +2156,64 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
 
           if (L.reviewFlags && isFlagged) {
             drawReviewBadge(ctx, mid[0], mid[1] + 8, l.reviewStatus);
+          }
+
+          // GAUGE-inspired Living Logistics Flow Pulses along active logistics corridors
+          if (
+            animateSupply &&
+            !cleanShowcase &&
+            !dimmed &&
+            (l.category === 'oilFlow' ||
+              l.category === 'supply' ||
+              l.category === 'cargo' ||
+              (l.category === 'rail' && (supplyVisualModeRef.current || style === 'warroom')))
+          ) {
+            let totalPx = 0;
+            const segLens: number[] = [];
+            for (let i = 1; i < spts.length; i++) {
+              const len = Math.hypot(spts[i][0] - spts[i - 1][0], spts[i][1] - spts[i - 1][1]);
+              segLens.push(len);
+              totalPx += len;
+            }
+            if (totalPx > 24) {
+              const spacing = 84;
+              const speedPx = l.category === 'rail' ? 0.045 : l.category === 'oilFlow' ? 0.032 : 0.038;
+              const offset = (now * speedPx) % spacing;
+              const pulseColor =
+                l.category === 'oilFlow'
+                  ? '#f5bd4f'
+                  : l.category === 'supply'
+                  ? '#f07eb0'
+                  : l.category === 'rail'
+                  ? '#7cd1ff'
+                  : '#6be3a6';
+              ctx.save();
+              for (let d = offset; d < totalPx; d += spacing) {
+                let acc = 0;
+                for (let i = 0; i < segLens.length; i++) {
+                  const sl = segLens[i];
+                  if (acc + sl >= d && sl > 0.01) {
+                    const frac = (d - acc) / sl;
+                    const px = spts[i][0] + (spts[i + 1][0] - spts[i][0]) * frac;
+                    const py = spts[i][1] + (spts[i + 1][1] - spts[i][1]) * frac;
+                    if (px >= -12 && px <= width + 12 && py >= -12 && py <= height + 12) {
+                      ctx.fillStyle = pulseColor;
+                      ctx.globalAlpha = 0.28;
+                      ctx.beginPath();
+                      ctx.arc(px, py, 5.2, 0, Math.PI * 2);
+                      ctx.fill();
+                      ctx.globalAlpha = 0.94;
+                      ctx.beginPath();
+                      ctx.arc(px, py, 2.3, 0, Math.PI * 2);
+                      ctx.fill();
+                    }
+                    break;
+                  }
+                  acc += sl;
+                }
+              }
+              ctx.restore();
+            }
           }
         }
 
@@ -2786,6 +3010,23 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           }
           ctx.restore();
 
+          if (cfg.showPlanBadges && n.localPlanId && n.category !== 'fort') {
+            ctx.save();
+            ctx.fillStyle = '#c99f57';
+            ctx.strokeStyle = '#181c24';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(sx + 7, sy - 7, 4.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#181c24';
+            ctx.font = '700 6.5px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('P', sx + 7, sy - 6.8);
+            ctx.restore();
+          }
+
           if (L.reviewFlags && isFlagged) {
             drawReviewBadge(ctx, sx - 8, sy - 8, n.reviewStatus);
           }
@@ -3439,6 +3680,168 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           ctx.restore();
         }
 
+        // 16c. Highlighted Logistics Shortest Path (from Verd-Bar / Transport Studio)
+        const hlPath = highlightedLogisticsPathRef.current;
+        if (hlPath && hlPath.waypoints.length >= 2) {
+          const pts = hlPath.waypoints.map(([lon, lat]) => toScr(lon, lat));
+          ctx.save();
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          // Outer glow
+          ctx.strokeStyle = 'rgba(62, 240, 155, 0.32)';
+          ctx.lineWidth = 9;
+          ctx.beginPath();
+          pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+          ctx.stroke();
+          // Crisp animated dashed route
+          ctx.strokeStyle = '#3ef09b';
+          ctx.lineWidth = 3;
+          ctx.setLineDash([10, 6]);
+          ctx.lineDashOffset = -(now * 0.045) % 16;
+          ctx.beginPath();
+          pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+          ctx.stroke();
+          ctx.setLineDash([]);
+          // Origin & destination markers
+          [pts[0], pts[pts.length - 1]].forEach(([px, py], idx) => {
+            ctx.fillStyle = idx === 0 ? '#3ef09b' : '#f5bd4f';
+            ctx.strokeStyle = '#0f161f';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(px, py, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          });
+          // Midpoint badge
+          const midPt = pts[Math.floor(pts.length / 2)];
+          if (hlPath.label) {
+            ctx.font = '600 10.5px "Plus Jakarta Sans", sans-serif';
+            const tw = ctx.measureText(hlPath.label).width + 16;
+            ctx.fillStyle = 'rgba(13, 20, 29, 0.9)';
+            ctx.strokeStyle = '#3ef09b';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.roundRect(midPt[0] - tw / 2, midPt[1] - 26, tw, 20, 6);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#d8f8e8';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(hlPath.label, midPt[0], midPt[1] - 16);
+          }
+          ctx.restore();
+        }
+
+        // 16d. Network Choke-Point Warning Beacons
+        const cpIds = chokepointIdsRef.current;
+        if (cpIds && cpIds.length > 0) {
+          const cpSet = new Set(cpIds);
+          const pulseR = 13 + Math.sin(now * 0.006) * 4;
+          ctx.save();
+          for (const n of A.nodes) {
+            if (!cpSet.has(n.id)) continue;
+            const [sx, sy] = toScr(n.lon, n.lat);
+            if (sx < -40 || sx > width + 40 || sy < -40 || sy > height + 40) continue;
+            ctx.strokeStyle = 'rgba(245, 166, 62, 0.85)';
+            ctx.fillStyle = 'rgba(245, 166, 62, 0.16)';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.arc(sx, sy, pulseR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(20, 16, 12, 0.9)';
+            ctx.font = '700 8.5px "JetBrains Mono", monospace';
+            const tag = 'CHOKE';
+            const tw = ctx.measureText(tag).width + 8;
+            ctx.beginPath();
+            ctx.roundRect(sx - tw / 2, sy - pulseR - 14, tw, 13, 4);
+            ctx.fill();
+            ctx.fillStyle = '#ffbe55';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(tag, sx, sy - pulseR - 7.5);
+          }
+          ctx.restore();
+        }
+
+        // 16e. Cross-Age Visual Diff Overlay (Added / Moved / Changed / Removed)
+        const diffRep = ageDiffOverlayRef.current;
+        if (diffRep && diffRep.entries.length > 0) {
+          ctx.save();
+          for (const entry of diffRep.entries) {
+            if (entry.status === 'moved' && entry.fromLonLat && entry.toLonLat) {
+              const [x1, y1] = toScr(entry.fromLonLat[0], entry.fromLonLat[1]);
+              const [x2, y2] = toScr(entry.toLonLat[0], entry.toLonLat[1]);
+              if (
+                Math.max(x1, x2) < -40 ||
+                Math.min(x1, x2) > width + 40 ||
+                Math.max(y1, y2) < -40 ||
+                Math.min(y1, y2) > height + 40
+              ) {
+                continue;
+              }
+              ctx.strokeStyle = '#f5a63e';
+              ctx.lineWidth = 2;
+              ctx.setLineDash([5, 4]);
+              ctx.beginPath();
+              ctx.moveTo(x1, y1);
+              ctx.lineTo(x2, y2);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              // Old ghost dot + arrowhead
+              ctx.fillStyle = 'rgba(245, 166, 62, 0.45)';
+              ctx.beginPath();
+              ctx.arc(x1, y1, 4.5, 0, Math.PI * 2);
+              ctx.fill();
+              const ang = Math.atan2(y2 - y1, x2 - x1);
+              ctx.fillStyle = '#f5a63e';
+              ctx.beginPath();
+              ctx.moveTo(x2, y2);
+              ctx.lineTo(x2 - 9 * Math.cos(ang - 0.4), y2 - 9 * Math.sin(ang - 0.4));
+              ctx.lineTo(x2 - 9 * Math.cos(ang + 0.4), y2 - 9 * Math.sin(ang + 0.4));
+              ctx.closePath();
+              ctx.fill();
+            } else if (entry.status === 'added' && entry.toLonLat) {
+              const [sx, sy] = toScr(entry.toLonLat[0], entry.toLonLat[1]);
+              if (sx < -30 || sx > width + 30 || sy < -30 || sy > height + 30) continue;
+              ctx.strokeStyle = '#34d399';
+              ctx.fillStyle = 'rgba(52, 211, 153, 0.18)';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(sx, sy, 10, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            } else if (entry.status === 'removed' && entry.fromLonLat) {
+              const [sx, sy] = toScr(entry.fromLonLat[0], entry.fromLonLat[1]);
+              if (sx < -30 || sx > width + 30 || sy < -30 || sy > height + 30) continue;
+              ctx.strokeStyle = '#f43f5e';
+              ctx.fillStyle = 'rgba(244, 63, 94, 0.14)';
+              ctx.lineWidth = 1.6;
+              ctx.setLineDash([3, 3]);
+              ctx.beginPath();
+              ctx.arc(sx, sy, 9.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.setLineDash([]);
+              if (cam.k >= 1.4) {
+                ctx.fillStyle = '#fda4af';
+                ctx.font = '600 9px "Plus Jakarta Sans", sans-serif';
+                ctx.fillText(`− ${entry.label}`, sx + 12, sy + 3);
+              }
+            } else if (entry.status === 'changed' && (entry.toLonLat || entry.fromLonLat)) {
+              const pt = entry.toLonLat || entry.fromLonLat!;
+              const [sx, sy] = toScr(pt[0], pt[1]);
+              if (sx < -30 || sx > width + 30 || sy < -30 || sy > height + 30) continue;
+              ctx.strokeStyle = '#38bdf8';
+              ctx.lineWidth = 1.6;
+              ctx.beginPath();
+              ctx.arc(sx, sy, 9, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          }
+          ctx.restore();
+        }
+
         // 17. Live Marquee Drag Rectangle
         if (marqueeRef.current) {
           const { x1, y1, x2, y2 } = marqueeRef.current;
@@ -3736,6 +4139,14 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       const [wx, wy] = screenToWorld(sx, sy);
       const [lon, lat] = xyToLonLat(wx, wy);
 
+      if (tool === 'paintTerrain') {
+        dragRef.current = { mode: 'paintTerrain', moved: false };
+        lastPaintStampRef.current = performance.now();
+        onPaintTerrainAtRef.current?.(lon, lat);
+        e.currentTarget.setPointerCapture(e.pointerId);
+        return;
+      }
+
       if (tool === 'place') {
         onPlaceAt(lon, lat);
         return;
@@ -3968,7 +4379,14 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
 
       const d = dragRef.current;
       if (d) {
-        if (d.mode === 'marquee') {
+        if (d.mode === 'paintTerrain') {
+          d.moved = true;
+          const nowTs = performance.now();
+          if (nowTs - lastPaintStampRef.current >= 32) {
+            lastPaintStampRef.current = nowTs;
+            onPaintTerrainAtRef.current?.(lon, lat);
+          }
+        } else if (d.mode === 'marquee') {
           d.moved = true;
           marqueeRef.current = { x1: d.startX, y1: d.startY, x2: sx, y2: sy };
           requestDraw();
@@ -4433,9 +4851,25 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           </div>
         )}
 
+        {/* Terrain Art Brush Active Banner */}
+        {tool === 'paintTerrain' && (
+          <div className="glass-panel absolute top-16 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 rounded-2xl px-4 py-2 text-xs text-[#2c2f33] max-w-[calc(100vw-24px)]">
+            <span>
+              <strong>Terrain Art Brush:</strong> Click or drag inside any scanned terrain patch to paint elevation &amp; ground cover
+            </span>
+            <button
+              type="button"
+              onClick={() => onExitDrawTool?.()}
+              className="rounded-xl bg-[#2c2f33] px-3 py-1 text-[11px] font-medium text-[#fbf9f4] whitespace-nowrap shrink-0"
+            >
+              Done
+            </button>
+          </div>
+        )}
+
         {/* Active drawing banner */}
         {(tool === 'drawLine' || tool === 'drawZone') && (
-          <div className="glass-panel absolute top-16 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 rounded-2xl px-4 py-2 text-xs text-[#2c2f33]">
+          <div className="glass-panel absolute top-16 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 rounded-2xl px-4 py-2 text-xs text-[#2c2f33] max-w-[calc(100vw-24px)]">
             <span>
               {tool === 'drawLine' ? 'Drawing line' : 'Drawing zone'} ·{' '}
               <span className="font-mono-num font-semibold text-[#7b6137]">{draftCount} pts</span> ·
@@ -4462,6 +4896,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
                 draftPtsRef.current = [];
                 setDraftCount(0);
                 requestDraw();
+                onExitDrawTool?.();
               }}
               className="rounded-xl border border-[#2c2f33]/15 px-2.5 py-1 text-[11px] text-[#5f6367] hover:text-[#2c2f33] whitespace-nowrap shrink-0"
             >

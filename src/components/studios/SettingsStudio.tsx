@@ -1,13 +1,23 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Check,
   CheckCheck,
   Code2,
+  Download,
   Eye,
   Gauge,
   GitBranch,
+  GitCompare,
+  GitMerge,
+  HardDrive,
+  Layers,
+  Loader2,
+  Network,
   Play,
   RefreshCw,
+  RotateCcw,
+  Save,
+  ShieldAlert,
   ShieldCheck,
   Sliders,
   Sparkles,
@@ -28,6 +38,7 @@ import {
   type UiTextScale,
 } from '../../engine/config';
 import { analyzeSupplyNetwork } from '../../engine/graph';
+import { detectDuplicateClusters, lintAgeCanon } from '../../engine/identity';
 import {
   computeAgeGrowthFactor,
   computeNodeMetrics,
@@ -43,9 +54,39 @@ import type {
   PendingProposal,
   SelectionTarget,
   WorldMeta,
+  WorldState,
 } from '../../types/world';
 
-interface SettingsStudioProps {
+interface LocalDiskWorldEntry {
+  id: string;
+  title: string;
+  updatedAt: string;
+  sizeBytes: number;
+}
+
+function formatDiskBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function formatBackupTime(iso: string): string {
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return iso;
+  }
+}
+
+export interface SettingsStudioProps {
   initialSection?: 'theater' | 'growth' | 'topology' | 'api' | 'visibility' | 'debug';
   age: AgeEra;
   proposals: PendingProposal[];
@@ -66,6 +107,10 @@ interface SettingsStudioProps {
   onSelectOnMap: (sel: SelectionTarget) => void;
   onFlyToMap: (lon: number, lat: number, zoom: number) => void;
   onRepairIntegrity?: () => string[];
+  world?: WorldState;
+  onOpenCanonWorkbench?: (tab?: 'dedupe' | 'graph' | 'diff' | 'lint') => void;
+  onSaveDiskBackup?: () => Promise<void> | void;
+  onLoadDiskBackup?: (worldId: string) => Promise<void> | void;
 }
 
 const inputCls =
@@ -92,6 +137,10 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
   onSelectOnMap,
   onFlyToMap,
   onRepairIntegrity,
+  world,
+  onOpenCanonWorkbench,
+  onSaveDiskBackup,
+  onLoadDiskBackup,
 }) => {
   const [section, setSection] = useState<'theater' | 'growth' | 'topology' | 'api' | 'visibility' | 'debug'>(
     initialSection
@@ -100,6 +149,84 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
     JSON.stringify(SAMPLE_API_COMMANDS[0].command, null, 2)
   );
   const [jsonError, setJsonError] = useState<string | null>(null);
+
+  // Local Disk Backup & Sync (.local_worlds/) state
+  const [diskBackups, setDiskBackups] = useState<LocalDiskWorldEntry[]>([]);
+  const [diskLoading, setDiskLoading] = useState(false);
+  const [diskSaving, setDiskSaving] = useState(false);
+  const [diskRestoringId, setDiskRestoringId] = useState<string | null>(null);
+  const [diskStatus, setDiskStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  const refreshDiskBackups = useCallback(async () => {
+    setDiskLoading(true);
+    try {
+      const res = await fetch('/api/local-worlds');
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = (await res.json()) as { worlds?: LocalDiskWorldEntry[] };
+      setDiskBackups(Array.isArray(data.worlds) ? data.worlds : []);
+    } catch {
+      setDiskStatus({
+        kind: 'err',
+        text: 'Local disk backup endpoint (/api/local-worlds) unavailable in static mode.',
+      });
+    } finally {
+      setDiskLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshDiskBackups();
+  }, [refreshDiskBackups]);
+
+  const handleSaveToDisk = async () => {
+    setDiskSaving(true);
+    setDiskStatus(null);
+    try {
+      if (onSaveDiskBackup) {
+        await onSaveDiskBackup();
+        setDiskStatus({ kind: 'ok', text: 'Saved current world snapshot to .local_worlds/.' });
+      } else if (world) {
+        const res = await fetch(`/api/local-worlds/${encodeURIComponent(world.id)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(world),
+        });
+        if (!res.ok) throw new Error(`Failed with HTTP ${res.status}`);
+        const payload = (await res.json()) as { bytes?: number; path?: string };
+        setDiskStatus({
+          kind: 'ok',
+          text: `Saved ${payload.path || '.local_worlds/'}${payload.bytes ? ` (${formatDiskBytes(payload.bytes)})` : ''}.`,
+        });
+      }
+      await refreshDiskBackups();
+    } catch (err) {
+      setDiskStatus({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Failed to save disk backup.',
+      });
+    } finally {
+      setDiskSaving(false);
+    }
+  };
+
+  const handleRestoreFromDisk = async (worldId: string, title: string) => {
+    if (!onLoadDiskBackup) return;
+    setDiskRestoringId(worldId);
+    setDiskStatus(null);
+    try {
+      await onLoadDiskBackup(worldId);
+      setDiskStatus({ kind: 'ok', text: `Restored "${title}" from .local_worlds/.` });
+    } catch (err) {
+      setDiskStatus({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Failed to restore disk backup.',
+      });
+    } finally {
+      setDiskRestoringId(null);
+    }
+  };
 
   const growth = age.growth || DEFAULT_GROWTH_CONFIG;
   const growthBreakdown = computeAgeGrowthFactor(age.meta.year, growth);
@@ -120,6 +247,16 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
 
   const supplySummary = useMemo(() => analyzeSupplyNetwork(age), [age]);
   const integrity = useMemo(() => auditAgeIntegrity(age), [age]);
+  const duplicateClusters = useMemo(() => detectDuplicateClusters(age), [age]);
+  const canonLintIssues = useMemo(() => lintAgeCanon(age), [age]);
+  const mergeableDupCount = useMemo(
+    () => duplicateClusters.filter((c) => c.suggestedAction === 'merge').length,
+    [duplicateClusters]
+  );
+  const lintErrorOrWarnCount = useMemo(
+    () => canonLintIssues.filter((i) => i.severity === 'error' || i.severity === 'warn').length,
+    [canonLintIssues]
+  );
 
   const handleRunJson = () => {
     setJsonError(null);
@@ -135,8 +272,236 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
     }
   };
 
+  const renderCanonWorkbenchCard = () => (
+    <div className="rounded-2xl border border-[#8c7042]/30 bg-[#f6f3ec] p-5 space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-2.5">
+          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#8c7042]/16 text-[#7b6137]">
+            <Layers className="h-4 w-4" />
+          </div>
+          <div>
+            <div className="text-xs font-semibold text-[#24272b]">
+              Canon, Deduplication &amp; Graph Workbench
+            </div>
+            <p className="mt-0.5 text-[11px] text-[#64686c]">
+              Merge duplicate records, link multi-role site stacks, inspect choke points &amp; command trees, diff Ages, and lint canon health.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          disabled={!onOpenCanonWorkbench}
+          onClick={() => onOpenCanonWorkbench?.('dedupe')}
+          title={onOpenCanonWorkbench ? 'Open Canon & Graph Workbench' : 'Workbench handler unavailable'}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#2c2f33] px-3.5 py-1.5 text-xs font-semibold text-[#fbf9f4] hover:opacity-90 disabled:opacity-45"
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          Open Workbench
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+        <button
+          type="button"
+          disabled={!onOpenCanonWorkbench}
+          onClick={() => onOpenCanonWorkbench?.('dedupe')}
+          className="rounded-xl border border-[#2c2f33]/10 bg-[#fbf9f4] p-3 text-left hover:border-[#8c7042]/45 transition-colors disabled:cursor-default"
+        >
+          <div className="flex items-center gap-1 text-[10.5px] text-[#6d7175]">
+            <GitMerge className="h-3 w-3 text-[#8c7042]" />
+            <span>Duplicate Clusters</span>
+          </div>
+          <div
+            className={`mt-1 font-mono-num text-base font-semibold ${
+              mergeableDupCount > 0 ? 'text-[#a8493c]' : 'text-[#4c7c57]'
+            }`}
+          >
+            {duplicateClusters.length}
+          </div>
+          <div className="text-[10px] text-[#7b7f82]">
+            {mergeableDupCount} mergeable
+          </div>
+        </button>
+
+        <button
+          type="button"
+          disabled={!onOpenCanonWorkbench}
+          onClick={() => onOpenCanonWorkbench?.('lint')}
+          className="rounded-xl border border-[#2c2f33]/10 bg-[#fbf9f4] p-3 text-left hover:border-[#8c7042]/45 transition-colors disabled:cursor-default"
+        >
+          <div className="flex items-center gap-1 text-[10.5px] text-[#6d7175]">
+            <ShieldAlert className="h-3 w-3 text-[#b87b2b]" />
+            <span>Canon Lint Issues</span>
+          </div>
+          <div
+            className={`mt-1 font-mono-num text-base font-semibold ${
+              lintErrorOrWarnCount > 0 ? 'text-[#b87b2b]' : 'text-[#4c7c57]'
+            }`}
+          >
+            {canonLintIssues.length}
+          </div>
+          <div className="text-[10px] text-[#7b7f82]">
+            {lintErrorOrWarnCount} warn/err
+          </div>
+        </button>
+
+        <button
+          type="button"
+          disabled={!onOpenCanonWorkbench}
+          onClick={() => onOpenCanonWorkbench?.('graph')}
+          className="rounded-xl border border-[#2c2f33]/10 bg-[#fbf9f4] p-3 text-left hover:border-[#8c7042]/45 transition-colors disabled:cursor-default"
+        >
+          <div className="flex items-center gap-1 text-[10.5px] text-[#6d7175]">
+            <Network className="h-3 w-3 text-[#2f5b69]" />
+            <span>Graph Topology</span>
+          </div>
+          <div className="mt-1 font-mono-num text-base font-semibold text-[#24272b]">
+            {(age.edges || []).length}
+          </div>
+          <div className="text-[10px] text-[#7b7f82]">Choke points &amp; OOB</div>
+        </button>
+
+        <button
+          type="button"
+          disabled={!onOpenCanonWorkbench}
+          onClick={() => onOpenCanonWorkbench?.('diff')}
+          className="rounded-xl border border-[#2c2f33]/10 bg-[#fbf9f4] p-3 text-left hover:border-[#8c7042]/45 transition-colors disabled:cursor-default"
+        >
+          <div className="flex items-center gap-1 text-[10.5px] text-[#6d7175]">
+            <GitCompare className="h-3 w-3 text-[#51686a]" />
+            <span>Cross-Age Diff</span>
+          </div>
+          <div className="mt-1 font-mono-num text-base font-semibold text-[#24272b]">
+            {world?.ages?.length ?? 1}
+          </div>
+          <div className="text-[10px] text-[#7b7f82]">Compare stages</div>
+        </button>
+      </div>
+    </div>
+  );
+
+  const renderDiskBackupCard = () => (
+    <div className="rounded-2xl border border-[#2c2f33]/12 bg-[#f6f3ec] p-5 space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-2.5">
+          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#2f5b69]/14 text-[#2f5b69]">
+            <HardDrive className="h-4 w-4" />
+          </div>
+          <div>
+            <div className="text-xs font-semibold text-[#24272b]">
+              Local Disk Backup &amp; Sync (<code className="font-mono text-[11px]">.local_worlds/</code>)
+            </div>
+            <p className="mt-0.5 text-[11px] text-[#64686c]">
+              Persist clean JSON snapshots directly to disk alongside browser IndexedDB so world edits are always safely backed up.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={diskLoading}
+            onClick={() => void refreshDiskBackups()}
+            title="Refresh disk backup list"
+            className="inline-flex items-center gap-1 rounded-xl border border-[#2c2f33]/14 bg-[#fbf9f4] px-2.5 py-1.5 text-xs font-medium text-[#2c2f33] hover:bg-white disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${diskLoading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </button>
+          <button
+            type="button"
+            disabled={diskSaving || (!onSaveDiskBackup && !world)}
+            onClick={() => void handleSaveToDisk()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#2f5b69] px-3 py-1.5 text-xs font-semibold text-[#f6f3ec] hover:opacity-90 disabled:opacity-45"
+          >
+            {diskSaving ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Save className="h-3.5 w-3.5" />
+            )}
+            <span>Save to Disk</span>
+          </button>
+        </div>
+      </div>
+
+      {diskStatus && (
+        <div
+          className={`rounded-xl border px-3 py-2 text-[11px] ${
+            diskStatus.kind === 'err'
+              ? 'border-[#9c493e]/30 bg-[#9c493e]/10 text-[#8f382d]'
+              : 'border-[#3d7a59]/30 bg-[#3d7a59]/10 text-[#2b5e42] dark:text-[#96dab2]'
+          }`}
+        >
+          {diskStatus.text}
+        </div>
+      )}
+
+      {diskBackups.length === 0 ? (
+        <div className="rounded-xl border border-[#2c2f33]/10 bg-[#fbf9f4] px-3.5 py-3 text-xs text-[#6c7074]">
+          {diskLoading
+            ? 'Scanning .local_worlds/ directory...'
+            : 'No JSON backups saved in .local_worlds/ yet. Click "Save to Disk" to create one.'}
+        </div>
+      ) : (
+        <div className="divide-y divide-[#2c2f33]/8 rounded-xl border border-[#2c2f33]/10 bg-[#fbf9f4]">
+          {diskBackups.map((entry) => {
+            const isCurrent = world?.id === entry.id;
+            const isRestoring = diskRestoringId === entry.id;
+            return (
+              <div
+                key={entry.id}
+                className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate font-semibold text-[#24272b]">{entry.title}</span>
+                    {isCurrent && (
+                      <span className="rounded bg-[#8c7042]/16 px-1.5 py-0.2 font-mono text-[9.5px] font-semibold text-[#7b6137]">
+                        Current
+                      </span>
+                    )}
+                  </div>
+                  <div className="font-mono-num text-[10.5px] text-[#6c7074]">
+                    {entry.id}.json · {formatDiskBytes(entry.sizeBytes)} ·{' '}
+                    {formatBackupTime(entry.updatedAt)}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <a
+                    href={`/api/local-worlds/${encodeURIComponent(entry.id)}`}
+                    download={`${entry.id}.json`}
+                    title="Download raw JSON backup"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#2c2f33]/14 bg-[#f4f1ea] px-2 py-1 text-[11px] font-medium text-[#4a4f54] hover:text-[#24272b]"
+                  >
+                    <Download className="h-3 w-3" />
+                    JSON
+                  </a>
+                  {onLoadDiskBackup && (
+                    <button
+                      type="button"
+                      disabled={Boolean(diskRestoringId)}
+                      onClick={() => void handleRestoreFromDisk(entry.id, entry.title)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#2c2f33] px-2.5 py-1 text-[11px] font-medium text-[#fbf9f4] hover:opacity-90 disabled:opacity-45"
+                    >
+                      {isRestoring ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <RotateCcw className="h-3 w-3" />
+                      )}
+                      Restore
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <div className="flex h-full w-full overflow-hidden bg-[#ebe8e0] text-[#2c2f33]">
+    <div className="dark-adapt-ui flex h-full w-full overflow-hidden bg-[#ebe8e0] text-[#2c2f33]">
       {/* Quiet Left Settings Navigation */}
       <aside className="w-[240px] shrink-0 border-r border-[#2c2f33]/10 bg-[#f2efe8] p-5 flex flex-col justify-between">
         <div>
@@ -272,6 +637,8 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
                   />
                 </div>
               </div>
+
+              {renderDiskBackupCard()}
             </>
           )}
 
@@ -478,6 +845,8 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
                   </div>
                 </div>
               </div>
+
+              {renderCanonWorkbenchCard()}
             </>
           )}
 
@@ -876,7 +1245,7 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-6 pt-2 border-t border-[#2c2f33]/8 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#2c2f33]/8 text-xs">
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
@@ -892,6 +1261,30 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
+                      checked={runtimeConfig.animateSupplyFlows ?? true}
+                      onChange={(e) =>
+                        onUpdateRuntimeConfig({ animateSupplyFlows: e.target.checked })
+                      }
+                      className="accent-[#8c7042]"
+                    />
+                    <span>Animate GAUGE logistics flow pulses (rail, oil, supply)</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={runtimeConfig.showPlanBadges ?? true}
+                      onChange={(e) =>
+                        onUpdateRuntimeConfig({ showPlanBadges: e.target.checked })
+                      }
+                      className="accent-[#8c7042]"
+                    />
+                    <span>Show miniature Local Plan blueprint badges on map nodes</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
                       checked={runtimeConfig.showPerfOverlay}
                       onChange={(e) =>
                         onUpdateRuntimeConfig({ showPerfOverlay: e.target.checked })
@@ -901,7 +1294,31 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
                     <span>Show live FPS &amp; cache telemetry on map scale bar</span>
                   </label>
                 </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#2c2f33]/8">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[#555a5e]">
+                      Satellite Style Underlay Provider
+                    </label>
+                    <select
+                      value={runtimeConfig.satelliteUnderlayLayer ?? 'satellite'}
+                      onChange={(e) =>
+                        onUpdateRuntimeConfig({
+                          satelliteUnderlayLayer: e.target.value as 'satellite' | 'topo' | 'relief',
+                        })
+                      }
+                      className={inputCls}
+                    >
+                      <option value="satellite">Satellite Imagery (High-Res)</option>
+                      <option value="topo">Topographic Survey</option>
+                      <option value="relief">Shaded Physical Relief</option>
+                    </select>
+                  </div>
+                </div>
               </div>
+
+              {/* Canon, Deduplication & Graph Workbench Launcher */}
+              {renderCanonWorkbenchCard()}
 
               {/* Core Invariants Health Check */}
               <div className="rounded-2xl border border-[#2c2f33]/10 bg-[#f6f3ec] p-5 space-y-3">
@@ -977,6 +1394,9 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
                   </div>
                 </div>
               </div>
+
+              {/* Local Disk Backup & Sync */}
+              {renderDiskBackupCard()}
             </>
           )}
 
@@ -1178,6 +1598,85 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
                       <option value="comfortable">Comfortable (108%)</option>
                       <option value="large">Large Print (116%)</option>
                     </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* Map Visual Overlays & Satellite Underlay */}
+              <div className="rounded-2xl border border-[#2c2f33]/10 bg-[#f6f3ec] p-6 space-y-4">
+                <div className="text-xs font-semibold text-[#24272b]">
+                  Live Map Overlays &amp; Satellite Underlay
+                </div>
+                <div className="space-y-3 text-xs">
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={runtimeConfig.animateSupplyFlows ?? true}
+                      onChange={(e) =>
+                        onUpdateRuntimeConfig({ animateSupplyFlows: e.target.checked })
+                      }
+                      className="mt-0.5 accent-[#8c7042]"
+                    />
+                    <div>
+                      <div className="font-medium text-[#24272b]">
+                        Animate Logistics &amp; Supply Flow Pulses
+                      </div>
+                      <div className="text-[11px] text-[#64686c]">
+                        Render GAUGE-style moving packets along active rail, oil pipeline, and supply corridors.
+                      </div>
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={runtimeConfig.showPlanBadges ?? true}
+                      onChange={(e) =>
+                        onUpdateRuntimeConfig({ showPlanBadges: e.target.checked })
+                      }
+                      className="mt-0.5 accent-[#8c7042]"
+                    />
+                    <div>
+                      <div className="font-medium text-[#24272b]">
+                        Show Local Plan Blueprint Badges
+                      </div>
+                      <div className="text-[11px] text-[#64686c]">
+                        Display miniature blueprint readiness markers on strategic nodes with attached metre-scale base plans.
+                      </div>
+                    </div>
+                  </label>
+                </div>
+
+                <div className="pt-3 border-t border-[#2c2f33]/8">
+                  <label className="mb-1.5 block text-[11px] font-medium text-[#555a5e]">
+                    High-Res Satellite Underlay Layer
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { id: 'satellite', label: 'Satellite Imagery' },
+                        { id: 'topo', label: 'Topographic' },
+                        { id: 'relief', label: 'Shaded Relief' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = (runtimeConfig.satelliteUnderlayLayer ?? 'satellite') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateRuntimeConfig({ satelliteUnderlayLayer: opt.id })
+                          }
+                          className={`rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${
+                            active
+                              ? 'border-[#8c7042] bg-[#2c2f33] text-[#fbf9f4]'
+                              : 'border-[#2c2f33]/14 bg-[#fbf9f4] text-[#4a4f54] hover:bg-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>

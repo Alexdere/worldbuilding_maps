@@ -104,6 +104,96 @@ export const WEATHER_STREAMS: WeatherStream[] = [
   },
 ];
 
+// --- Bespoke Seamless Art Texture Loader ---
+
+type ArtTextureKey = 'parchment' | 'ocean' | 'warroom';
+
+const ART_TEXTURE_URLS: Record<ArtTextureKey, string> = {
+  parchment: '/assets/textures/parchment_folio.jpg',
+  ocean: '/assets/textures/ocean_engraved.jpg',
+  warroom: '/assets/textures/warroom_linen.jpg',
+};
+
+const artTextures: Record<ArtTextureKey, HTMLImageElement | null> = {
+  parchment: null,
+  ocean: null,
+  warroom: null,
+};
+
+const artTextureStarted: Record<ArtTextureKey, boolean> = {
+  parchment: false,
+  ocean: false,
+  warroom: false,
+};
+
+const artTextureListeners = new Set<() => void>();
+
+/**
+ * Lazily preloads our bespoke 512x512 seamless cartographic art textures once in the browser.
+ * Clears the baked basemap cache when each texture finishes decoding and invokes `onLoaded`.
+ */
+export function preloadMapArtTextures(onLoaded?: () => void): void {
+  if (onLoaded) {
+    artTextureListeners.add(onLoaded);
+  }
+  if (typeof Image === 'undefined') return;
+
+  const keys: ArtTextureKey[] = ['parchment', 'ocean', 'warroom'];
+  for (const key of keys) {
+    if (artTextureStarted[key]) continue;
+    artTextureStarted[key] = true;
+
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.decoding = 'async';
+    img.onload = () => {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        artTextures[key] = img;
+        clearBaseMapCache();
+        for (const cb of artTextureListeners) {
+          try {
+            cb();
+          } catch {
+            // isolate listener errors
+          }
+        }
+      }
+    };
+    img.onerror = () => {
+      // Fall back gracefully to procedural textures/gradients
+    };
+    img.src = ART_TEXTURE_URLS[key];
+  }
+}
+
+export function getLoadedArtTextures(): {
+  parchment: HTMLImageElement | null;
+  ocean: HTMLImageElement | null;
+  warroom: HTMLImageElement | null;
+} {
+  return {
+    parchment: artTextures.parchment,
+    ocean: artTextures.ocean,
+    warroom: artTextures.warroom,
+  };
+}
+
+/**
+ * Returns true when a map style renders with a dark background (either intrinsically dark
+ * styles like War Room / Dusk Relief / Resources / Satellite, or when UI darkMode is active).
+ */
+export function isDarkMapStyle(style: MapStyleId, darkMode: boolean): boolean {
+  return (
+    darkMode ||
+    style === 'warroom' ||
+    style === 'pastel_relief' ||
+    style === 'resource' ||
+    style === 'satellite_ops'
+  );
+}
+
+// --- Offscreen Base Map Bake Cache ---
+
 interface CacheEntry {
   key: string;
   canvas: HTMLCanvasElement;
@@ -127,28 +217,113 @@ export function getBaseMapCacheStats() {
   };
 }
 
-let cachedGrainPattern: CanvasPattern | null = null;
+let cachedGrainCanvas: HTMLCanvasElement | null = null;
 function getTerrainGrainPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
-  if (cachedGrainPattern) return cachedGrainPattern;
-  const tile = document.createElement('canvas');
-  tile.width = 128;
-  tile.height = 128;
-  const tctx = tile.getContext('2d');
-  if (!tctx) return null;
-  let seed = 4219;
-  const rand = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  for (let i = 0; i < 650; i++) {
-    const x = rand() * 128;
-    const y = rand() * 128;
-    const r = rand() < 0.8 ? 0.7 : 1.2;
-    tctx.fillStyle = rand() > 0.45 ? 'rgba(232, 224, 214, 0.055)' : 'rgba(12, 16, 24, 0.08)';
-    tctx.fillRect(x, y, r, r);
+  if (!cachedGrainCanvas) {
+    const tile = document.createElement('canvas');
+    tile.width = 128;
+    tile.height = 128;
+    const tctx = tile.getContext('2d');
+    if (!tctx) return null;
+    let seed = 4219;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < 650; i++) {
+      const x = rand() * 128;
+      const y = rand() * 128;
+      const r = rand() < 0.8 ? 0.7 : 1.2;
+      tctx.fillStyle = rand() > 0.45 ? 'rgba(232, 224, 214, 0.055)' : 'rgba(12, 16, 24, 0.08)';
+      tctx.fillRect(x, y, r, r);
+    }
+    cachedGrainCanvas = tile;
   }
-  cachedGrainPattern = ctx.createPattern(tile, 'repeat');
-  return cachedGrainPattern;
+  return ctx.createPattern(cachedGrainCanvas, 'repeat');
+}
+
+function createScaledPattern(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  scaleFactor: number
+): CanvasPattern | null {
+  const pat = ctx.createPattern(img, 'repeat');
+  if (!pat) return null;
+  if (
+    scaleFactor !== 1 &&
+    typeof DOMMatrix !== 'undefined' &&
+    typeof pat.setTransform === 'function'
+  ) {
+    pat.setTransform(new DOMMatrix().scale(scaleFactor, scaleFactor));
+  }
+  return pat;
+}
+
+function overlayPattern(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement | null,
+  scaleFactor: number,
+  compositeOp: GlobalCompositeOperation,
+  alpha: number,
+  drawTarget: () => void
+): boolean {
+  if (!img) return false;
+  const pat = createScaledPattern(ctx, img, scaleFactor);
+  if (!pat) return false;
+  ctx.save();
+  ctx.globalCompositeOperation = compositeOp;
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = pat;
+  drawTarget();
+  ctx.restore();
+  return true;
+}
+
+/**
+ * Renders crisp hollow concentric seaward bands around the coastline onto a temporary canvas
+ * using strictly nested `source-over` / `destination-out` strokes so each ripple keeps its
+ * exact line weight and graduated ink alpha without obscuring the engraved ocean texture beneath.
+ */
+function drawConcentricCoastalRings(
+  ctx: CanvasRenderingContext2D,
+  landPath: Path2D,
+  targetW: number,
+  targetH: number,
+  scale: number,
+  bands: Array<{ width: number; thickness: number; color: string }>
+): void {
+  const ringCanvas = document.createElement('canvas');
+  ringCanvas.width = targetW;
+  ringCanvas.height = targetH;
+  const rctx = ringCanvas.getContext('2d');
+  if (!rctx) return;
+
+  rctx.save();
+  rctx.scale(scale, scale);
+  rctx.translate(BAKE_PAD_X, BAKE_PAD_Y);
+  rctx.lineJoin = 'round';
+  rctx.lineCap = 'round';
+
+  for (const band of bands) {
+    rctx.globalCompositeOperation = 'source-over';
+    rctx.strokeStyle = band.color;
+    rctx.lineWidth = band.width;
+    rctx.stroke(landPath);
+
+    const innerErase = Math.max(0.4, band.width - band.thickness * 2);
+    rctx.globalCompositeOperation = 'destination-out';
+    rctx.strokeStyle = 'rgba(0, 0, 0, 1)';
+    rctx.lineWidth = innerErase;
+    rctx.stroke(landPath);
+  }
+
+  // Mask out interior land so only seaward rings remain
+  rctx.globalCompositeOperation = 'destination-out';
+  rctx.fillStyle = 'rgba(0, 0, 0, 1)';
+  rctx.fill(landPath);
+  rctx.restore();
+
+  ctx.drawImage(ringCanvas, -BAKE_PAD_X, -BAKE_PAD_Y, BAKE_WORLD_W, BAKE_WORLD_H);
 }
 
 function drawOceanBackground(
@@ -158,6 +333,76 @@ function drawOceanBackground(
   h: number,
   darkMode = false
 ) {
+  const pxTexScale = Math.max(0.55, w / 3072);
+
+  if (style === 'imperial') {
+    if (darkMode) {
+      const g = ctx.createRadialGradient(w * 0.47, h * 0.48, w * 0.06, w * 0.5, h * 0.5, w * 0.8);
+      g.addColorStop(0, '#223846');
+      g.addColorStop(0.52, '#172834');
+      g.addColorStop(0.84, '#111e28');
+      g.addColorStop(1, '#0c161e');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      overlayPattern(ctx, artTextures.ocean, 0.85 * pxTexScale, 'multiply', 0.42, () =>
+        ctx.fillRect(0, 0, w, h)
+      );
+      overlayPattern(ctx, artTextures.ocean, 0.85 * pxTexScale, 'soft-light', 0.24, () =>
+        ctx.fillRect(0, 0, w, h)
+      );
+    } else {
+      // Rich antique Prussian-teal / slate-aqua folio ocean
+      const g = ctx.createRadialGradient(w * 0.47, h * 0.48, w * 0.06, w * 0.5, h * 0.5, w * 0.8);
+      g.addColorStop(0, '#6e96a3');
+      g.addColorStop(0.46, '#537b8a');
+      g.addColorStop(0.82, '#3d6170');
+      g.addColorStop(1, '#2f4e5c');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+
+      // Authentic vintage copperplate-engraved ocean wave wash
+      overlayPattern(ctx, artTextures.ocean, 0.85 * pxTexScale, 'multiply', 0.34, () =>
+        ctx.fillRect(0, 0, w, h)
+      );
+      overlayPattern(ctx, artTextures.ocean, 0.85 * pxTexScale, 'soft-light', 0.36, () =>
+        ctx.fillRect(0, 0, w, h)
+      );
+    }
+    // Subtle aged atlas folio perimeter vignette
+    const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.32, w * 0.5, h * 0.5, w * 0.72);
+    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vig.addColorStop(1, darkMode ? 'rgba(6, 10, 14, 0.34)' : 'rgba(28, 38, 42, 0.22)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+    return;
+  }
+
+  if (style === 'warroom') {
+    // Always deep midnight naval steel operational command table
+    const g = ctx.createRadialGradient(w * 0.47, h * 0.48, w * 0.05, w * 0.5, h * 0.5, w * 0.82);
+    g.addColorStop(0, '#112030');
+    g.addColorStop(0.48, '#0d1824');
+    g.addColorStop(1, '#09111a');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    // Faint woven command-table cloth texture unifying sea and land
+    overlayPattern(ctx, artTextures.warroom, 0.65 * pxTexScale, 'overlay', 0.1, () =>
+      ctx.fillRect(0, 0, w, h)
+    );
+    return;
+  }
+
+  if (style === 'satellite_ops') {
+    // Deep satellite bathymetric ocean fallback
+    const g = ctx.createRadialGradient(w * 0.48, h * 0.48, w * 0.06, w * 0.5, h * 0.5, w * 0.82);
+    g.addColorStop(0, '#18344c');
+    g.addColorStop(0.55, '#13293d');
+    g.addColorStop(1, '#0c1c2c');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    return;
+  }
+
   if (style === 'pastel_relief') {
     // Always soft dark dusk ocean with gentle pastel steel-indigo depth
     const g = ctx.createRadialGradient(w * 0.46, h * 0.48, w * 0.06, w * 0.5, h * 0.5, w * 0.82);
@@ -168,6 +413,7 @@ function drawOceanBackground(
     ctx.fillRect(0, 0, w, h);
     return;
   }
+
   if (darkMode) {
     if (style === 'maritime') {
       const g = ctx.createRadialGradient(w * 0.48, h * 0.48, w * 0.05, w * 0.5, h * 0.5, w * 0.78);
@@ -214,6 +460,10 @@ function drawOceanBackground(
   if (style === 'maritime') {
     ctx.fillStyle = '#f2f2ea';
     ctx.fillRect(0, 0, w, h);
+    // Whisper of rag-paper chart grain on the ivory Admiralty sea
+    overlayPattern(ctx, artTextures.parchment, 0.75 * pxTexScale, 'multiply', 0.09, () =>
+      ctx.fillRect(0, 0, w, h)
+    );
     return;
   }
   if (style === 'resource') {
@@ -283,9 +533,26 @@ export function getBakedBaseMap(params: {
     darkMode = false,
   } = params;
 
+  // Ensure art textures start loading passively if not yet preloaded
+  if (
+    (style === 'imperial' ||
+      style === 'warroom' ||
+      style === 'gallery' ||
+      style === 'maritime') &&
+    (!artTextureStarted.parchment || !artTextureStarted.ocean || !artTextureStarted.warroom)
+  ) {
+    preloadMapArtTextures();
+  }
+
   const targetW = QUALITY_WIDTH_PX[quality];
   const scale = targetW / BAKE_WORLD_W;
   const targetH = Math.round(BAKE_WORLD_H * scale);
+
+  const texReadySuffix = [
+    artTextures.parchment ? 'p1' : 'p0',
+    artTextures.ocean ? 'o1' : 'o0',
+    artTextures.warroom ? 'w1' : 'w0',
+  ].join('');
 
   const key = [
     style,
@@ -296,6 +563,7 @@ export function getBakedBaseMap(params: {
     showHydro ? '1' : '0',
     showWorldBorders ? '1' : '0',
     cleanShowcase ? 'cs1' : 'cs0',
+    texReadySuffix,
   ].join('|');
 
   const existing = cacheMap.get(key);
@@ -327,7 +595,61 @@ export function getBakedBaseMap(params: {
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  if (style === 'pastel_relief') {
+  if (style === 'imperial') {
+    // Soft luminous shallow-water shelf wash beneath the engraved copperplate ripples
+    ctx.strokeStyle = darkMode ? 'rgba(112, 168, 186, 0.12)' : 'rgba(214, 232, 224, 0.24)';
+    ctx.lineWidth = 26;
+    ctx.stroke(geo.worldCombined);
+    ctx.strokeStyle = darkMode ? 'rgba(148, 198, 214, 0.16)' : 'rgba(238, 242, 228, 0.30)';
+    ctx.lineWidth = 10;
+    ctx.stroke(geo.worldCombined);
+
+    // 5-band concentric engraved copperplate coastal wave-hatching halo
+    drawConcentricCoastalRings(
+      ctx,
+      geo.worldCombined,
+      targetW,
+      targetH,
+      scale,
+      darkMode
+        ? [
+            { width: 27.0, thickness: 0.72, color: 'rgba(142, 194, 212, 0.14)' },
+            { width: 21.0, thickness: 0.74, color: 'rgba(150, 200, 216, 0.21)' },
+            { width: 15.4, thickness: 0.78, color: 'rgba(158, 206, 220, 0.30)' },
+            { width: 10.4, thickness: 0.82, color: 'rgba(168, 214, 226, 0.40)' },
+            { width: 5.8, thickness: 0.88, color: 'rgba(182, 224, 234, 0.52)' },
+          ]
+        : [
+            { width: 27.0, thickness: 0.72, color: 'rgba(34, 62, 72, 0.14)' },
+            { width: 21.0, thickness: 0.74, color: 'rgba(34, 62, 72, 0.22)' },
+            { width: 15.4, thickness: 0.78, color: 'rgba(36, 60, 68, 0.32)' },
+            { width: 10.4, thickness: 0.82, color: 'rgba(38, 56, 62, 0.43)' },
+            { width: 5.8, thickness: 0.88, color: 'rgba(42, 54, 56, 0.56)' },
+          ]
+    );
+  } else if (style === 'warroom') {
+    // Tactical bathymetry outer glow + crisp cyan-steel naval shelf rings
+    ctx.strokeStyle = 'rgba(78, 146, 192, 0.18)';
+    ctx.lineWidth = 22;
+    ctx.stroke(geo.worldCombined);
+    ctx.strokeStyle = 'rgba(92, 162, 206, 0.14)';
+    ctx.lineWidth = 10;
+    ctx.stroke(geo.worldCombined);
+    drawConcentricCoastalRings(ctx, geo.worldCombined, targetW, targetH, scale, [
+      { width: 16.0, thickness: 0.78, color: 'rgba(86, 162, 208, 0.26)' },
+      { width: 6.6, thickness: 0.88, color: 'rgba(128, 204, 240, 0.42)' },
+    ]);
+  } else if (style === 'satellite_ops') {
+    ctx.strokeStyle = 'rgba(42, 108, 138, 0.28)';
+    ctx.lineWidth = 24;
+    ctx.stroke(geo.worldCombined);
+    ctx.strokeStyle = 'rgba(68, 146, 174, 0.30)';
+    ctx.lineWidth = 10;
+    ctx.stroke(geo.worldCombined);
+    ctx.strokeStyle = 'rgba(116, 184, 202, 0.28)';
+    ctx.lineWidth = 3.5;
+    ctx.stroke(geo.worldCombined);
+  } else if (style === 'pastel_relief') {
     ctx.strokeStyle = 'rgba(138, 178, 198, 0.14)';
     ctx.lineWidth = 22;
     ctx.stroke(geo.worldCombined);
@@ -346,12 +668,18 @@ export function getBakedBaseMap(params: {
       ctx.lineWidth = 6;
       ctx.stroke(geo.worldCombined);
     } else if (style === 'biome') {
-      ctx.strokeStyle = 'rgba(116, 174, 188, 0.2)';
+      ctx.strokeStyle = 'rgba(116, 174, 188, 0.22)';
       ctx.lineWidth = 20;
       ctx.stroke(geo.worldCombined);
+      ctx.strokeStyle = 'rgba(154, 204, 214, 0.24)';
+      ctx.lineWidth = 6;
+      ctx.stroke(geo.worldCombined);
     } else if (style === 'gallery') {
-      ctx.strokeStyle = 'rgba(156, 188, 204, 0.16)';
+      ctx.strokeStyle = 'rgba(156, 188, 204, 0.18)';
       ctx.lineWidth = 16;
+      ctx.stroke(geo.worldCombined);
+      ctx.strokeStyle = 'rgba(192, 214, 224, 0.22)';
+      ctx.lineWidth = 5;
       ctx.stroke(geo.worldCombined);
     } else if (style === 'resource') {
       ctx.strokeStyle = 'rgba(110, 148, 178, 0.16)';
@@ -366,18 +694,24 @@ export function getBakedBaseMap(params: {
     ctx.lineWidth = 7;
     ctx.stroke(geo.worldCombined);
   } else if (style === 'biome') {
-    ctx.strokeStyle = 'rgba(148, 206, 219, 0.34)';
+    ctx.strokeStyle = 'rgba(148, 206, 219, 0.36)';
     ctx.lineWidth = 22;
     ctx.stroke(geo.worldCombined);
-    ctx.strokeStyle = 'rgba(196, 232, 234, 0.32)';
-    ctx.lineWidth = 8;
+    ctx.strokeStyle = 'rgba(196, 232, 234, 0.38)';
+    ctx.lineWidth = 8.5;
+    ctx.stroke(geo.worldCombined);
+    ctx.strokeStyle = 'rgba(66, 114, 132, 0.28)';
+    ctx.lineWidth = 3.2;
     ctx.stroke(geo.worldCombined);
   } else if (style === 'gallery') {
-    ctx.strokeStyle = 'rgba(218, 232, 234, 0.38)';
-    ctx.lineWidth = 16;
+    ctx.strokeStyle = 'rgba(218, 232, 234, 0.40)';
+    ctx.lineWidth = 17;
     ctx.stroke(geo.worldCombined);
-    ctx.strokeStyle = 'rgba(240, 245, 242, 0.32)';
-    ctx.lineWidth = 6;
+    ctx.strokeStyle = 'rgba(244, 247, 240, 0.38)';
+    ctx.lineWidth = 6.5;
+    ctx.stroke(geo.worldCombined);
+    ctx.strokeStyle = 'rgba(98, 126, 138, 0.28)';
+    ctx.lineWidth = 2.8;
     ctx.stroke(geo.worldCombined);
   } else if (style === 'resource') {
     ctx.strokeStyle = 'rgba(104, 142, 168, 0.2)';
@@ -390,7 +724,126 @@ export function getBakedBaseMap(params: {
   const seamlessLandPath = geo.worldCombined;
 
   ctx.save();
-  if (style === 'biome') {
+  if (style === 'imperial') {
+    const [, yNorth] = lonLatToXY(15, 62);
+    const [, ySouth] = lonLatToXY(15, 10);
+    const parchmentGrad = ctx.createLinearGradient(0, yNorth, 0, ySouth);
+    if (darkMode) {
+      // Deep smoky gilded vellum
+      parchmentGrad.addColorStop(0.0, '#2a261f');
+      parchmentGrad.addColorStop(0.5, '#26231d');
+      parchmentGrad.addColorStop(1.0, '#201c16');
+    } else {
+      // Illuminated warm antique parchment
+      parchmentGrad.addColorStop(0.0, '#efe4cb');
+      parchmentGrad.addColorStop(0.52, '#e5d3b0');
+      parchmentGrad.addColorStop(1.0, '#d9be94');
+    }
+    ctx.fillStyle = parchmentGrad;
+    ctx.fill(seamlessLandPath);
+
+    ctx.clip(seamlessLandPath);
+
+    // Subtle illuminated central folio warmth
+    const [medX, medY] = lonLatToXY(22, 40);
+    const glow = ctx.createRadialGradient(medX, medY, 40, medX, medY, 1350);
+    glow.addColorStop(
+      0,
+      darkMode ? 'rgba(204, 174, 118, 0.09)' : 'rgba(255, 249, 232, 0.26)'
+    );
+    glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(-BAKE_PAD_X, -BAKE_PAD_Y, BAKE_WORLD_W, BAKE_WORLD_H);
+
+    // Bespoke hand-painted parchment paper grain texture
+    const appliedArt = overlayPattern(
+      ctx,
+      artTextures.parchment,
+      0.58,
+      darkMode ? 'soft-light' : 'multiply',
+      darkMode ? 0.24 : 0.42,
+      () => ctx.fillRect(-BAKE_PAD_X, -BAKE_PAD_Y, BAKE_WORLD_W, BAKE_WORLD_H)
+    );
+    if (!appliedArt) {
+      const grain = getTerrainGrainPattern(ctx);
+      if (grain) {
+        ctx.fillStyle = grain;
+        ctx.fill(seamlessLandPath);
+      }
+    }
+  } else if (style === 'warroom') {
+    const [, yNorth] = lonLatToXY(15, 62);
+    const [, ySouth] = lonLatToXY(15, 10);
+    const clothGrad = ctx.createLinearGradient(0, yNorth, 0, ySouth);
+    clothGrad.addColorStop(0.0, '#1f2827');
+    clothGrad.addColorStop(0.52, '#262d2a');
+    clothGrad.addColorStop(1.0, '#2c2a24');
+    ctx.fillStyle = clothGrad;
+    ctx.fill(seamlessLandPath);
+
+    ctx.clip(seamlessLandPath);
+
+    // Authentic woven war-room linen fabric texture
+    const appliedLinen = overlayPattern(ctx, artTextures.warroom, 0.48, 'overlay', 0.32, () =>
+      ctx.fillRect(-BAKE_PAD_X, -BAKE_PAD_Y, BAKE_WORLD_W, BAKE_WORLD_H)
+    );
+    if (appliedLinen) {
+      overlayPattern(ctx, artTextures.warroom, 0.48, 'soft-light', 0.12, () =>
+        ctx.fillRect(-BAKE_PAD_X, -BAKE_PAD_Y, BAKE_WORLD_W, BAKE_WORLD_H)
+      );
+    } else {
+      const grain = getTerrainGrainPattern(ctx);
+      if (grain) {
+        ctx.fillStyle = grain;
+        ctx.fill(seamlessLandPath);
+      }
+    }
+  } else if (style === 'satellite_ops') {
+    const [, yNorth] = lonLatToXY(15, 62);
+    const [, ySouth] = lonLatToXY(15, 10);
+    const satGrad = ctx.createLinearGradient(0, yNorth, 0, ySouth);
+    satGrad.addColorStop(0.0, '#293e2e'); // Northern boreal pine
+    satGrad.addColorStop(0.24, '#364d36'); // Temperate European woodland
+    satGrad.addColorStop(0.42, '#4c563b'); // Mediterranean olive & uplands
+    satGrad.addColorStop(0.56, '#6d5e43'); // Anatolian & Maghreb semi-arid
+    satGrad.addColorStop(0.72, '#826b4b'); // Sahara & Arabian sandstone
+    satGrad.addColorStop(0.88, '#725b40'); // Deep desert ergs
+    satGrad.addColorStop(1.0, '#4d5439'); // Sahel dry savanna
+    ctx.fillStyle = satGrad;
+    ctx.fill(seamlessLandPath);
+
+    ctx.clip(seamlessLandPath);
+    const drawSatBlob = (lon: number, lat: number, rxDeg: number, ryDeg: number, color: string) => {
+      const [cx, cy] = lonLatToXY(lon, lat);
+      const rx = rxDeg * PROJ.kx * PROJ.sc;
+      const ry = ryDeg * PROJ.sc;
+      const rMax = Math.max(rx, ry);
+      const rg = ctx.createRadialGradient(cx, cy, 4, cx, cy, rMax);
+      rg.addColorStop(0, color);
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(rx / rMax, ry / rMax);
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(0, 0, rMax, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+    drawSatBlob(31.2, 29.5, 2.2, 3.8, 'rgba(62, 118, 66, 0.55)'); // Nile Delta & Valley
+    drawSatBlob(44.5, 33.0, 3.0, 3.4, 'rgba(84, 114, 68, 0.36)'); // Mesopotamia
+    drawSatBlob(10.0, 46.5, 4.4, 2.0, 'rgba(206, 214, 220, 0.42)'); // Alps snowpack
+    drawSatBlob(43.5, 42.5, 4.0, 1.8, 'rgba(198, 206, 212, 0.36)'); // Caucasus peaks
+    drawSatBlob(2.0, 23.0, 12.0, 5.5, 'rgba(162, 126, 82, 0.32)'); // Western Sahara
+    drawSatBlob(46.0, 22.5, 8.5, 5.2, 'rgba(164, 124, 80, 0.34)'); // Arabian Desert
+    drawSatBlob(25.0, 50.0, 7.0, 3.5, 'rgba(54, 82, 50, 0.30)'); // Eastern European plain
+
+    const grain = getTerrainGrainPattern(ctx);
+    if (grain) {
+      ctx.fillStyle = grain;
+      ctx.fill(seamlessLandPath);
+    }
+  } else if (style === 'biome') {
     const [, yNorth] = lonLatToXY(15, 62);
     const [, ySouth] = lonLatToXY(15, 10);
     const biomeGrad = ctx.createLinearGradient(0, yNorth, 0, ySouth);
@@ -501,6 +954,17 @@ export function getBakedBaseMap(params: {
     }
     ctx.fillStyle = vellumGrad;
     ctx.fill(seamlessLandPath);
+
+    // Subtle sunlit parchment paper grain for Painted Folio craft
+    ctx.clip(seamlessLandPath);
+    overlayPattern(
+      ctx,
+      artTextures.parchment,
+      0.62,
+      darkMode ? 'soft-light' : 'multiply',
+      darkMode ? 0.1 : 0.24,
+      () => ctx.fillRect(-BAKE_PAD_X, -BAKE_PAD_Y, BAKE_WORLD_W, BAKE_WORLD_H)
+    );
   } else if (style === 'pastel_relief') {
     // Soft Dark Pastel Terrain: sage-slate north, dusty plum-slate Med, muted warm-taupe deserts
     const [, yNorth] = lonLatToXY(15, 62);
@@ -554,6 +1018,12 @@ export function getBakedBaseMap(params: {
   } else if (style === 'maritime') {
     ctx.fillStyle = darkMode ? '#222b36' : '#e3dac5';
     ctx.fill(seamlessLandPath);
+    if (!darkMode) {
+      ctx.clip(seamlessLandPath);
+      overlayPattern(ctx, artTextures.parchment, 0.65, 'multiply', 0.2, () =>
+        ctx.fillRect(-BAKE_PAD_X, -BAKE_PAD_Y, BAKE_WORLD_W, BAKE_WORLD_H)
+      );
+    }
   } else {
     // tactical: clean neutral cool-stone parchment / night slate
     ctx.fillStyle = darkMode ? '#222933' : '#e3dfd6';
@@ -561,7 +1031,7 @@ export function getBakedBaseMap(params: {
   }
   ctx.restore();
 
-  // 4. Feathered Multi-Pass Shaded Relief (height shadows + sunlit ridge lift for Dusk Relief & boosted terrain clarity)
+  // 4. Feathered Multi-Pass Shaded Relief (height shadows + sunlit ridge lift for terrain clarity)
   if (showRelief && reliefImg && style !== 'maritime') {
     ctx.save();
     ctx.clip(seamlessLandPath);
@@ -569,7 +1039,47 @@ export function getBakedBaseMap(params: {
     ctx.imageSmoothingQuality = 'high';
     const [rx, ry, rw, rh] = geo.reliefRect;
 
-    if (style === 'pastel_relief') {
+    if (style === 'imperial') {
+      // Multi-pass sculpted imperial folio relief: deep valley shadows + warm golden ridge lift
+      ctx.globalAlpha = darkMode ? 0.52 : 0.68;
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.drawImage(reliefImg, rx, ry, rw, rh);
+
+      ctx.globalAlpha = darkMode ? 0.22 : 0.3;
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.drawImage(reliefImg, rx - 1.4, ry - 1.4, rw, rh);
+
+      if (!darkMode) {
+        ctx.globalAlpha = 0.14;
+        ctx.globalCompositeOperation = 'overlay';
+        ctx.drawImage(reliefImg, rx, ry, rw, rh);
+      }
+    } else if (style === 'warroom') {
+      // High-contrast operational topographic relief sculpt
+      ctx.globalAlpha = 0.72;
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.drawImage(reliefImg, rx, ry, rw, rh);
+
+      ctx.globalAlpha = 0.24;
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.drawImage(reliefImg, rx - 1.2, ry - 1.2, rw, rh);
+
+      ctx.globalAlpha = 0.18;
+      ctx.globalCompositeOperation = 'overlay';
+      ctx.drawImage(reliefImg, rx, ry, rw, rh);
+    } else if (style === 'satellite_ops') {
+      ctx.globalAlpha = 0.7;
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.drawImage(reliefImg, rx, ry, rw, rh);
+
+      ctx.globalAlpha = 0.24;
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.drawImage(reliefImg, rx - 1.2, ry - 1.2, rw, rh);
+
+      ctx.globalAlpha = 0.16;
+      ctx.globalCompositeOperation = 'overlay';
+      ctx.drawImage(reliefImg, rx, ry, rw, rh);
+    } else if (style === 'pastel_relief') {
       // Pass A: crisp shadow valleys (multiply)
       ctx.globalAlpha = 0.62;
       ctx.globalCompositeOperation = 'multiply';
@@ -610,7 +1120,15 @@ export function getBakedBaseMap(params: {
     ctx.globalAlpha = 1;
     const edgeFeather = 80;
     const landTone =
-      style === 'pastel_relief'
+      style === 'imperial'
+        ? darkMode
+          ? 'rgba(38, 35, 29, 0.90)'
+          : 'rgba(229, 211, 176, 0.84)'
+        : style === 'warroom'
+        ? 'rgba(38, 45, 42, 0.92)'
+        : style === 'satellite_ops'
+        ? 'rgba(76, 86, 59, 0.72)'
+        : style === 'pastel_relief'
         ? 'rgba(54, 65, 71, 0.9)'
         : darkMode
         ? 'rgba(34, 41, 51, 0.92)'
@@ -651,7 +1169,64 @@ export function getBakedBaseMap(params: {
   // 5. Mountain Range Brushwork & Topographic Contour Accents
   if (style !== 'maritime') {
     ctx.save();
-    if (style === 'pastel_relief') {
+    if (style === 'imperial') {
+      // Engraved sepia-umber shadow brushwork + fine highland contour strokes
+      ctx.fillStyle = darkMode ? 'rgba(14, 11, 8, 0.44)' : 'rgba(116, 84, 50, 0.25)';
+      for (const r of geo.ranges) {
+        ctx.fill(r.path);
+      }
+      // Subtle warm sunlit northwest ridge highlight
+      ctx.save();
+      ctx.translate(-1.2, -1.2);
+      ctx.strokeStyle = darkMode ? 'rgba(218, 190, 134, 0.16)' : 'rgba(255, 246, 222, 0.34)';
+      ctx.lineWidth = 1.4;
+      for (const r of geo.ranges) {
+        ctx.stroke(r.path);
+      }
+      ctx.restore();
+
+      // Fine sepia highland contour ink
+      ctx.strokeStyle = darkMode ? 'rgba(196, 170, 122, 0.24)' : 'rgba(92, 62, 34, 0.32)';
+      ctx.lineWidth = 1.05;
+      for (const r of geo.ranges) {
+        ctx.stroke(r.path);
+      }
+      ctx.strokeStyle = darkMode ? 'rgba(196, 170, 122, 0.14)' : 'rgba(92, 62, 34, 0.18)';
+      ctx.lineWidth = 0.7;
+      ctx.setLineDash([3, 2.5]);
+      for (const r of geo.ranges) {
+        ctx.stroke(r.path);
+      }
+      ctx.setLineDash([]);
+    } else if (style === 'warroom') {
+      // Deep mountain shadow + crisp pale brass operational contour accents
+      ctx.fillStyle = 'rgba(10, 14, 18, 0.34)';
+      for (const r of geo.ranges) {
+        ctx.fill(r.path);
+      }
+      ctx.strokeStyle = 'rgba(218, 194, 142, 0.24)';
+      ctx.lineWidth = 1.35;
+      ctx.setLineDash([5, 3]);
+      for (const r of geo.ranges) {
+        ctx.stroke(r.path);
+      }
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(218, 194, 142, 0.12)';
+      ctx.lineWidth = 0.75;
+      for (const r of geo.ranges) {
+        ctx.stroke(r.path);
+      }
+    } else if (style === 'satellite_ops') {
+      ctx.fillStyle = 'rgba(22, 20, 16, 0.24)';
+      for (const r of geo.ranges) {
+        ctx.fill(r.path);
+      }
+      ctx.strokeStyle = 'rgba(220, 214, 198, 0.16)';
+      ctx.lineWidth = 0.95;
+      for (const r of geo.ranges) {
+        ctx.stroke(r.path);
+      }
+    } else if (style === 'pastel_relief') {
       // Soft multi-step elevation rings around mountain ranges so height reads instantly
       ctx.fillStyle = 'rgba(196, 178, 172, 0.11)';
       for (const r of geo.ranges) {
@@ -695,7 +1270,19 @@ export function getBakedBaseMap(params: {
 
   // 6. Inland Seas & Lakes (always rendered so Caspian Sea, Aral Sea, Lake Chad, Victoria stay water)
   ctx.save();
-  if (style === 'pastel_relief') {
+  if (style === 'imperial') {
+    ctx.fillStyle = darkMode ? '#1b303d' : '#4a7b90';
+    ctx.strokeStyle = darkMode ? '#4e839c' : '#2e5568';
+    ctx.lineWidth = 0.95;
+  } else if (style === 'warroom') {
+    ctx.fillStyle = '#0f1d2b';
+    ctx.strokeStyle = '#3a6e8c';
+    ctx.lineWidth = 1.0;
+  } else if (style === 'satellite_ops') {
+    ctx.fillStyle = '#142c40';
+    ctx.strokeStyle = '#4b809e';
+    ctx.lineWidth = 0.95;
+  } else if (style === 'pastel_relief') {
     ctx.fillStyle = '#203142';
     ctx.strokeStyle = '#6d9ab2';
     ctx.lineWidth = 0.9;
@@ -725,77 +1312,206 @@ export function getBakedBaseMap(params: {
   ctx.restore();
 
   // 7. Rivers (seamless 50m network across Europe, Steppe, Nile, Tigris-Euphrates & Sahel)
-  if (showHydro || style === 'biome' || style === 'gallery' || style === 'pastel_relief') {
+  if (
+    showHydro ||
+    style === 'biome' ||
+    style === 'gallery' ||
+    style === 'pastel_relief' ||
+    style === 'imperial' ||
+    style === 'warroom' ||
+    style === 'satellite_ops'
+  ) {
     ctx.save();
-    ctx.strokeStyle =
-      style === 'pastel_relief'
-        ? '#7ca8be'
-        : darkMode
-        ? style === 'biome'
-          ? '#4f85a8'
-          : '#3d6684'
-        : style === 'biome'
-        ? '#3f7ea3'
-        : style === 'resource'
-        ? '#4c7088'
-        : style === 'gallery'
-        ? '#6b8ea1'
-        : '#628092';
-    ctx.lineWidth = style === 'biome' || style === 'pastel_relief' ? 1.25 : 0.95;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    for (const rv of geo.rivers) {
-      ctx.stroke(rv);
+    if (style === 'imperial') {
+      // Soft illuminated bank halo + antique cobalt-teal ink river network
+      ctx.strokeStyle = darkMode ? 'rgba(28, 48, 60, 0.45)' : 'rgba(246, 236, 212, 0.36)';
+      ctx.lineWidth = 2.15;
+      for (const rv of geo.rivers) {
+        ctx.stroke(rv);
+      }
+      ctx.strokeStyle = darkMode ? '#4e849e' : '#3f6f85';
+      ctx.lineWidth = 1.15;
+      for (const rv of geo.rivers) {
+        ctx.stroke(rv);
+      }
+    } else if (style === 'warroom') {
+      // Glowing muted steel-cyan hydrological channels
+      ctx.strokeStyle = 'rgba(58, 110, 140, 0.28)';
+      ctx.lineWidth = 2.5;
+      for (const rv of geo.rivers) {
+        ctx.stroke(rv);
+      }
+      ctx.strokeStyle = '#3a6e8c';
+      ctx.lineWidth = 1.1;
+      for (const rv of geo.rivers) {
+        ctx.stroke(rv);
+      }
+    } else if (style === 'satellite_ops') {
+      ctx.strokeStyle = '#3f7ea2';
+      ctx.lineWidth = 1.15;
+      for (const rv of geo.rivers) {
+        ctx.stroke(rv);
+      }
+    } else {
+      ctx.strokeStyle =
+        style === 'pastel_relief'
+          ? '#7ca8be'
+          : darkMode
+          ? style === 'biome'
+            ? '#4f85a8'
+            : '#3d6684'
+          : style === 'biome'
+          ? '#3f7ea3'
+          : style === 'resource'
+          ? '#4c7088'
+          : style === 'gallery'
+          ? '#6b8ea1'
+          : '#628092';
+      ctx.lineWidth = style === 'biome' || style === 'pastel_relief' ? 1.25 : 0.95;
+      for (const rv of geo.rivers) {
+        ctx.stroke(rv);
+      }
     }
     ctx.restore();
   }
 
   // 8. International Borders
-  if (showWorldBorders || style === 'gallery' || style === 'resource' || style === 'pastel_relief') {
+  if (
+    showWorldBorders ||
+    style === 'gallery' ||
+    style === 'resource' ||
+    style === 'pastel_relief' ||
+    style === 'imperial' ||
+    style === 'warroom' ||
+    style === 'satellite_ops'
+  ) {
     ctx.save();
-    ctx.strokeStyle =
-      style === 'pastel_relief'
-        ? 'rgba(208, 198, 214, 0.28)'
-        : darkMode
-        ? 'rgba(186, 208, 232, 0.2)'
-        : style === 'resource'
-        ? 'rgba(218, 224, 232, 0.22)'
-        : style === 'biome'
-        ? 'rgba(66, 62, 52, 0.26)'
-        : 'rgba(78, 68, 54, 0.3)';
-    ctx.lineWidth = 0.95;
-    ctx.setLineDash([5, 4]);
-    for (const b of geo.worldB) {
-      ctx.stroke(b);
+    if (style === 'imperial') {
+      // Subtle antique border-wash + crisp historical dotted sepia boundaries
+      ctx.strokeStyle = darkMode ? 'rgba(182, 148, 96, 0.08)' : 'rgba(138, 92, 52, 0.09)';
+      ctx.lineWidth = 3.2;
+      for (const b of geo.worldB) {
+        ctx.stroke(b);
+      }
+      ctx.strokeStyle = darkMode ? 'rgba(210, 186, 144, 0.30)' : 'rgba(72, 48, 28, 0.36)';
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([2.2, 3.0]);
+      for (const b of geo.worldB) {
+        ctx.stroke(b);
+      }
+      ctx.setLineDash([]);
+    } else if (style === 'warroom') {
+      ctx.strokeStyle = 'rgba(212, 196, 158, 0.26)';
+      ctx.lineWidth = 1.0;
+      ctx.setLineDash([6, 4]);
+      for (const b of geo.worldB) {
+        ctx.stroke(b);
+      }
+      ctx.setLineDash([]);
+    } else if (style === 'satellite_ops') {
+      ctx.strokeStyle = 'rgba(220, 228, 236, 0.24)';
+      ctx.lineWidth = 0.95;
+      ctx.setLineDash([5, 4]);
+      for (const b of geo.worldB) {
+        ctx.stroke(b);
+      }
+      ctx.setLineDash([]);
+    } else {
+      ctx.strokeStyle =
+        style === 'pastel_relief'
+          ? 'rgba(208, 198, 214, 0.28)'
+          : darkMode
+          ? 'rgba(186, 208, 232, 0.2)'
+          : style === 'resource'
+          ? 'rgba(218, 224, 232, 0.22)'
+          : style === 'biome'
+          ? 'rgba(66, 62, 52, 0.26)'
+          : 'rgba(78, 68, 54, 0.3)';
+      ctx.lineWidth = 0.95;
+      ctx.setLineDash([5, 4]);
+      for (const b of geo.worldB) {
+        ctx.stroke(b);
+      }
+      ctx.setLineDash([]);
     }
-    ctx.setLineDash([]);
     ctx.restore();
   }
 
   // 9. Unified Crisp Coastlines (identical color & stroke weight for world + Med so ZERO contrast jump!)
   ctx.save();
-  ctx.strokeStyle =
-    style === 'pastel_relief'
-      ? '#8da6b8'
-      : darkMode
-      ? style === 'maritime'
-        ? '#7c9ab4'
-        : style === 'gallery'
-        ? '#8e8473'
-        : style === 'biome'
-        ? '#6b8278'
-        : '#647b92'
-      : style === 'resource'
-      ? '#7c8d9c'
-      : style === 'maritime'
-      ? '#55636b'
-      : style === 'biome'
-      ? '#5b6c5c'
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  if (style === 'imperial') {
+    // Double-engraved coastline: warm hand-tinted inner shore bevel + cream inner highlight + dark burnt-umber ink
+    ctx.save();
+    ctx.clip(geo.worldCombined);
+    ctx.strokeStyle = darkMode ? 'rgba(14, 11, 8, 0.34)' : 'rgba(136, 98, 58, 0.16)';
+    ctx.lineWidth = 6.5;
+    ctx.stroke(geo.worldCombined);
+    ctx.strokeStyle = darkMode ? 'rgba(206, 182, 134, 0.26)' : 'rgba(252, 245, 228, 0.65)';
+    ctx.lineWidth = 2.6;
+    ctx.stroke(geo.worldCombined);
+    ctx.restore();
+
+    ctx.strokeStyle = darkMode ? '#9a8768' : '#4a3723';
+    ctx.lineWidth = 1.25;
+    ctx.stroke(geo.worldCombined);
+  } else if (style === 'warroom') {
+    // Subtle dark inner command-cloth bevel + razor-sharp cyan-steel coastal outline
+    ctx.save();
+    ctx.clip(geo.worldCombined);
+    ctx.strokeStyle = 'rgba(7, 13, 20, 0.45)';
+    ctx.lineWidth = 3.6;
+    ctx.stroke(geo.worldCombined);
+    ctx.restore();
+
+    ctx.strokeStyle = '#7fa6bd';
+    ctx.lineWidth = 1.2;
+    ctx.stroke(geo.worldCombined);
+  } else if (style === 'satellite_ops') {
+    ctx.strokeStyle = '#7aa4b8';
+    ctx.lineWidth = 1.05;
+    ctx.stroke(geo.worldCombined);
+  } else if (style === 'gallery' || style === 'biome') {
+    // Crisp double-tone coastal shelf stroke so coastlines read with sharper definition
+    ctx.save();
+    ctx.clip(geo.worldCombined);
+    ctx.strokeStyle = darkMode
+      ? 'rgba(182, 206, 218, 0.18)'
       : style === 'gallery'
-      ? '#83725a'
-      : '#746c60';
-  ctx.lineWidth = style === 'pastel_relief' ? 1.15 : 1.0;
-  ctx.stroke(geo.worldCombined);
+      ? 'rgba(255, 250, 238, 0.46)'
+      : 'rgba(232, 240, 218, 0.30)';
+    ctx.lineWidth = 2.4;
+    ctx.stroke(geo.worldCombined);
+    ctx.restore();
+
+    ctx.strokeStyle = darkMode
+      ? style === 'gallery'
+        ? '#948a78'
+        : '#738b80'
+      : style === 'gallery'
+      ? '#6d5c45'
+      : '#4a5c4c';
+    ctx.lineWidth = 1.15;
+    ctx.stroke(geo.worldCombined);
+  } else {
+    ctx.strokeStyle =
+      style === 'pastel_relief'
+        ? '#8da6b8'
+        : darkMode
+        ? style === 'maritime'
+          ? '#7c9ab4'
+          : '#647b92'
+        : style === 'resource'
+        ? '#7c8d9c'
+        : style === 'maritime'
+        ? '#55636b'
+        : '#746c60';
+    ctx.lineWidth = style === 'pastel_relief' ? 1.15 : 1.0;
+    ctx.stroke(geo.worldCombined);
+  }
   ctx.restore();
 
   ctx.restore();
@@ -818,3 +1534,497 @@ export function getBakedBaseMap(params: {
     height: targetH,
   };
 }
+
+// --- High-Zoom Native-DPI Cartographic Art Detail Pass ---
+
+let cachedMicroPaperLight: HTMLCanvasElement | null = null;
+let cachedMicroPaperDark: HTMLCanvasElement | null = null;
+let rippleScratchCanvas: HTMLCanvasElement | null = null;
+
+function getMicroPaperGrainTile(isDark: boolean): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  if (isDark && cachedMicroPaperDark) return cachedMicroPaperDark;
+  if (!isDark && cachedMicroPaperLight) return cachedMicroPaperLight;
+
+  const size = 256;
+  const tile = document.createElement('canvas');
+  tile.width = size;
+  tile.height = size;
+  const tctx = tile.getContext('2d');
+  if (!tctx) return null;
+
+  let seed = isDark ? 9137 : 6421;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  // Fine horizontal & vertical rag-paper / woven-linen micro fibers
+  tctx.lineWidth = 0.65;
+  for (let i = 0; i < 420; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 3 + rand() * 9;
+    const horiz = rand() > 0.42;
+    const bright = rand() > 0.5;
+    tctx.strokeStyle = isDark
+      ? bright
+        ? 'rgba(218, 228, 240, 0.14)'
+        : 'rgba(6, 10, 16, 0.22)'
+      : bright
+      ? 'rgba(255, 250, 238, 0.18)'
+      : 'rgba(84, 62, 38, 0.15)';
+    tctx.beginPath();
+    tctx.moveTo(x, y);
+    tctx.lineTo(x + (horiz ? len : (rand() - 0.5) * 2), y + (horiz ? (rand() - 0.5) * 1.5 : len));
+    tctx.stroke();
+  }
+
+  // Fine mineral paper grain stipple
+  for (let i = 0; i < 1600; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = rand() < 0.78 ? 0.75 : 1.15;
+    tctx.fillStyle = isDark
+      ? rand() > 0.48
+        ? 'rgba(220, 230, 242, 0.10)'
+        : 'rgba(5, 8, 14, 0.16)'
+      : rand() > 0.45
+      ? 'rgba(255, 252, 244, 0.14)'
+      : 'rgba(72, 52, 32, 0.13)';
+    tctx.fillRect(x, y, r, r);
+  }
+
+  if (isDark) cachedMicroPaperDark = tile;
+  else cachedMicroPaperLight = tile;
+  return tile;
+}
+
+function getRippleScratchCanvas(w: number, h: number): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const cw = Math.max(1, Math.ceil(w));
+  const ch = Math.max(1, Math.ceil(h));
+  if (!rippleScratchCanvas) {
+    rippleScratchCanvas = document.createElement('canvas');
+  }
+  if (rippleScratchCanvas.width !== cw || rippleScratchCanvas.height !== ch) {
+    rippleScratchCanvas.width = cw;
+    rippleScratchCanvas.height = ch;
+  }
+  return rippleScratchCanvas;
+}
+
+function smoothstep01(x: number): number {
+  const c = Math.max(0, Math.min(1, x));
+  return c * c * (3 - 2 * c);
+}
+
+/**
+ * Crisp native-DPI screen-space detail pass for zoomed-in art maps (cam.k >= 1.5).
+ * Smoothly fades in from k=1.5 to k=3.5 with zero pop-in:
+ *  1) World-anchored 1:1 DPI micro paper/linen grain so magnified art maps stay tactile, never blurry.
+ *  2) Razor-sharp seaward micro coastal wave ripples masked cleanly outside land.
+ *  3) High-zoom relief micro-hachures & sunlit ridge highlights clipped to land (k >= 2.2).
+ *  4) Crisp fine-vector coastlines (landFine, land, worldCombined), lakes & rivers in style-matched ink.
+ */
+export function drawHighZoomArtDetailOverlay(
+  ctx: CanvasRenderingContext2D,
+  mapStyle: MapStyleId,
+  darkMode: boolean,
+  cam: { x: number; y: number; k: number },
+  width: number,
+  height: number,
+  compiledGeo: CompiledGeoData
+): void {
+  if (cam.k < 1.5 || width <= 0 || height <= 0) return;
+
+  const fade = smoothstep01((cam.k - 1.5) / 2.0);
+  if (fade <= 0.005) return;
+
+  const isDark = isDarkMapStyle(mapStyle, darkMode);
+  const invK = 1 / cam.k;
+  const tx = width / 2 - cam.x * cam.k;
+  const ty = height / 2 - cam.y * cam.k;
+
+  // --- 1. Zoom-Sharp Screen-Space Cartographic Micro-Texture (World-Anchored 1:1 DPI) ---
+  if (mapStyle !== 'satellite_ops') {
+    let texSource: HTMLImageElement | HTMLCanvasElement | null = null;
+    let patScale = 1;
+    let compositeOp: GlobalCompositeOperation = isDark ? 'overlay' : 'multiply';
+    let grainAlpha = 0.1;
+
+    if (mapStyle === 'imperial') {
+      texSource = artTextures.parchment || getMicroPaperGrainTile(isDark);
+      patScale = artTextures.parchment ? 0.5 : 1;
+      compositeOp = isDark ? 'soft-light' : 'multiply';
+      grainAlpha = isDark ? 0.13 : 0.14;
+    } else if (mapStyle === 'warroom') {
+      texSource = artTextures.warroom || getMicroPaperGrainTile(true);
+      patScale = artTextures.warroom ? 0.45 : 1;
+      compositeOp = 'overlay';
+      grainAlpha = 0.13;
+    } else if (mapStyle === 'gallery') {
+      texSource = artTextures.parchment || getMicroPaperGrainTile(isDark);
+      patScale = artTextures.parchment ? 0.52 : 1;
+      compositeOp = isDark ? 'soft-light' : 'multiply';
+      grainAlpha = isDark ? 0.1 : 0.12;
+    } else if (mapStyle === 'maritime') {
+      texSource = artTextures.parchment || getMicroPaperGrainTile(isDark);
+      patScale = artTextures.parchment ? 0.55 : 1;
+      compositeOp = isDark ? 'soft-light' : 'multiply';
+      grainAlpha = isDark ? 0.085 : 0.09;
+    } else {
+      texSource = getMicroPaperGrainTile(isDark);
+      patScale = 1;
+      compositeOp = isDark ? 'overlay' : 'multiply';
+      grainAlpha = mapStyle === 'pastel_relief' ? 0.11 : 0.09;
+    }
+
+    if (texSource) {
+      const pat = ctx.createPattern(texSource, 'repeat');
+      if (pat) {
+        const tileW =
+          'naturalWidth' in texSource
+            ? Math.max(64, texSource.naturalWidth * patScale)
+            : texSource.width * patScale;
+        const tileH =
+          'naturalHeight' in texSource
+            ? Math.max(64, texSource.naturalHeight * patScale)
+            : texSource.height * patScale;
+        const ox = ((tx % tileW) + tileW) % tileW;
+        const oy = ((ty % tileH) + tileH) % tileH;
+
+        ctx.save();
+        ctx.globalCompositeOperation = compositeOp;
+        ctx.globalAlpha = grainAlpha * fade;
+        if (typeof DOMMatrix !== 'undefined' && typeof pat.setTransform === 'function') {
+          pat.setTransform(new DOMMatrix().translate(ox, oy).scale(patScale, patScale));
+          ctx.fillStyle = pat;
+          ctx.fillRect(0, 0, width, height);
+        } else {
+          ctx.translate(ox - tileW, oy - tileH);
+          ctx.scale(patScale, patScale);
+          ctx.fillStyle = pat;
+          ctx.fillRect(0, 0, (width + tileW * 2) / patScale, (height + tileH * 2) / patScale);
+        }
+        ctx.restore();
+      }
+    }
+  }
+
+  // --- 2. High-Zoom Seaward Micro Coastal Ripples (Native Screen Resolution) ---
+  if (
+    fade > 0.04 &&
+    (mapStyle === 'imperial' ||
+      mapStyle === 'gallery' ||
+      mapStyle === 'warroom' ||
+      mapStyle === 'maritime' ||
+      mapStyle === 'biome' ||
+      mapStyle === 'pastel_relief')
+  ) {
+    const scratch = getRippleScratchCanvas(width, height);
+    const rctx = scratch?.getContext('2d');
+    if (scratch && rctx) {
+      rctx.clearRect(0, 0, scratch.width, scratch.height);
+      rctx.save();
+      rctx.translate(tx, ty);
+      rctx.scale(cam.k, cam.k);
+      rctx.lineJoin = 'round';
+      rctx.lineCap = 'round';
+
+      let outerColor = 'rgba(38, 58, 66, 0.24)';
+      let innerColor = 'rgba(42, 60, 66, 0.40)';
+      if (mapStyle === 'imperial') {
+        outerColor = darkMode ? 'rgba(154, 206, 222, 0.20)' : 'rgba(34, 58, 66, 0.26)';
+        innerColor = darkMode ? 'rgba(176, 222, 236, 0.36)' : 'rgba(38, 56, 62, 0.44)';
+      } else if (mapStyle === 'warroom') {
+        outerColor = 'rgba(84, 162, 210, 0.22)';
+        innerColor = 'rgba(128, 208, 244, 0.38)';
+      } else if (mapStyle === 'gallery') {
+        outerColor = darkMode ? 'rgba(166, 198, 214, 0.16)' : 'rgba(92, 122, 134, 0.22)';
+        innerColor = darkMode ? 'rgba(196, 220, 232, 0.28)' : 'rgba(96, 124, 136, 0.34)';
+      } else if (mapStyle === 'biome') {
+        outerColor = darkMode ? 'rgba(122, 184, 196, 0.18)' : 'rgba(66, 126, 144, 0.20)';
+        innerColor = darkMode ? 'rgba(158, 212, 218, 0.28)' : 'rgba(54, 114, 134, 0.32)';
+      } else if (mapStyle === 'pastel_relief') {
+        outerColor = 'rgba(158, 192, 212, 0.16)';
+        innerColor = 'rgba(196, 216, 228, 0.26)';
+      } else if (mapStyle === 'maritime') {
+        outerColor = darkMode ? 'rgba(132, 174, 204, 0.18)' : 'rgba(92, 130, 152, 0.22)';
+        innerColor = darkMode ? 'rgba(162, 200, 226, 0.28)' : 'rgba(76, 112, 134, 0.34)';
+      }
+
+      // Outer micro-wave ring (~5px seaward, ~0.8px crisp stroke)
+      rctx.globalCompositeOperation = 'source-over';
+      rctx.strokeStyle = outerColor;
+      rctx.lineWidth = 10.6 * invK;
+      rctx.stroke(compiledGeo.worldCombined);
+      for (const fp of compiledGeo.landFine) rctx.stroke(fp);
+
+      rctx.globalCompositeOperation = 'destination-out';
+      rctx.strokeStyle = 'rgba(0, 0, 0, 1)';
+      rctx.lineWidth = 9.0 * invK;
+      rctx.stroke(compiledGeo.worldCombined);
+      for (const fp of compiledGeo.landFine) rctx.stroke(fp);
+
+      // Inner crisp coastal ripple (~2.4px seaward, ~0.75px crisp stroke)
+      rctx.globalCompositeOperation = 'source-over';
+      rctx.strokeStyle = innerColor;
+      rctx.lineWidth = 5.0 * invK;
+      rctx.stroke(compiledGeo.worldCombined);
+      for (const fp of compiledGeo.landFine) rctx.stroke(fp);
+
+      rctx.globalCompositeOperation = 'destination-out';
+      rctx.strokeStyle = 'rgba(0, 0, 0, 1)';
+      rctx.lineWidth = 3.5 * invK;
+      rctx.stroke(compiledGeo.worldCombined);
+      for (const fp of compiledGeo.landFine) rctx.stroke(fp);
+
+      // Mask interior land strictly out so ripples exist ONLY over sea
+      rctx.globalCompositeOperation = 'destination-out';
+      rctx.fillStyle = 'rgba(0, 0, 0, 1)';
+      rctx.fill(compiledGeo.worldCombined);
+      for (const fp of compiledGeo.landFine) rctx.fill(fp);
+      rctx.restore();
+
+      ctx.save();
+      ctx.globalAlpha = fade * 0.85;
+      ctx.drawImage(scratch, 0, 0, width, height);
+      ctx.restore();
+    }
+  }
+
+  // --- 3 & 4. World-Space Native-DPI Vector Detail Pass ---
+  ctx.save();
+  ctx.translate(tx, ty);
+  ctx.scale(cam.k, cam.k);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  // --- 3. High-Zoom Relief Micro-Hachures & Ridge Highlights (cam.k >= 2.2) ---
+  if (cam.k >= 2.2 && mapStyle !== 'maritime' && mapStyle !== 'satellite_ops' && compiledGeo.ranges.length > 0) {
+    const ridgeFade = smoothstep01((cam.k - 2.2) / 1.8);
+    if (ridgeFade > 0.01) {
+      ctx.save();
+      ctx.clip(compiledGeo.worldCombined);
+
+      const ridgeHighlight =
+        mapStyle === 'imperial'
+          ? darkMode
+            ? 'rgba(228, 200, 142, 0.24)'
+            : 'rgba(255, 248, 226, 0.42)'
+          : mapStyle === 'warroom'
+          ? 'rgba(224, 202, 152, 0.22)'
+          : mapStyle === 'pastel_relief'
+          ? 'rgba(230, 214, 206, 0.26)'
+          : isDark
+          ? 'rgba(208, 220, 232, 0.18)'
+          : 'rgba(255, 250, 236, 0.34)';
+
+      const ridgeShadow =
+        mapStyle === 'imperial'
+          ? darkMode
+            ? 'rgba(10, 8, 6, 0.42)'
+            : 'rgba(92, 62, 34, 0.28)'
+          : mapStyle === 'warroom'
+          ? 'rgba(8, 12, 18, 0.44)'
+          : isDark
+          ? 'rgba(8, 12, 18, 0.38)'
+          : 'rgba(86, 68, 48, 0.24)';
+
+      const contourInk =
+        mapStyle === 'imperial'
+          ? darkMode
+            ? 'rgba(204, 178, 128, 0.28)'
+            : 'rgba(88, 58, 30, 0.32)'
+          : mapStyle === 'warroom'
+          ? 'rgba(148, 202, 232, 0.26)'
+          : mapStyle === 'pastel_relief'
+          ? 'rgba(218, 202, 198, 0.26)'
+          : mapStyle === 'biome'
+          ? darkMode
+            ? 'rgba(154, 188, 166, 0.22)'
+            : 'rgba(78, 86, 58, 0.26)'
+          : isDark
+          ? 'rgba(188, 206, 224, 0.22)'
+          : 'rgba(94, 78, 58, 0.24)';
+
+      // Sunlit NW ridge crest
+      ctx.save();
+      ctx.globalAlpha = ridgeFade;
+      ctx.translate(-1.15 * invK, -1.15 * invK);
+      ctx.strokeStyle = ridgeHighlight;
+      ctx.lineWidth = 1.35 * invK;
+      for (const r of compiledGeo.ranges) ctx.stroke(r.path);
+      ctx.restore();
+
+      // Shaded SE slope edge
+      ctx.save();
+      ctx.globalAlpha = ridgeFade;
+      ctx.translate(1.25 * invK, 1.25 * invK);
+      ctx.strokeStyle = ridgeShadow;
+      ctx.lineWidth = 1.65 * invK;
+      for (const r of compiledGeo.ranges) ctx.stroke(r.path);
+      ctx.restore();
+
+      // Engraved cross-hatch hachure ticks along range contour
+      ctx.globalAlpha = ridgeFade * 0.72;
+      ctx.strokeStyle = contourInk;
+      ctx.lineWidth = 3.2 * invK;
+      ctx.setLineDash([1.3 * invK, 2.7 * invK]);
+      for (const r of compiledGeo.ranges) ctx.stroke(r.path);
+
+      // Fine solid elevation contour ring
+      ctx.globalAlpha = ridgeFade * 0.85;
+      ctx.lineWidth = 0.85 * invK;
+      ctx.setLineDash([]);
+      for (const r of compiledGeo.ranges) ctx.stroke(r.path);
+
+      // Stepped outer foothill contour dashes
+      ctx.globalAlpha = ridgeFade * 0.55;
+      ctx.lineWidth = 0.7 * invK;
+      ctx.setLineDash([4.2 * invK, 3.2 * invK]);
+      for (const r of compiledGeo.ranges) ctx.stroke(r.path);
+      ctx.setLineDash([]);
+
+      ctx.restore();
+    }
+  }
+
+  // --- 4. Crisp Fine-Vector Coastlines, Lakes & Rivers ---
+  // Inner shoreline bevel & engraved double-shoreline clipped to land
+  if (mapStyle !== 'satellite_ops') {
+    ctx.save();
+    ctx.clip(compiledGeo.worldCombined);
+    ctx.globalAlpha = fade;
+
+    const innerHighlight =
+      mapStyle === 'imperial'
+        ? darkMode
+          ? 'rgba(218, 192, 140, 0.24)'
+          : 'rgba(255, 248, 230, 0.52)'
+        : mapStyle === 'warroom'
+        ? 'rgba(118, 198, 236, 0.22)'
+        : mapStyle === 'gallery'
+        ? darkMode
+          ? 'rgba(192, 212, 224, 0.20)'
+          : 'rgba(255, 250, 238, 0.44)'
+        : mapStyle === 'biome'
+        ? darkMode
+          ? 'rgba(130, 192, 156, 0.22)'
+          : 'rgba(226, 242, 212, 0.34)'
+        : mapStyle === 'pastel_relief'
+        ? 'rgba(214, 224, 234, 0.22)'
+        : isDark
+        ? 'rgba(164, 196, 220, 0.16)'
+        : 'rgba(252, 248, 238, 0.30)';
+
+    ctx.strokeStyle = innerHighlight;
+    ctx.lineWidth = 2.2 * invK;
+    ctx.stroke(compiledGeo.worldCombined);
+    for (const fp of compiledGeo.landFine) ctx.stroke(fp);
+
+    if (mapStyle === 'imperial' || mapStyle === 'gallery') {
+      // Engraved inner double-shoreline rule
+      ctx.strokeStyle = darkMode ? 'rgba(200, 174, 128, 0.18)' : 'rgba(84, 56, 30, 0.22)';
+      ctx.lineWidth = 0.65 * invK;
+      ctx.setLineDash([2.8 * invK, 2.2 * invK]);
+      ctx.stroke(compiledGeo.worldCombined);
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
+  // Crisp native-DPI lakes & rivers
+  ctx.save();
+  ctx.globalAlpha = fade * (mapStyle === 'satellite_ops' ? 0.55 : 0.92);
+
+  const hydroColor =
+    mapStyle === 'imperial'
+      ? darkMode
+        ? '#5894b0'
+        : '#36687f'
+      : mapStyle === 'warroom'
+      ? '#4d8fb5'
+      : mapStyle === 'biome'
+      ? darkMode
+        ? '#5694b8'
+        : '#35779c'
+      : mapStyle === 'pastel_relief'
+      ? '#88b6cc'
+      : mapStyle === 'gallery'
+      ? darkMode
+        ? '#5484a0'
+        : '#5c8499'
+      : mapStyle === 'satellite_ops'
+      ? 'rgba(126, 188, 218, 0.6)'
+      : isDark
+      ? '#4e7ea0'
+      : '#53768a';
+
+  const bankGlow =
+    mapStyle === 'imperial'
+      ? darkMode
+        ? 'rgba(24, 44, 56, 0.32)'
+        : 'rgba(248, 238, 214, 0.38)'
+      : mapStyle === 'warroom'
+      ? 'rgba(72, 138, 178, 0.22)'
+      : null;
+
+  if (bankGlow) {
+    ctx.strokeStyle = bankGlow;
+    ctx.lineWidth = 2.15 * invK;
+    for (const rv of compiledGeo.rivers) ctx.stroke(rv);
+  }
+
+  ctx.strokeStyle = hydroColor;
+  ctx.lineWidth = 0.9 * invK;
+  for (const lk of compiledGeo.lakes) ctx.stroke(lk);
+
+  ctx.lineWidth = (mapStyle === 'imperial' || mapStyle === 'biome' ? 1.15 : 0.95) * invK;
+  for (const rv of compiledGeo.rivers) ctx.stroke(rv);
+  ctx.restore();
+
+  // Crisp native-DPI fine coastlines (landFine, land, worldCombined)
+  ctx.save();
+  ctx.globalAlpha = fade * (mapStyle === 'satellite_ops' ? 0.52 : 0.96);
+
+  const coastInk =
+    mapStyle === 'imperial'
+      ? darkMode
+        ? '#c2a87e'
+        : '#44301c'
+      : mapStyle === 'warroom'
+      ? '#8cc0de'
+      : mapStyle === 'gallery'
+      ? darkMode
+        ? '#a49884'
+        : '#65533d'
+      : mapStyle === 'biome'
+      ? darkMode
+        ? '#7ca892'
+        : '#3a5743'
+      : mapStyle === 'pastel_relief'
+      ? '#9db9cc'
+      : mapStyle === 'maritime'
+      ? darkMode
+        ? '#8cb0cc'
+        : '#445660'
+      : mapStyle === 'resource'
+      ? '#8ea4b6'
+      : mapStyle === 'satellite_ops'
+      ? 'rgba(232, 222, 196, 0.48)'
+      : isDark
+      ? '#7c98b2'
+      : '#595043';
+
+  ctx.strokeStyle = coastInk;
+  ctx.lineWidth = (mapStyle === 'imperial' || mapStyle === 'warroom' ? 1.25 : 1.05) * invK;
+  ctx.stroke(compiledGeo.worldCombined);
+  for (const p of compiledGeo.land) ctx.stroke(p);
+  for (const fp of compiledGeo.landFine) ctx.stroke(fp);
+  ctx.restore();
+
+  ctx.restore();
+}
+

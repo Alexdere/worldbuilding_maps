@@ -20,7 +20,9 @@ import {
   UNIT_TYPE_LABELS,
 } from '../../data/seedWorld';
 import { getEntityEdges, RELATION_META, resolveEntityLabel } from '../../engine/graph';
+import { findEntityLineage } from '../../engine/identity';
 import {
+  evaluateLocalPlanReadiness,
   LOCAL_TEMPLATE_META,
   templateForNodeCategory,
 } from '../../engine/localPlans';
@@ -39,6 +41,7 @@ import type {
   GraphEdge,
   GroupKind,
   LocalForcePosture,
+  LocalPlan,
   LocalPlanTemplateId,
   MapLine,
   MapNode,
@@ -55,6 +58,8 @@ import { formatCoord, polylineKm } from '../../utils/geo';
 
 interface EntityInspectorProps {
   age: AgeEra;
+  allAges?: AgeEra[];
+  localPlans?: Record<string, LocalPlan>;
   selection: SelectionTarget;
   onClose: () => void;
   onSelect: (sel: SelectionTarget) => void;
@@ -84,6 +89,9 @@ interface EntityInspectorProps {
   ) => void;
   onOpenGrowthTuner: () => void;
   onFlyTo: (lon: number, lat: number, zoom: number) => void;
+  onSwitchAge?: (ageId: string) => void;
+  onPropagateAcrossAges?: (kind: 'node' | 'unit', entityId: string) => void;
+  onOpenCanonWorkbench?: (tab?: 'dedupe' | 'graph' | 'diff' | 'lint') => void;
 }
 
 const inputCls =
@@ -114,6 +122,8 @@ const QUICK_PLAN_TEMPLATES: Array<{ id: LocalPlanTemplateId; short: string }> = 
 
 export const EntityInspector: React.FC<EntityInspectorProps> = ({
   age,
+  allAges,
+  localPlans,
   selection,
   onClose,
   onSelect,
@@ -138,6 +148,9 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
   onCreateLocalPlan,
   onOpenGrowthTuner,
   onFlyTo,
+  onSwitchAge,
+  onPropagateAcrossAges,
+  onOpenCanonWorkbench,
 }) => {
   const [inspectorTab, setInspectorTab] = useState<'details' | 'engine' | 'review'>('details');
 
@@ -185,13 +198,29 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
     ? computeNodeMetrics(node, age.meta.year, age.growth || DEFAULT_GROWTH_CONFIG)
     : null;
 
+  const nodePlanReadiness =
+    node?.localPlanId && localPlans?.[node.localPlanId]
+      ? evaluateLocalPlanReadiness(localPlans[node.localPlanId])
+      : null;
+
+  const lineageHits =
+    allAges && allAges.length > 1
+      ? node
+        ? findEntityLineage(allAges, 'node', node)
+        : unit
+          ? findEntityLineage(allAges, 'unit', unit)
+          : group
+            ? findEntityLineage(allAges, 'group', group)
+            : []
+      : [];
+
   const groupSummary = group ? computeGroupSummary(group, age) : null;
   const frontAnalysis = coupledFront
     ? analyzeCoupledFront(coupledFront, age.nodes, age.units)
     : null;
 
   return (
-    <aside className="glass-panel absolute top-16 right-3 bottom-4 z-20 flex w-[312px] flex-col overflow-hidden rounded-2xl text-[#2c2f33]">
+    <aside className="glass-panel absolute top-16 right-3 bottom-4 z-20 flex w-[312px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl text-[#2c2f33]">
       {/* Header */}
       <div className="flex items-start justify-between border-b border-[#2c2f33]/10 px-4 py-3">
         <div className="min-w-0 pr-2">
@@ -423,7 +452,82 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                   )}
                 </div>
               )}
+              {onOpenCanonWorkbench && (
+                <button
+                  type="button"
+                  onClick={() => onOpenCanonWorkbench('graph')}
+                  className="w-full rounded-xl border border-[#8c7042]/28 bg-[#fbf9f4] px-2.5 py-1.5 text-[11px] font-medium text-[#6e542a] hover:bg-[#f2ebdc] transition-colors"
+                >
+                  Open Graph &amp; Choke-Point Workbench
+                </button>
+              )}
             </div>
+
+            {/* Cross-Age Canonical Identity & Lineage */}
+            {(node || unit || group) && (
+              <div className="rounded-xl border border-[#2c2f33]/12 bg-[#fbf9f4] p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#272a2e]">
+                    Cross-Age Lineage ({lineageHits.length || 1} Era{lineageHits.length === 1 ? '' : 's'})
+                  </span>
+                  {activeEntity.canonicalId && (
+                    <span className="font-mono-num truncate max-w-[130px] text-[9.5px] text-[#7b6137]" title={activeEntity.canonicalId}>
+                      {activeEntity.canonicalId}
+                    </span>
+                  )}
+                </div>
+                {activeEntity.aliases && activeEntity.aliases.length > 0 && (
+                  <div className="text-[10.5px] text-[#5f6367]">
+                    Aliases: <span className="font-medium text-[#2c2f33]">{activeEntity.aliases.join(', ')}</span>
+                  </div>
+                )}
+                {lineageHits.length > 1 ? (
+                  <div className="space-y-1 max-h-36 overflow-y-auto pr-0.5">
+                    {lineageHits.map((hit) => {
+                      const isCurrent = hit.ageId === age.id;
+                      return (
+                        <button
+                          key={`${hit.ageId}-${hit.entityId}`}
+                          type="button"
+                          onClick={() => {
+                            if (!isCurrent && onSwitchAge) onSwitchAge(hit.ageId);
+                            onFlyTo(hit.lon, hit.lat, 8);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-lg px-2 py-1 text-left text-[11px] transition-colors ${
+                            isCurrent
+                              ? 'bg-[#8c7042]/16 font-semibold text-[#4e3b1c]'
+                              : 'bg-[#f4f1ea] text-[#3a3e42] hover:bg-[#eae3d4]'
+                          }`}
+                        >
+                          <span className="truncate">
+                            <span className="font-mono-num text-[10px] mr-1.5 text-[#7b6137]">Y{hit.year}</span>
+                            {hit.name}
+                          </span>
+                          <span className="text-[9.5px] uppercase text-[#6c7074] shrink-0 ml-1">
+                            {isCurrent ? 'Current' : hit.matchConfidence}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-[10.5px] text-[#6c7074]">
+                    Only detected in this Age so far.
+                  </p>
+                )}
+                {(node || unit) && onPropagateAcrossAges && lineageHits.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onPropagateAcrossAges(node ? 'node' : 'unit', (node || unit)!.id)
+                    }
+                    className="w-full rounded-lg bg-[#2c2f33] px-2.5 py-1.5 text-[11px] font-medium text-[#fbf9f4] hover:bg-[#3d4147] transition-colors"
+                  >
+                    Propagate Edits to Other Ages
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         ) : inspectorTab === 'review' ? (
           <div className="space-y-4">
@@ -533,7 +637,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                     if (unit) onSaveUnitToCatalog(unit);
                     else if (node) onSaveNodeToCatalog(node);
                   }}
-                  className="flex w-full items-center justify-center gap-1.5 border border-[#2c2f33]/18 bg-[#ebe7dd] py-2 text-xs font-medium text-[#7b6137] hover:bg-[#2c2720]"
+                  className="flex w-full items-center justify-center gap-1.5 border border-[#2c2f33]/18 bg-[#ebe7dd] py-2 text-xs font-medium text-[#7b6137] hover:bg-[#e5e0d4] transition-colors"
                 >
                   <BookmarkPlus className="h-3.5 w-3.5" />
                   Save Blueprint to Catalog
@@ -550,10 +654,10 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                 onClick={() => setInspectorTab('review')}
                 className="flex w-full items-center justify-between border border-[#e5a84b]/40 bg-[#e5a84b]/10 px-3 py-2 text-left text-xs"
               >
-                <span style={{ color: REVIEW_STATUS_META[currentStatus].color }}>
+                <span className="font-medium" style={{ color: REVIEW_STATUS_META[currentStatus].color }}>
                   {REVIEW_STATUS_META[currentStatus].label}
                 </span>
-                <span className="text-[11px] text-[#c7baa4] underline">Edit flag</span>
+                <span className="text-[11px] font-medium text-[#7b6137] underline">Edit flag</span>
               </button>
             )}
 
@@ -703,7 +807,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                         key={km}
                         type="button"
                         onClick={() => onUpdateUnit(unit.id, { rangeKm: km, showRing: true }, true)}
-                        className="flex-1 border border-[#2c2f33]/12 bg-[#fbf9f4] py-1 text-[11px] font-mono-num text-[#b8ab96] hover:border-[#8c7042]/50 hover:text-white"
+                        className="flex-1 border border-[#2c2f33]/12 bg-[#fbf9f4] py-1 text-[11px] font-mono-num text-[#5f6367] hover:border-[#8c7042]/50 hover:bg-[#ebe7dd] hover:text-[#232629] transition-colors"
                       >
                         {km}km
                       </button>
@@ -760,14 +864,38 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                           : `Sketch a detailed FOB, fortress, port, airfield, or custom layout. Default starter: ${defaultLabel}.`}
                       </p>
                       {node.localPlanId ? (
-                        <button
-                          type="button"
-                          onClick={() => onOpenLocalPlan(node.localPlanId!)}
-                          className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#2c2f33] px-3 py-2 text-xs font-semibold text-[#fbf9f4] hover:bg-[#3c4045] transition-colors"
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                          Open Local Plan Studio
-                        </button>
+                        <div className="space-y-2">
+                          {nodePlanReadiness && (
+                            <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-[#8c7042]/22 bg-[#fbf9f4] p-2 text-center">
+                              <div>
+                                <div className="text-[9.5px] text-[#6c7074]">Grade</div>
+                                <div className="font-mono-num text-xs font-bold text-[#7b6137]">
+                                  {nodePlanReadiness.grade} · {nodePlanReadiness.defenseMultiplier.toFixed(2)}×
+                                </div>
+                              </div>
+                              <div>
+                                <div className="text-[9.5px] text-[#6c7074]">Supply</div>
+                                <div className="font-mono-num text-xs font-semibold text-[#2d6d54]">
+                                  +{nodePlanReadiness.supplyRadiusBonusKm}km
+                                </div>
+                              </div>
+                              <div>
+                                <div className="text-[9.5px] text-[#6c7074]">Recon</div>
+                                <div className="font-mono-num text-xs font-semibold text-[#315d82]">
+                                  {nodePlanReadiness.reconRadiusKm}km
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onOpenLocalPlan(node.localPlanId!)}
+                            className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#2c2f33] px-3 py-2 text-xs font-semibold text-[#fbf9f4] hover:bg-[#3c4045] transition-colors"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            Open Local Plan Studio
+                          </button>
+                        </div>
                       ) : (
                         <div className="space-y-2">
                           <button
@@ -1359,7 +1487,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                   onFlyTo(groupSummary.centroid[0], groupSummary.centroid[1], 10);
                 }
               }}
-              className="flex items-center gap-1 border border-[#2c2f33]/14 px-2.5 py-1.5 text-xs text-[#4a4f54] hover:bg-[#ebe7dd] hover:text-white"
+              className="flex items-center gap-1 border border-[#2c2f33]/14 px-2.5 py-1.5 text-xs text-[#4a4f54] hover:bg-[#ebe7dd] hover:text-[#232629] transition-colors"
             >
               <Crosshair className="h-3.5 w-3.5" />
               Focus
@@ -1369,7 +1497,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
             <button
               type="button"
               onClick={() => onDuplicateUnit(unit)}
-              className="flex items-center gap-1 border border-[#2c2f33]/14 px-2.5 py-1.5 text-xs text-[#4a4f54] hover:bg-[#ebe7dd] hover:text-white"
+              className="flex items-center gap-1 border border-[#2c2f33]/14 px-2.5 py-1.5 text-xs text-[#4a4f54] hover:bg-[#ebe7dd] hover:text-[#232629] transition-colors"
             >
               <Copy className="h-3.5 w-3.5" />
               Clone

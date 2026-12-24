@@ -17,6 +17,12 @@ export interface ReviewMeta {
   reviewNote?: string;
   reviewBy?: 'user' | 'co-author';
   persistent?: boolean; // Marks entities that carry across Ages as stable landmarks/institutions
+  /** Stable cross-age canonical identity linking the same place/unit/group across Eras */
+  canonicalId?: string;
+  /** Alternative names absorbed via deduplication or historical renaming */
+  aliases?: string[];
+  /** Audit trail of entity IDs merged into this canonical record */
+  mergedFromIds?: string[];
 }
 
 export type UnitType =
@@ -176,7 +182,11 @@ export type RelationType =
   | 'defends'
   | 'produces_for'
   | 'allied_with'
-  | 'contested_by';
+  | 'contested_by'
+  | 'garrisons'
+  | 'controls'
+  | 'part_of'
+  | 'same_place';
 
 export type GraphEntityKind = 'unit' | 'node' | 'group' | 'zone';
 
@@ -399,6 +409,73 @@ export interface WorldMeta {
   notes: string;
 }
 
+export interface LocalPlanReadiness {
+  defenseScore: number; // 0..100
+  defenseMultiplier: number; // e.g. 1.0 .. 1.65 combat modifier fed into wargame
+  supplyCapacity: number; // 0..100
+  supplyRadiusBonusKm: number; // extra km reach on theater map
+  reconRadiusKm: number; // radar/watchtower spotting radius
+  powerBalance: number; // net power/fuel balance
+  firingArcCoveragePct: number; // 0..100
+  garrisonCapacity: number;
+  featureCount: number;
+  bottlenecks: string[];
+  grade: 'A' | 'B' | 'C' | 'D';
+}
+
+export type StrategicBuildKind =
+  | 'fort'
+  | 'depot'
+  | 'rail'
+  | 'oil'
+  | 'industry'
+  | 'airfield'
+  | 'base'
+  | 'unit_brigade'
+  | 'unit_armor'
+  | 'unit_air'
+  | 'unit_naval';
+
+export interface StrategicBuildOrder {
+  id: string;
+  faction: FactionId;
+  kind: StrategicBuildKind;
+  title: string;
+  targetLon: number;
+  targetLat: number;
+  /** Optional second anchor for corridor builds like rail links */
+  endLon?: number;
+  endLat?: number;
+  costOut: number;
+  costSteel: number;
+  costOil: number;
+  turnsRequired: number;
+  turnsDone: number;
+  status: 'planned' | 'building' | 'completed' | 'committed';
+  committedEntityId?: string;
+  notes?: string;
+  createdAt: string;
+}
+
+export interface ActiveResearchProject {
+  techId: string;
+  faction: FactionId;
+  progress: number; // 0..100
+  pointsPerTurn: number;
+  provingNodeId?: string;
+  stage?: 'concept' | 'prototype';
+  startedAt: string;
+}
+
+export interface AgeStrategyState {
+  /** Unlocked doctrine / technology IDs per faction */
+  unlockedTechs: Record<string, string[]>;
+  /** Long-term strategic construction & mobilization queue */
+  buildQueue: StrategicBuildOrder[];
+  /** Active research projects per faction */
+  researchProjects: ActiveResearchProject[];
+}
+
 export interface AgeEra {
   id: string;
   name: string;
@@ -417,6 +494,8 @@ export interface AgeEra {
   coupledFronts: CoupledFront[];
   powers: PowerEntry[];
   regions: RegionEntry[];
+  /** Optional long-term grand-strategy tech unlocks & build queue */
+  strategy?: AgeStrategyState;
 }
 
 export type CatalogItem =
@@ -493,7 +572,16 @@ export interface CommandLogEntry {
   summary: string;
 }
 
-export type MapStyleId = 'maritime' | 'biome' | 'resource' | 'gallery' | 'tactical' | 'pastel_relief';
+export type MapStyleId =
+  | 'maritime'
+  | 'biome'
+  | 'resource'
+  | 'gallery'
+  | 'imperial'
+  | 'warroom'
+  | 'satellite_ops'
+  | 'tactical'
+  | 'pastel_relief';
 
 export type ScenarioPhase = 'briefing' | 'orders' | 'movement' | 'resolution';
 
@@ -587,6 +675,10 @@ export interface WargameScenario {
   turnLog: ScenarioTurnLog[];
   /** Isolated turn-based simulation state (optional; keeps canon Age safe during gameplay) */
   gameState?: ScenarioGameState;
+  /** Optional scenario-level rulebook & constant overrides */
+  ruleOverrides?: Partial<WorldRulebookConfig>;
+  /** Optional scenario-specific custom rules/triggers */
+  scriptedTriggers?: CustomRuleCard[];
   updatedAt: string;
 }
 
@@ -602,6 +694,249 @@ export interface LibraryDocument {
   yearTag?: string;
   tags?: string[];
   updatedAt: string;
+}
+
+export type TerrainGroundKind =
+  | 'water'
+  | 'plain'
+  | 'farmland'
+  | 'forest'
+  | 'hills'
+  | 'mountain'
+  | 'alpine'
+  | 'marsh'
+  | 'desert'
+  | 'urban';
+
+export interface TerrainArtPatch {
+  id: string;
+  name: string;
+  /** [minLon, minLat, maxLon, maxLat] */
+  bounds: [number, number, number, number];
+  cols: number;
+  rows: number;
+  /** Row-major (north -> south, west -> east) meters above sea level */
+  elevations: number[];
+  /** Row-major ground-cover classification matching elevations length */
+  groundCover: TerrainGroundKind[];
+  /** Optional user brush overrides keyed by cell index */
+  paintOverrides?: Record<number, TerrainGroundKind>;
+  /** Optional elevation brush deltas (meters) keyed by cell index */
+  elevationOverrides?: Record<number, number>;
+  source: 'live_dem_osm' | 'procedural_atlas';
+  opacity: number;
+  visible: boolean;
+  /** Monotonic counter bumped whenever user paints so cached art canvas re-renders */
+  revision: number;
+  createdAt: string;
+  summary?: string;
+}
+
+// --- Layer 0 Invariant Core: CalcTrace, Open Rulebook, Requirements & Unified Memory ---
+
+export interface CalcTraceStep {
+  label: string;
+  value: number | string;
+  op?: 'base' | 'mul' | 'add' | 'sub' | 'div' | 'rule' | 'check';
+  paramKey?: string;
+  ruleId?: string;
+  note?: string;
+}
+
+export interface CalcTrace {
+  label: string;
+  result: number | string;
+  unit?: string;
+  formula?: string;
+  steps: CalcTraceStep[];
+}
+
+export type RequirementGate = 'hard' | 'soft';
+
+export type RequirementPredicate =
+  | { kind: 'all'; items: RequirementPredicate[] }
+  | { kind: 'any'; items: RequirementPredicate[] }
+  | { kind: 'not'; item: RequirementPredicate }
+  | { kind: 'has_tech'; techId: string }
+  | { kind: 'branch_level'; branch: keyof PowerTech; min: number }
+  | { kind: 'controls_node_category'; category: NodeCategory; minCount: number; nearSea?: boolean }
+  | { kind: 'controls_named_site'; query: string }
+  | { kind: 'has_local_plan_readiness'; category?: NodeCategory; minDefense?: number; minPower?: number }
+  | { kind: 'corridor_network'; lineCategory: LineCategory; minCount: number }
+  | { kind: 'resource_capacity'; resource: 'steel' | 'oil' | 'output' | 'pop'; min: number }
+  | { kind: 'year_range'; minYear?: number; maxYear?: number }
+  | { kind: 'timeline_event_tag'; keyword: string }
+  | { kind: 'graph_relation'; relation: RelationType; minEdges: number }
+  | { kind: 'season_is'; season: string }
+  | { kind: 'terrain_is'; terrain: TerrainGroundKind }
+  | { kind: 'unit_supplied'; expected: boolean }
+  | { kind: 'world_var'; key: string; op: '>=' | '<=' | '==' | '!='; value: number | string | boolean };
+
+export interface RequirementRule {
+  id: string;
+  label: string;
+  gate: RequirementGate;
+  /** Applied when a soft requirement is NOT met (e.g. 0.65 = -35% research speed) */
+  softPenaltyMul?: number;
+  /** Applied when a soft requirement IS met (e.g. 1.3 = +30% accelerator) */
+  softBonusMul?: number;
+  predicate: RequirementPredicate;
+}
+
+export type CombatAlgorithmId = 'operational' | 'lanchester' | 'crt' | 'custom_formula';
+
+export type RuleHook =
+  | 'combat_attack'
+  | 'combat_defense'
+  | 'move_range'
+  | 'supply_reach'
+  | 'research_speed'
+  | 'turn_start';
+
+export interface CustomRuleCard {
+  id: string;
+  name: string;
+  enabled: boolean;
+  hook: RuleHook;
+  priority: number;
+  condition: RequirementPredicate;
+  effectKind: 'mul' | 'add' | 'morale_delta' | 'strength_delta' | 'vp_delta' | 'log';
+  effectValue: number;
+  logMessage?: string;
+  description?: string;
+}
+
+export interface TerrainCombatMod {
+  defenseBonus: number;
+  moveCostMul: number;
+  attritionPerTurn?: number;
+}
+
+export interface UnitDoctrineOverride {
+  moveKm?: number;
+  attackRangeKm?: number;
+  attackFactor?: number;
+  defenseFactor?: number;
+  domain?: 'land' | 'air' | 'naval';
+  label?: string;
+}
+
+export interface WorldRulebookConfig {
+  strictness: 'hybrid' | 'strict' | 'sandbox';
+  combatAlgorithm: CombatAlgorithmId;
+  customAttackFormula?: string;
+  customDefenseFormula?: string;
+  paramOverrides: Record<string, number>;
+  unitDoctrineOverrides: Partial<Record<UnitType, UnitDoctrineOverride>>;
+  terrainOverrides: Partial<Record<TerrainGroundKind, Partial<TerrainCombatMod>>>;
+  customRules: CustomRuleCard[];
+  aiWeights?: {
+    attackOddsThreshold?: number;
+    objectiveWeight?: number;
+    entrenchBias?: number;
+    artyFocus?: number;
+  };
+}
+
+export interface ProgressionEventChoice {
+  id: string;
+  label: string;
+  description: string;
+  varUpdates?: Record<string, number | string | boolean>;
+  timelineTitle?: string;
+  timelineText?: string;
+  memoryNote?: string;
+}
+
+export interface WorldProgressionEvent {
+  id: string;
+  title: string;
+  category: 'tech' | 'political' | 'economic' | 'military' | 'lore';
+  summary: string;
+  trigger: RequirementPredicate;
+  choices: ProgressionEventChoice[];
+  triggeredYear?: number;
+  resolvedChoiceId?: string;
+  repeatable?: boolean;
+  custom?: boolean;
+}
+
+export interface CustomTechBlueprint {
+  id: string;
+  branch: keyof PowerTech;
+  tier: 1 | 2 | 3;
+  name: string;
+  short: string;
+  eraHint?: string;
+  prereqIds: string[];
+  minBranchLevel: number;
+  researchCost: number;
+  summary: string;
+  conceptualPremise?: string;
+  effectLabels: string[];
+  modifiers: Record<string, number>;
+  requirements: RequirementRule[];
+  unlocksBuilds?: StrategicBuildKind[];
+  custom?: boolean;
+}
+
+export interface ChatThreadMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  at: string;
+  mode?: 'discuss' | 'narrative' | 'in_universe' | 'coauthor';
+  voice?: string;
+  source?: 'ai' | 'local';
+  modelLabel?: string;
+}
+
+export interface ChatThreadRecord {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  anchor: LonLat;
+  placeName: string;
+  targetYear: number;
+  radiusKm: number;
+  startingVersion?: string;
+  mode?: 'discuss' | 'narrative' | 'in_universe' | 'coauthor';
+  voice?: string;
+  pinnedDocId?: string;
+  tags?: string[];
+  olderSummary?: string;
+  importedFrom?: string;
+  messages: ChatThreadMessage[];
+}
+
+export type MemoryKind =
+  | 'canon_fact'
+  | 'character_arc'
+  | 'political_tension'
+  | 'world_law'
+  | 'open_question'
+  | 'working_note';
+
+export type MemoryLifecycle = 'pinned' | 'active' | 'expiring' | 'archived';
+
+export interface WorldMemoryEntry {
+  id: string;
+  title: string;
+  body: string;
+  kind: MemoryKind;
+  lifecycle: MemoryLifecycle;
+  scope: 'world' | 'age' | 'faction' | 'entity' | 'region';
+  ageId?: string;
+  factionId?: FactionId;
+  entityCanonicalId?: string;
+  lonLat?: LonLat;
+  tags?: string[];
+  sourceThreadId?: string;
+  createdAt: string;
+  updatedAt: string;
+  /** Optional ISO expiration date for working notes / expiring scratchpad memories */
+  expiresAt?: string;
 }
 
 export interface WorldState {
@@ -620,6 +955,19 @@ export interface WorldState {
   proposals: PendingProposal[];
   scenarios: WargameScenario[];
   libraryDocs?: LibraryDocument[];
+  terrainPatches?: TerrainArtPatch[];
+  /** Layer 0 Open Rulebook: tunable constants, unit doctrines, terrain mods, formulas, IF-THEN rules */
+  rulebook?: WorldRulebookConfig;
+  /** User-authored custom Tech / Doctrine Blueprints layered onto the base catalog */
+  customTechs?: CustomTechBlueprint[];
+  /** World Progression Milestones & Triggered Events (exploratory progression loop) */
+  progressionEvents?: WorldProgressionEvent[];
+  /** Key-value world state variables toggled by events, reforms, and custom rules */
+  worldVars?: Record<string, number | string | boolean>;
+  /** Unified persistent chat thread archive (travels with exports, disk backups, and Library) */
+  chatThreads?: ChatThreadRecord[];
+  /** Structured World Memory Vault (canon facts, arcs, tensions, expiring scratchpad notes) */
+  memoryEntries?: WorldMemoryEntry[];
   appliedAddonIds?: string[];
   dismissedSeedIds?: {
     ages?: string[];
@@ -702,7 +1050,8 @@ export type MapTool =
   | 'drawLine'
   | 'drawZone'
   | 'link'
-  | 'measure';
+  | 'measure'
+  | 'paintTerrain';
 
 export type SelectionTarget =
   | { kind: 'unit'; id: string }

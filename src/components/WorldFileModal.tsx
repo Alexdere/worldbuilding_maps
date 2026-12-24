@@ -398,7 +398,7 @@ export const WorldFileModal: React.FC<WorldFileModalProps> = ({
                       onSaveSnapshot(snapName);
                       setSnapName('');
                     }}
-                    className="flex items-center gap-1.5 border border-[#2c2f33]/18 bg-[#ebe7dd] px-3 py-1.5 text-xs font-medium text-[#7b6137] hover:bg-[#2c2720] whitespace-nowrap shrink-0"
+                    className="flex items-center gap-1.5 border border-[#2c2f33]/18 bg-[#ebe7dd] px-3 py-1.5 text-xs font-medium text-[#7b6137] hover:bg-[#e5e0d4] whitespace-nowrap shrink-0 transition-colors"
                   >
                     <Save className="h-3.5 w-3.5" />
                     Capture

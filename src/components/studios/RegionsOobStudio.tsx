@@ -33,7 +33,7 @@ interface RegionsOobStudioProps {
   onFocusOnMap: (lon: number, lat: number, zoom: number, select?: SelectionTarget) => void;
 }
 
-const VISTA_IMAGE = '/src/assets/images/horizon_regions_vista_1797789281298.jpg';
+const VISTA_IMAGE = '/assets/images/horizon_regions_vista_1797789281298.jpg';
 
 const inputCls =
   'w-full rounded-xl border border-[#2c2f33]/14 bg-[#fbf9f4]/90 px-3 py-1.5 text-xs text-[#2c2f33] focus:border-[#8c7042] focus:outline-none';
