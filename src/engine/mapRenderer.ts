@@ -109,9 +109,9 @@ export const WEATHER_STREAMS: WeatherStream[] = [
 type ArtTextureKey = 'parchment' | 'ocean' | 'warroom';
 
 const ART_TEXTURE_URLS: Record<ArtTextureKey, string> = {
-  parchment: '/assets/textures/parchment_folio.jpg',
-  ocean: '/assets/textures/ocean_engraved.jpg',
-  warroom: '/assets/textures/warroom_linen.jpg',
+  parchment: './assets/textures/parchment_folio.jpg',
+  ocean: './assets/textures/ocean_engraved.jpg',
+  warroom: './assets/textures/warroom_linen.jpg',
 };
 
 const artTextures: Record<ArtTextureKey, HTMLImageElement | null> = {

@@ -97,7 +97,7 @@ export interface PowersTechStudioProps {
 
 type StudioSubTab = 'constellation' | 'tree' | 'events' | 'build';
 
-const HALL_IMAGE = '/assets/images/horizon_powers_hall_1797789280311.jpg';
+const HALL_IMAGE = './assets/images/horizon_powers_hall_1797789280311.jpg';
 
 const TECH_LABELS: Record<keyof PowerTech, string> = {
   signals: 'Signals',

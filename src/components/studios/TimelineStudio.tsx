@@ -20,7 +20,7 @@ interface TimelineStudioProps {
   onJumpToMap: (lon: number, lat: number, zoom: number) => void;
 }
 
-const HORIZON_IMAGE = '/assets/images/horizon_timeline_sky_1797789280217.jpg';
+const HORIZON_IMAGE = './assets/images/horizon_timeline_sky_1797789280217.jpg';
 
 const CATEGORIES: { id: TimelineEvent['category'] | 'all'; label: string }[] = [
   { id: 'all', label: 'All' },
