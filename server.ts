@@ -25,7 +25,7 @@ function safeWorldFilename(id: string): string | null {
 }
 
 const PORT = Number(process.env.PORT || 3000);
-const isProd = process.env.NODE_ENV === 'production';
+const isProd = process.env.NODE_ENV === 'production' || process.argv.includes('--prod');
 
 const KERNEL_RESPONSE_SCHEMA = {
   type: 'object',
@@ -1555,6 +1555,281 @@ out center 220;
       provider: cfg.provider,
       model: cfg.model,
       passcodeRequired: cfg.passcodeRequired,
+    });
+  });
+
+  app.get('/api/system/diagnostics', async (req, res) => {
+    const startedAt = Date.now();
+    const probeExternal = req.query.probeExternal === '1' || req.query.probeExternal === 'true';
+
+    interface BackendCheck {
+      id: string;
+      layer: 'backend' | 'assets' | 'ai' | 'external';
+      label: string;
+      status: 'green' | 'amber' | 'red';
+      summary: string;
+      detail?: string;
+      location?: string;
+      fixHint?: string;
+      latencyMs?: number;
+    }
+
+    const checks: BackendCheck[] = [];
+
+    // 1. Express Backend API
+    checks.push({
+      id: 'backend_api',
+      layer: 'backend',
+      label: 'Express Studio Server',
+      status: 'green',
+      summary: `Online on port ${PORT} (${isProd ? 'production bundle' : 'dev middleware'})`,
+      detail: `Node ${process.version} · Uptime ${Math.round(process.uptime())}s`,
+      location: 'server.ts',
+      latencyMs: Date.now() - startedAt,
+    });
+
+    // 2. Frontend Bundle / Entrypoint
+    const bundleT0 = Date.now();
+    try {
+      if (isProd) {
+        const distIndex = path.resolve(__dirname, 'dist', 'index.html');
+        const distAssetsDir = path.resolve(__dirname, 'dist', 'assets');
+        await fs.access(distIndex);
+        const assetFiles = await fs.readdir(distAssetsDir);
+        const jsCount = assetFiles.filter((f) => f.endsWith('.js')).length;
+        const cssCount = assetFiles.filter((f) => f.endsWith('.css')).length;
+        if (jsCount > 0 && cssCount > 0) {
+          checks.push({
+            id: 'frontend_bundle',
+            layer: 'assets',
+            label: 'Compiled Frontend Bundle (dist/)',
+            status: 'green',
+            summary: `dist/index.html ready (${jsCount} JS, ${cssCount} CSS)`,
+            location: 'dist/index.html',
+            latencyMs: Date.now() - bundleT0,
+          });
+        } else {
+          checks.push({
+            id: 'frontend_bundle',
+            layer: 'assets',
+            label: 'Compiled Frontend Bundle (dist/)',
+            status: 'red',
+            summary: 'Missing compiled JS/CSS chunks in dist/assets/',
+            location: 'dist/assets/',
+            fixHint: 'Run "npm run build" (or re-run the auto-launcher) to rebuild dist/.',
+            latencyMs: Date.now() - bundleT0,
+          });
+        }
+      } else {
+        await fs.access(path.resolve(__dirname, 'index.html'));
+        await fs.access(path.resolve(__dirname, 'src', 'main.tsx'));
+        checks.push({
+          id: 'frontend_bundle',
+          layer: 'assets',
+          label: 'Vite Dev Entry (src/main.tsx)',
+          status: 'green',
+          summary: 'index.html and src/main.tsx verified',
+          location: 'src/main.tsx',
+          latencyMs: Date.now() - bundleT0,
+        });
+      }
+    } catch (err) {
+      checks.push({
+        id: 'frontend_bundle',
+        layer: 'assets',
+        label: 'Frontend Bundle',
+        status: 'red',
+        summary: 'Frontend entry files missing or unreadable',
+        detail: err instanceof Error ? err.message : String(err),
+        location: isProd ? 'dist/index.html' : 'index.html',
+        fixHint: 'Run "npm run build" to generate dist/index.html.',
+        latencyMs: Date.now() - bundleT0,
+      });
+    }
+
+    // 3. Cartography Textures, Studio Banners & Library Dossiers
+    const assetsT0 = Date.now();
+    try {
+      const assetsRoot = isProd
+        ? path.resolve(__dirname, 'dist', 'assets')
+        : path.resolve(__dirname, 'public', 'assets');
+      const [textures, images, docs] = await Promise.all([
+        fs.readdir(path.join(assetsRoot, 'textures')).catch(() => [] as string[]),
+        fs.readdir(path.join(assetsRoot, 'images')).catch(() => [] as string[]),
+        fs.readdir(path.join(assetsRoot, 'aistudio')).catch(() => [] as string[]),
+      ]);
+      const mdCount = docs.filter((f) => f.endsWith('.md')).length;
+      if (textures.length >= 3 && images.length >= 3 && mdCount >= 1) {
+        checks.push({
+          id: 'static_assets',
+          layer: 'assets',
+          label: 'Cartography Textures, Banners & Library Docs',
+          status: 'green',
+          summary: `${textures.length} textures · ${images.length} studio banners · ${mdCount} dossiers`,
+          location: isProd ? 'dist/assets/' : 'public/assets/',
+          latencyMs: Date.now() - assetsT0,
+        });
+      } else {
+        checks.push({
+          id: 'static_assets',
+          layer: 'assets',
+          label: 'Cartography Textures, Banners & Library Docs',
+          status: 'amber',
+          summary: `Partial assets (${textures.length} textures, ${images.length} banners, ${mdCount} dossiers)`,
+          location: isProd ? 'dist/assets/' : 'public/assets/',
+          fixHint: 'Ensure public/assets/{textures,images,aistudio} are present and rebuild dist/.',
+          latencyMs: Date.now() - assetsT0,
+        });
+      }
+    } catch (err) {
+      checks.push({
+        id: 'static_assets',
+        layer: 'assets',
+        label: 'Cartography Assets',
+        status: 'red',
+        summary: 'Asset directory unreadable',
+        detail: err instanceof Error ? err.message : String(err),
+        location: 'public/assets/',
+        fixHint: 'Verify public/assets/ exists and has read permissions.',
+        latencyMs: Date.now() - assetsT0,
+      });
+    }
+
+    // 4. Local Disk Backup Directory (.local_worlds/)
+    const diskT0 = Date.now();
+    const diskBackups: Array<{ id: string; bytes: number; updatedAt: string }> = [];
+    try {
+      await fs.mkdir(LOCAL_WORLDS_DIR, { recursive: true });
+      const probeFile = path.join(LOCAL_WORLDS_DIR, '.diag_probe');
+      await fs.writeFile(probeFile, 'ok', 'utf8');
+      await fs.unlink(probeFile);
+      const files = await fs.readdir(LOCAL_WORLDS_DIR);
+      for (const f of files) {
+        if (!f.endsWith('.json')) continue;
+        const st = await fs.stat(path.join(LOCAL_WORLDS_DIR, f));
+        diskBackups.push({
+          id: f.replace(/\.json$/i, ''),
+          bytes: st.size,
+          updatedAt: st.mtime.toISOString(),
+        });
+      }
+      diskBackups.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      checks.push({
+        id: 'disk_backup_store',
+        layer: 'backend',
+        label: 'Local Disk World Backups (.local_worlds/)',
+        status: 'green',
+        summary: `Read/Write verified · ${diskBackups.length} backup${diskBackups.length === 1 ? '' : 's'} on disk`,
+        location: '.local_worlds/',
+        latencyMs: Date.now() - diskT0,
+      });
+    } catch (err) {
+      checks.push({
+        id: 'disk_backup_store',
+        layer: 'backend',
+        label: 'Local Disk World Backups (.local_worlds/)',
+        status: 'red',
+        summary: 'Cannot write to .local_worlds/ folder',
+        detail: err instanceof Error ? err.message : String(err),
+        location: LOCAL_WORLDS_DIR,
+        fixHint: 'Check folder write permissions; browser IndexedDB saves will still work.',
+        latencyMs: Date.now() - diskT0,
+      });
+    }
+
+    // 5. AI Chat Provider Configuration (never exposes secret values)
+    const chatCfg = resolveChatConfig();
+    if (chatCfg.apiKey) {
+      checks.push({
+        id: 'ai_chat_backend',
+        layer: 'ai',
+        label: 'AI Chat & Co-Pilot Provider',
+        status: 'green',
+        summary: `Connected (${chatCfg.provider} · ${chatCfg.model})${chatCfg.passcodeRequired ? ' · Passcode protected' : ''}`,
+        location: '/api/chat',
+      });
+    } else {
+      checks.push({
+        id: 'ai_chat_backend',
+        layer: 'ai',
+        label: 'AI Chat & Co-Pilot Provider',
+        status: 'amber',
+        summary: 'Offline Local Story Desk active (optional AI key not set in .env)',
+        detail: 'Built-in Grounded Story Desk works with zero keys. Add GEMINI_API_KEY / CHAT_API_KEY in .env or paste a session key in AI Chat Hub for live LLM replies.',
+        location: '.env / Session Key',
+      });
+    }
+
+    // 6. Optional Live External Geo / DEM Connectivity Probe
+    if (probeExternal) {
+      const geoT0 = Date.now();
+      try {
+        const resp = await fetch(
+          'https://api.open-meteo.com/v1/elevation?latitude=41.67&longitude=26.56',
+          { signal: AbortSignal.timeout(2500) }
+        );
+        if (resp.ok) {
+          checks.push({
+            id: 'external_geo',
+            layer: 'external',
+            label: 'External DEM & Terrain Scan APIs',
+            status: 'green',
+            summary: 'Live Open-Meteo elevation API reachable',
+            location: '/api/regional-terrain-grid',
+            latencyMs: Date.now() - geoT0,
+          });
+        } else {
+          checks.push({
+            id: 'external_geo',
+            layer: 'external',
+            label: 'External DEM & Terrain Scan APIs',
+            status: 'amber',
+            summary: `Upstream returned HTTP ${resp.status} — procedural atlas fallback active`,
+            location: '/api/regional-terrain-grid',
+            latencyMs: Date.now() - geoT0,
+          });
+        }
+      } catch (err) {
+        checks.push({
+          id: 'external_geo',
+          layer: 'external',
+          label: 'External DEM & Terrain Scan APIs',
+          status: 'amber',
+          summary: 'Offline or blocked — built-in procedural relief fallback active',
+          detail: err instanceof Error ? err.message : String(err),
+          location: '/api/regional-terrain-grid',
+          latencyMs: Date.now() - geoT0,
+        });
+      }
+    } else {
+      checks.push({
+        id: 'external_geo',
+        layer: 'external',
+        label: 'External DEM & OSM Terrain Proxy',
+        status: 'green',
+        summary: 'Proxy endpoints mounted (click "Probe Live Web APIs" to test internet reachability)',
+        location: '/api/terrain-intel & /api/regional-terrain-grid',
+      });
+    }
+
+    const hasRed = checks.some((c) => c.status === 'red');
+    const hasAmber = checks.some((c) => c.status === 'amber');
+    const overallStatus: 'green' | 'amber' | 'red' = hasRed
+      ? 'red'
+      : hasAmber
+        ? 'amber'
+        : 'green';
+
+    res.json({
+      ok: !hasRed,
+      overallStatus,
+      checkedAt: new Date().toISOString(),
+      nodeVersion: process.version,
+      mode: isProd ? 'production' : 'development',
+      port: PORT,
+      uptimeSec: Math.round(process.uptime()),
+      checks,
+      diskBackups,
     });
   });
 

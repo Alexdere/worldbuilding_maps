@@ -1,22 +1,29 @@
 # UI Components (`src/components/`)
 
-Organized by workspace domain:
+Equippable **Layer 3 UI Heads** built cleanly atop the headless engines in `src/engine/`.
 
-- **`map/`** — Theater map canvas & floating controls:
-  - `SituationMapCanvas.tsx`: interactive Canvas renderer, camera pan/zoom, hit testing, drag previews, overlays.
-  - `VerdBar.tsx`: auto-minimizing command bar, lock toggle, quick tool dock, vertical More Actions menu.
-  - `EntityInspector.tsx`: context editor for units, nodes (with Local Plan template pills), lines, zones, groups, edges, coupled fronts.
-  - `LocalPlanModal.tsx`: metre-scale creation studio with templates, themes, vector editing, and `Map / Bg` real-world/Atlas backdrop import.
-  - `MapLeftRail.tsx`, `MapToolDock.tsx`, `MapStyleSwitcher.tsx`, `MapContextMenu.tsx`, `VisibilityQuickPopover.tsx`, `AgeSwitcherBar.tsx`, `AtlasTourBar.tsx`, `TerrainIntelCard.tsx`, `CommandPaletteModal.tsx`, `CreateAgeModal.tsx`, `EngineApiModal.tsx`.
-- **`studios/`** — Secondary worldbuilding workspaces:
-  - `PowersTechStudio.tsx`: powers, alliances, and technology tracks.
-  - `RegionsOobStudio.tsx` & `WorldLedgerSheet.tsx`: regional stats, demographics, and order of battle.
-  - `TimelineStudio.tsx`: ages, turn history, and historical events.
-  - `SettingsStudio.tsx`: map quality, growth curves, integrity audit/repair, AI proposal queue.
-- **`scenario/`**:
-  - `ScenarioPlayer.tsx`: playable turn-based wargame overlay driven by `src/engine/simulation.ts`.
-- **`earth/`**:
-  - `EarthScoutStudio.tsx` & `useAutocompleteSuggestions.ts`: Google Maps reconnaissance view synced to atlas nodes/units.
-- **Root shared modals**:
-  - `Omnibar.tsx`: modal command & AI Co-Pilot launcher used outside the main map tab.
-  - `WorldFileModal.tsx`: multi-project switcher, snapshots, custom base map upload, and JSON import/export.
+## Top-Level Hub (`src/components/hub/`)
+| Component | Purpose |
+| --- | --- |
+| `AtlasMainMenu.tsx` | Pre-world Main Menu Hub & Creative OS landing app: Worlds & Campaigns Gallery, Standalone AI Chat Hub, System Health Greenlight Monitor, Knowledge & Universal Import/Export Hub, and Global Studio Settings |
+
+## Map & Workbench (`src/components/map/`)
+| Component | Purpose |
+| --- | --- |
+| `SituationMapCanvas.tsx` | Interactive pan/zoom Canvas viewport, entity picking/dragging, terrain painting brush tool, and tactical overlays |
+| `UnderTheHoodModal.tsx` | 5-tab no-code Rulebook Workbench (Rulepacks & Strictness, Constants & Curves, Doctrines & Terrain, Combat Algorithm & Safe Formula Sandbox, IF-THEN Custom Rules) |
+| `TerrainPainterPanel.tsx` | Regional Terrain Scanner & interactive high-res art map brush drawer |
+| `CanonGraphModal.tsx` | Entity deduplication, stack linking, relational graph explorer, logistics route tracer, choke-point finder, and Age Diff workbench |
+| `MapChatPanel.tsx` | Expandable spatial Narrative & Discussion Workshop with Memory Context Chip, Memory/Past Chats drawer, Pin to Memory, and Transcript Importer |
+| `LocalPlanModal.tsx` | Metre-scale tactical drafting studio with clamped popovers, 6 templates, OSM/DEM scanning, and live readiness scoring |
+| `VerdBar.tsx`, `AgeSwitcherBar.tsx`, `MapLeftRail.tsx`, `MapStyleSwitcher.tsx`, `EntityInspector.tsx`, `MapContextMenu.tsx`, `TerrainIntelCard.tsx`, `AtlasTourBar.tsx`, `VisibilityQuickPopover.tsx`, `MergeStageModal.tsx`, `CreateAgeModal.tsx`, `WorldGuideModal.tsx` | Map chrome, quick command bar, layer/style switchers, entity inspector, and tours |
+
+## Wargame & Studios (`src/components/scenario/`, `src/components/studios/`, `src/components/earth/`)
+| Component | Purpose |
+| --- | --- |
+| `scenario/ScenarioPlayer.tsx` | Overhauled turn-based wargame table with Instant vs Plan Orders, Undo Step, bottom Order-of-Battle (OOB) dock, Rulepack selector, and interactive `CalcTrace` Battle Breakdown Drawer |
+| `studios/PowersTechStudio.tsx` | Constellation ledger, Grounded Tech Blueprints with live requirements & Proving Site Anchor, Custom Tech creator, World Progression Events, and Build Queue |
+| `studios/LibraryStudio.tsx` | Dossiers, Previous Chats archive (`Resume on Map`, `Distill to Memory`), Memory Vault (lifecycle filters & expiry sweep), and Universal Import/Export Hub |
+| `studios/TransportStudio.tsx` & `studios/IndustryStudio.tsx` | Visual **Play & Create Boards** paired with detailed logistics/industrial ledgers |
+| `studios/RegionsOobStudio.tsx`, `studios/TimelineStudio.tsx`, `studios/SettingsStudio.tsx`, `studios/WorldLedgerSheet.tsx`, `studios/MarkdownArticle.tsx` | Regions & OOB editor, Timeline chronology, Settings, spreadsheet ledger, and safe pure-React Markdown renderer |
+| `earth/EarthScoutStudio.tsx` | Live real-world reconnaissance map synced bidirectionally with the stylized atlas |

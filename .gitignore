@@ -9,3 +9,6 @@ public/thrace-situation-studio.zip
 .env*
 !.env.example
 .local_worlds/
+
+# Portable local Node.js runtime downloaded by auto-launchers
+.runtime/

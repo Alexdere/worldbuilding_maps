@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Compass, Moon, Mountain, Network, Sun, Type, Wrench, X } from 'lucide-react';
+import { Compass, Home, Moon, Mountain, Network, Sun, Type, Wrench, X } from 'lucide-react';
 import { EarthScoutStudio } from './components/earth/EarthScoutStudio';
+import { AtlasMainMenu, type HubSectionId } from './components/hub/AtlasMainMenu';
 import { AgeSwitcherBar } from './components/map/AgeSwitcherBar';
 import { AtlasTourBar } from './components/map/AtlasTourBar';
 import { CanonGraphModal, type CanonGraphTab } from './components/map/CanonGraphModal';
@@ -50,6 +51,11 @@ import {
   type RuntimeConfig,
 } from './engine/config';
 import { analyzeNetworkBottlenecks } from './engine/graph';
+import {
+  loadHubLaunchPref,
+  saveHubLaunchPref,
+  type HubLaunchPref,
+} from './engine/hubDiagnostics';
 import { detectDuplicateClusters, diffAges } from './engine/identity';
 import type { KernelUiAction } from './engine/kernel';
 import { clearBaseMapCache } from './engine/mapRenderer';
@@ -600,9 +606,56 @@ export default function App() {
   const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [launchPref, setLaunchPref] = useState<HubLaunchPref>(() => loadHubLaunchPref());
+  const [hubInitialSection, setHubInitialSection] = useState<HubSectionId>(() => {
+    if (typeof window !== 'undefined') {
+      if (window.location.hash === '#diagnostics') return 'diagnostics';
+      if (window.location.hash === '#chat') return 'chat';
+      if (window.location.hash === '#knowledge') return 'knowledge';
+      if (window.location.hash === '#settings') return 'settings';
+    }
+    return 'worlds';
+  });
+  const [hubOpen, setHubOpen] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      if (['#hub', '#diagnostics', '#chat', '#knowledge', '#settings'].includes(window.location.hash)) {
+        return true;
+      }
+      if (window.location.hash === '#map') return false;
+    }
+    return loadHubLaunchPref() === 'hub';
+  });
+
+  const handleChangeLaunchPref = useCallback(
+    (pref: HubLaunchPref) => {
+      setLaunchPref(pref);
+      saveHubLaunchPref(pref);
+      notify(
+        pref === 'hub'
+          ? 'Main Menu Hub will open first on launch'
+          : 'Studio will jump straight into your active world on launch'
+      );
+    },
+    [notify]
+  );
+
+  const handleEnterWorld = useCallback(
+    (targetTab?: WorkspaceTab, openWargame?: boolean) => {
+      setHubOpen(false);
+      if (openWargame) {
+        setActiveScenarioId(world.scenarios[0]?.id || null);
+        setScenarioPlayerOpen(true);
+        return;
+      }
+      setScenarioPlayerOpen(false);
+      setActiveTab(targetTab || 'map');
+    },
+    [world.scenarios]
+  );
 
   const handleResumeChatThread = useCallback(
     (thread: ChatThreadRecord) => {
+      setHubOpen(false);
       setScenarioPlayerOpen(false);
       setActiveTab('map');
       setPendingResumeThreadId(thread.id);
@@ -756,6 +809,7 @@ export default function App() {
         !e.ctrlKey &&
         !e.metaKey &&
         !e.altKey &&
+        !hubOpen &&
         !commandPaletteOpen &&
         !underTheHoodOpen &&
         !openPlanId &&
@@ -1425,6 +1479,58 @@ export default function App() {
   const activeScenarioObj =
     (world.scenarios || []).find((s) => s.id === activeScenarioId) || world.scenarios?.[0] || null;
 
+  if (hubOpen) {
+    return (
+      <>
+        <AtlasMainMenu
+          world={world}
+          activeAge={activeAge}
+          projects={store.projects}
+          rulebook={effectiveRulebook}
+          runtimeConfig={runtimeConfig}
+          darkMode={darkMode}
+          launchPref={launchPref}
+          initialSection={hubInitialSection}
+          onToggleDarkMode={() => setDarkMode((d) => !d)}
+          onChangeLaunchPref={handleChangeLaunchPref}
+          onUpdateRuntimeConfig={handleUpdateRuntimeConfig}
+          onEnterWorld={handleEnterWorld}
+          onSwitchProject={store.switchProject}
+          onCreateProject={store.createProject}
+          onDeleteProject={store.deleteProject}
+          onExportWorldJson={store.exportWorldJson}
+          onImportWorldJson={store.importWorldJson}
+          onSaveWorldToDisk={store.saveWorldToDisk}
+          onLoadWorldFromDisk={store.loadWorldFromDisk}
+          onOpenUnderTheHood={() => handleOpenUnderTheHood()}
+          onUpsertChatThread={store.upsertChatThread}
+          onDeleteChatThread={store.deleteChatThread}
+          onResumeChatOnMap={handleResumeChatThread}
+          onAddMemoryEntry={store.addMemoryEntry}
+          onSweepExpiredMemories={store.sweepExpiredWorldMemories}
+          onAddLibraryDoc={store.addLibraryDoc}
+          onImportKnowledgeBundle={store.importKnowledgeBundle}
+          onNotify={notify}
+        />
+        <UnderTheHoodModal
+          open={underTheHoodOpen}
+          rulebook={effectiveRulebook}
+          initialTab={underTheHoodTab}
+          focusParamKey={underTheHoodFocusParam}
+          scopeLabel={world.title}
+          onChangeRulebook={store.updateRulebook}
+          onResetDefaults={store.resetRulebook}
+          onClose={() => setUnderTheHoodOpen(false)}
+        />
+        {(toast || store.saveError) && (
+          <div className="glass-panel pointer-events-none fixed bottom-6 right-6 z-50 rounded-2xl px-4 py-2 text-xs font-medium text-[#2c2f33] dark:text-slate-100 shadow-lg">
+            {store.saveError || toast}
+          </div>
+        )}
+      </>
+    );
+  }
+
   return (
     <div className="studio-shell dark-adapt-ui flex h-screen w-screen flex-col overflow-hidden bg-[#e9e6de] text-[#2c2f33]">
       {/* Non-intrusive Google Maps Platform Demo Quota Banner (only rendered if quota reached) */}
@@ -1446,16 +1552,30 @@ export default function App() {
       )}
 
       {/* Minimal 3-Zone Top Bar — Soft Frosted Stone Mist / Warm Obsidian in Dark Mode */}
-      <header className="studio-header z-30 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[#2c2f33]/10 bg-[#f4f1ea]/88 backdrop-blur-xl px-4">
-        <button
-          type="button"
-          onClick={() => handleSwitchTab('map')}
-          className="font-display text-sm xl:text-base font-semibold tracking-tight text-[#272a2e] whitespace-nowrap shrink-0 hover:text-[#7b6137] transition-colors"
-        >
-          {world.title}
-        </button>
+      <header className="studio-header z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[#2c2f33]/10 bg-[#f4f1ea]/88 backdrop-blur-xl px-3">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setScenarioPlayerOpen(false);
+              setHubInitialSection('worlds');
+              setHubOpen(true);
+            }}
+            title="Main Menu Hub — Worlds, AI Chat Hub, System Health Greenlight & Global Settings"
+            className="flex items-center justify-center rounded-xl border border-[#2c2f33]/12 bg-[#fbf9f4]/75 p-1.5 text-[#52575b] hover:border-[#8c7042]/50 hover:text-[#7b6137] transition-colors shrink-0"
+          >
+            <Home className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSwitchTab('map')}
+            className="font-display text-[13px] xl:text-base font-semibold tracking-tight text-[#272a2e] whitespace-nowrap shrink-0 hover:text-[#7b6137] transition-colors"
+          >
+            {world.title}
+          </button>
+        </div>
 
-        <nav className="flex items-center gap-3.5 xl:gap-5 overflow-x-auto no-scrollbar">
+        <nav className="flex items-center gap-2.5 xl:gap-4 overflow-x-auto no-scrollbar">
           {NAV_TABS.map((tab) => (
             <button
               key={tab.id}
@@ -1472,7 +1592,7 @@ export default function App() {
           ))}
         </nav>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -1481,7 +1601,7 @@ export default function App() {
               setTerrainPainterOpen((v) => !v);
             }}
             title="Art Terrain Scanner & Painter — scan elevation & ground cover and paint high-res detail onto art maps"
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               terrainPainterOpen || tool === 'paintTerrain'
                 ? 'border-[#8c7042] bg-[#8c7042]/16 text-[#7b6137]'
                 : 'border-[#2c2f33]/12 bg-[#fbf9f4]/70 text-[#52575b] hover:text-[#24272b]'
@@ -1499,7 +1619,7 @@ export default function App() {
             type="button"
             onClick={() => handleOpenCanonWorkbench(duplicateClustersCount > 0 ? 'dedupe' : 'graph')}
             title="Canon Identity, Deduplication, Relational Graph & Age Diff Workbench"
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               canonModalOpen || Boolean(ageDiffOverlay) || chokepointIds.length > 0
                 ? 'border-[#8c7042] bg-[#8c7042]/16 text-[#7b6137]'
                 : 'border-[#2c2f33]/12 bg-[#fbf9f4]/70 text-[#52575b] hover:text-[#24272b]'
@@ -1517,7 +1637,7 @@ export default function App() {
             type="button"
             onClick={() => (tourOpen ? setTourOpen(false) : handleStartTour())}
             title="Start Guided World Tour (T)"
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               tourOpen
                 ? 'border-[#8c7042] bg-[#8c7042]/16 text-[#7b6137]'
                 : 'border-[#2c2f33]/12 bg-[#fbf9f4]/70 text-[#52575b] hover:text-[#24272b]'
@@ -1567,7 +1687,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setFileModalOpen(true)}
-            className="rounded-xl bg-[#2c2f33] px-3.5 py-1.5 text-xs font-medium text-[#fbf9f4] hover:bg-[#3c4045] transition-colors whitespace-nowrap shrink-0"
+            className="rounded-xl bg-[#2c2f33] px-3 py-1.5 text-xs font-medium text-[#fbf9f4] hover:bg-[#3c4045] transition-colors whitespace-nowrap shrink-0"
           >
             Worlds
           </button>

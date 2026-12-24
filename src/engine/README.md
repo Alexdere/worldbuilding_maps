@@ -1,22 +1,37 @@
 # Engine Modules (`src/engine/`)
 
-Pure TypeScript core logic decoupled from React UI components.
+Pure TypeScript **Layer 0 Invariant Core** and **Layer 1 Headless Engines** — 100% decoupled from React UI components and verified by Vitest (`src/engine/__tests__/`).
+
+## Layer 0 — Invariant Core
 
 | File | Responsibility |
 | --- | --- |
-| `types.ts` | Canonical world, age, node, unit, line, zone, graph, local plan, backdrop, scenario, and command types |
-| `config.ts` | Runtime map quality settings, cache resolutions, DPR caps, and label decluttering presets |
+| `types.ts` | Canonical `WorldState`, `AgeEra`, `MapNode`, `MilitaryUnit`, `LocalPlan`, `TerrainArtPatch`, `CalcTrace`, `WorldRulebookConfig`, `RequirementPredicate`, `CustomRuleCard`, `WorldProgressionEvent`, `ChatThreadRecord`, and `WorldMemoryEntry` contracts |
+| `registry.ts` | Single source of truth for all tunable constants (`PARAMETER_SCHEMA`), unit doctrines, terrain combat/movement/attrition tables, 4 Rulepack presets, layered rulebook resolution, and zero-`eval` recursive-descent safe formula evaluator |
+| `requirements.ts` | Universal predicate evaluator (`all`/`any`/`not`, techs, branch levels, controlled sites, corridors, resources, Local Plan readiness, years, seasons, terrain, `worldVars`), `hybrid`/`strict`/`sandbox` requirement suite evaluator with `CalcTrace`, and IF-THEN custom rule hook engine |
 | `invariants.ts` | Coordinate clamping, safe cloning, dangling-reference pruning, and full age integrity repair |
-| `graph.ts` | Typed relational edges (`commands`, `supplies`, `allied`, etc.), entity lookup, and multi-hop traversal |
-| `topology.ts` | Coupled frontline geometry analysis and generation from arcs |
-| `math.ts` | Growth projection curves, node metric calculations, group summaries, and population formatting |
-| `simulation.ts` | Modular turn-based wargame rules (movement/AP, supply state, combat adjudication, AI turns) |
-| `scenarios.ts` | Starter scenario builders and scenario state helpers |
-| `commands.ts` | Fast zero-latency deterministic parser for Verd-Bar (force packages, placements, `plan` shortcuts, view toggles) |
-| `commandBus.ts` | Unified command executor, front summaries, region queries, and command descriptions |
-| `kernel.ts` | AI Co-Pilot context builder, local fuzzy suggestions, and `/api/kernel` client |
-| `localPlans.ts` | Local Plan Studio feature metadata (31 kinds), themes, 6 templates, and metre-scale geometry helpers |
-| `localBackdrop.ts` | Tile stitcher, Overpass/DEM vector importer, offline Atlas vector slicer, and uploaded image resizer |
-| `mapRenderer.ts` | Shared Canvas basemap rendering pipeline (land, borders, lakes, rivers, relief, tinting) |
-| `terrainIntel.ts` | Client types and helpers for `/api/terrain-intel` |
-| `storage.ts` | IndexedDB persistence layer for multi-world projects and legacy `localStorage` migration |
+| `config.ts` | Runtime map quality settings, cache resolutions, DPR caps, UI text scale, and label decluttering presets |
+
+## Layer 1 — Headless Domain Engines
+
+| File | Responsibility |
+| --- | --- |
+| `strategy.ts` | Grounded 18-tech blueprint catalog, custom tech blueprint evaluator, proving-site bonus math, strategic build queue & materializer, and 6 reactive World Progression Events |
+| `simulation.ts` | Open turn-based wargame engine integrating painted `TerrainArtPatch` cells, 4 combat algorithms (`operational`, `lanchester`, `crt` with retreat pushback, `custom_formula`), IF-THEN custom rules, `CalcTrace` battle breakdowns, supply, and AI turns |
+| `knowledgeIO.ts` | Memory Vault expiration & archival lifecycle, top-K relevance retrieval, chat-to-memory distillation, Obsidian Markdown & Atlas Knowledge Pack JSON exporters, and universal auto-detecting importer (ChatGPT, Claude, Obsidian, transcripts) |
+| `mapChatContext.ts` | Spatial + chronological + memory-injected chat context builder and grounded Offline Story Desk generator across 4 workshop modes and 5 in-universe voices |
+| `hubDiagnostics.ts` | Live Backend + Frontend Greenlight/Amber/Red health diagnostic runner, browser storage/Canvas probes, and hub launch preferences |
+| `identity.ts` | Canonical entity ID assignment, duplicate cluster detection & lossless merging, co-located stack linking, cross-age propagation, and Age Diff computation |
+| `graph.ts` | Typed relational edges (`commands`, `supplies`, `allied`, etc.), Dijkstra corridor pathfinding, network choke-point bottleneck detection, and auto-wiring |
+| `terrainPainter.ts` | Regional elevation + ground-cover scanner (`/api/regional-terrain-grid` with procedural atlas fallback) and interactive terrain brush painting |
+| `mapRenderer.ts` | High-res Canvas cartography renderer (9 map styles, high-zoom strategy-art detail overlays, textures, terrain patches, animated supply flows, age diffs) |
+| `tileUnderlay.ts` | Satellite / Topo / Relief tile pyramid manager for high-zoom real-world underlays |
+| `localPlans.ts` & `localBackdrop.ts` | Metre-scale Local Plan Studio geometry, readiness scoring (fed directly into wargame fort defense), templates, and OSM/DEM imports |
+| `commands.ts`, `commandBus.ts`, `kernel.ts` | Fast deterministic Verd-Bar parser, unified command dispatcher, and AI Co-Pilot client |
+| `topology.ts`, `math.ts`, `scenarios.ts`, `storage.ts`, `merge.ts` | Coupled frontline geometry, growth curves, starter scenarios, IndexedDB multi-world persistence, and selective stage merging |
+
+## Unit Tests (`src/engine/__tests__/`)
+- `coreSystemsV2.test.ts`: Registry, safe formula parser, universal requirements, grounded tech blueprints, progression events, open wargame algorithms + painted terrain, memory expiration & universal knowledge IO
+- `identityAndGraph.test.ts`: Deduplication, lineage, Age Diff, pathfinding, choke points, auto-wire
+- `strategyAndSim.test.ts`: Tech modifiers, build materialization, simulation rules
+- `terrainAndChat.test.ts`: Regional terrain grids, painting, offline Story Desk modes
