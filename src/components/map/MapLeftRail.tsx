@@ -362,7 +362,7 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
   if (collapsed) return null;
 
   return (
-    <aside className="glass-panel absolute top-16 left-3 bottom-4 z-20 flex w-[280px] flex-col overflow-hidden rounded-2xl text-[#2c2f33]">
+    <aside className="glass-panel absolute top-16 left-3 bottom-4 z-20 flex w-[280px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl text-[#2c2f33]">
       {/* Header + Segmented Tabs */}
       <div className="flex items-center justify-between border-b border-[#2c2f33]/10 px-3 py-2.5">
         <div className="flex items-center gap-0.5 rounded-xl bg-[#2c2f33]/6 p-0.5">

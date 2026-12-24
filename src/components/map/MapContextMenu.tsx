@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -12,10 +12,12 @@ import {
   Maximize2,
   MessageSquare,
   Mountain,
+  Paintbrush,
   Pentagon,
   Play,
   Plus,
   Ruler,
+  Sparkles,
   Spline,
   Stamp,
   Trash2,
@@ -79,6 +81,10 @@ interface MapContextMenuProps {
   onToggleEntityFlag: (target: NonNullable<SelectionTarget>, currentlyFlagged: boolean) => void;
   onStartLinkTool: () => void;
   onDeleteEntity: (target: NonNullable<SelectionTarget>) => void;
+  // Regional Terrain Art Painter actions
+  onScanTerrainPatchFromBox?: (box: GeoBox) => void;
+  onScanTerrainPatchAroundPoint?: (lon: number, lat: number) => void;
+  onOpenTerrainPainter?: () => void;
 }
 
 const QUICK_PLACE: { id: NodeCategory | 'unit'; label: string }[] = [
@@ -155,8 +161,12 @@ export const MapContextMenu: React.FC<MapContextMenuProps> = ({
   onToggleEntityFlag,
   onStartLinkTool,
   onDeleteEntity,
+  onScanTerrainPatchFromBox,
+  onScanTerrainPatchAroundPoint,
+  onOpenTerrainPainter,
 }) => {
   const menuRef = useRef<HTMLDivElement>(null);
+  const [clampedPos, setClampedPos] = useState<{ left: number; top: number } | null>(null);
 
   useEffect(() => {
     if (!menu) return;
@@ -176,12 +186,35 @@ export const MapContextMenu: React.FC<MapContextMenuProps> = ({
     };
   }, [menu, onClose]);
 
+  useLayoutEffect(() => {
+    if (!menu || !menuRef.current) {
+      setClampedPos(null);
+      return;
+    }
+    const pad = 12;
+    const rect = menuRef.current.getBoundingClientRect();
+    const maxLeft = Math.max(pad, window.innerWidth - rect.width - pad);
+    const maxTop = Math.max(pad, window.innerHeight - rect.height - pad);
+    const nextLeft = Math.max(pad, Math.min(maxLeft, menu.clientX + 4));
+    const nextTop = Math.max(pad, Math.min(maxTop, menu.clientY + 4));
+    setClampedPos({ left: nextLeft, top: nextTop });
+  }, [menu, activeGeoBox, multiSelection.length]);
+
   if (!menu) return null;
 
   const menuWidth = 268;
-  const approxHeight = activeGeoBox ? 430 : menu.hitTarget ? 340 : 380;
-  const left = Math.max(12, Math.min(window.innerWidth - menuWidth - 12, menu.clientX + 4));
-  const top = Math.max(56, Math.min(window.innerHeight - approxHeight - 16, menu.clientY + 4));
+  const edgePad = 12;
+  const approxHeight = activeGeoBox ? 460 : menu.hitTarget ? 340 : 410;
+  const fallbackLeft = Math.max(
+    edgePad,
+    Math.min(Math.max(edgePad, window.innerWidth - menuWidth - edgePad), menu.clientX + 4)
+  );
+  const fallbackTop = Math.max(
+    edgePad,
+    Math.min(Math.max(edgePad, window.innerHeight - approxHeight - edgePad), menu.clientY + 4)
+  );
+  const left = clampedPos?.left ?? fallbackLeft;
+  const top = clampedPos?.top ?? fallbackTop;
 
   const boxDims = activeGeoBox ? computeGeoBoxDimensionsKm(activeGeoBox) : null;
   const showBoxSection = Boolean(activeGeoBox && (menu.inActiveBox || !menu.hitTarget));
@@ -196,7 +229,7 @@ export const MapContextMenu: React.FC<MapContextMenuProps> = ({
       ref={menuRef}
       onContextMenu={(e) => e.preventDefault()}
       style={{ left, top, width: menuWidth }}
-      className="glass-panel fixed z-50 rounded-2xl p-2 text-xs shadow-2xl space-y-1.5 max-h-[82vh] overflow-y-auto"
+      className="glass-panel fixed z-50 rounded-2xl p-2 text-xs shadow-2xl space-y-1.5 max-h-[calc(100vh-24px)] overflow-y-auto"
     >
       {/* Coordinate / Context Header */}
       <div className="flex items-center justify-between px-2 py-1 border-b border-[#2c2f33]/10">
@@ -257,6 +290,17 @@ export const MapContextMenu: React.FC<MapContextMenuProps> = ({
               </button>
             </div>
           </div>
+
+          {onScanTerrainPatchFromBox && (
+            <button
+              type="button"
+              onClick={() => run(() => onScanTerrainPatchFromBox(activeGeoBox))}
+              className="flex w-full items-center gap-2 rounded-lg bg-[#8c7042] px-2 py-1.5 text-left font-semibold text-[#fbf9f4] shadow-xs hover:bg-[#7a6035] transition-colors"
+            >
+              <Paintbrush className="h-3.5 w-3.5 shrink-0" />
+              <span>Scan &amp; Paint High-Res Art Terrain</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -456,6 +500,28 @@ export const MapContextMenu: React.FC<MapContextMenuProps> = ({
               <Mountain className="h-3.5 w-3.5 text-[#7b6137]" />
               <span>Scout Terrain Fact Sheet</span>
             </button>
+
+            {onScanTerrainPatchAroundPoint && (
+              <button
+                type="button"
+                onClick={() => run(() => onScanTerrainPatchAroundPoint(menu.lon, menu.lat))}
+                className="flex w-full items-center gap-2 rounded-xl bg-[#8c7042]/14 px-2.5 py-1.5 text-left font-semibold text-[#644e2a] hover:bg-[#8c7042]/24 transition-colors"
+              >
+                <Paintbrush className="h-3.5 w-3.5 shrink-0 text-[#7b6137]" />
+                <span>Paint High-Res Terrain Around Here</span>
+              </button>
+            )}
+
+            {onOpenTerrainPainter && (
+              <button
+                type="button"
+                onClick={() => run(onOpenTerrainPainter)}
+                className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left font-medium text-[#5f523b] hover:bg-[#8c7042]/14 transition-colors"
+              >
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#7b6137]" />
+                <span>Open Art Terrain Painter…</span>
+              </button>
+            )}
 
             <button
               type="button"

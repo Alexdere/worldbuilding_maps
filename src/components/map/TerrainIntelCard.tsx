@@ -92,7 +92,7 @@ export const TerrainIntelCard: React.FC<TerrainIntelCardProps> = ({
   };
 
   return (
-    <aside className="glass-panel absolute top-16 left-3 z-30 flex max-h-[calc(100vh-185px)] w-[355px] max-w-[92vw] flex-col overflow-hidden rounded-3xl shadow-2xl text-xs">
+    <aside className="glass-panel absolute top-16 left-3 z-30 flex max-h-[calc(100vh-185px)] w-[355px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-3xl shadow-2xl text-xs">
       {/* Header */}
       <div className="flex items-start justify-between gap-2 border-b border-[#2c2f33]/10 px-4 py-3">
         <div className="min-w-0">

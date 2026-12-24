@@ -20,7 +20,7 @@ interface TimelineStudioProps {
   onJumpToMap: (lon: number, lat: number, zoom: number) => void;
 }
 
-const HORIZON_IMAGE = '/src/assets/images/horizon_timeline_sky_1797789280217.jpg';
+const HORIZON_IMAGE = '/assets/images/horizon_timeline_sky_1797789280217.jpg';
 
 const CATEGORIES: { id: TimelineEvent['category'] | 'all'; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -37,6 +37,14 @@ const CAT_COLORS: Record<TimelineEvent['category'], string> = {
   economic: '#527368',
   lore: '#6a6282',
   fourth: '#4c6d7a',
+};
+
+const CAT_TEXT_CLASSES: Record<TimelineEvent['category'], string> = {
+  military: 'text-[#9e5a4c] dark:text-[#f0a599]',
+  political: 'text-[#8a7042] dark:text-[#e6c47e]',
+  economic: 'text-[#3e6b5c] dark:text-[#86dfb3]',
+  lore: 'text-[#6a6282] dark:text-[#c4b8e8]',
+  fourth: 'text-[#3e6473] dark:text-[#8ecce0]',
 };
 
 const SEASON_FRAC: Record<string, number> = {
@@ -340,17 +348,19 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
               >
                 {/* Delicate stem connecting node to horizon line */}
                 <div
-                  className="pointer-events-none absolute left-1/2 w-px -translate-x-1/2 transition-opacity"
+                  className={`pointer-events-none absolute left-1/2 w-px -translate-x-1/2 transition-opacity ${
+                    isSel ? '' : 'bg-[#2c2f33]/25 dark:bg-[#b6cce2]/30'
+                  }`}
                   style={{
                     height: `${stemH}px`,
                     top: above ? `${dy}px` : '0px',
-                    backgroundColor: isSel ? color : 'rgba(44, 47, 51, 0.24)',
+                    ...(isSel ? { backgroundColor: color } : {}),
                   }}
                 />
 
                 {/* Horizon anchor dot */}
                 <div
-                  className="pointer-events-none absolute left-1/2 top-0 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform"
+                  className="pointer-events-none absolute left-1/2 top-0 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-1 ring-[#fbf9f4]/60 dark:ring-[#11161d]/80 transition-transform"
                   style={{
                     backgroundColor: color,
                     transform: isSel ? 'translate(-50%, -50%) scale(1.45)' : 'translate(-50%, -50%)',
@@ -374,7 +384,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 text-[10px] text-[#666a6e]">
-                    <span className="font-mono-num font-semibold" style={{ color }}>
+                    <span className={`font-mono-num font-semibold ${CAT_TEXT_CLASSES[ev.category]}`}>
                       Y{ev.year} · {ev.season}
                     </span>
                     <span className="capitalize">{ev.category}</span>
@@ -406,8 +416,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2.5 text-xs text-[#666a6e]">
                     <span
-                      className="font-mono-num font-semibold"
-                      style={{ color: CAT_COLORS[selected.category] }}
+                      className={`font-mono-num font-semibold ${CAT_TEXT_CLASSES[selected.category]}`}
                     >
                       Year {selected.year} · {selected.season}
                     </span>

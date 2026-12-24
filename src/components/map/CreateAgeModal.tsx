@@ -199,7 +199,7 @@ export const CreateAgeModal: React.FC<CreateAgeModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="border border-[#2c2f33]/14 px-3.5 py-1.5 text-xs text-[#4a4f54] hover:text-white"
+            className="border border-[#2c2f33]/14 px-3.5 py-1.5 text-xs text-[#4a4f54] hover:bg-[#ebe7dd] hover:text-[#232629] transition-colors"
           >
             Cancel
           </button>

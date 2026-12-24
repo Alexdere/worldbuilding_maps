@@ -20,7 +20,7 @@ export const VisibilityQuickPopover: React.FC<VisibilityQuickPopoverProps> = ({
   if (!open) return null;
 
   return (
-    <div className="glass-panel fixed right-4 top-14 z-50 w-[300px] rounded-2xl p-4 text-[#2c2f33] shadow-xl">
+    <div className="glass-panel fixed right-4 top-14 z-50 w-[300px] max-w-[calc(100vw-24px)] max-h-[82vh] overflow-y-auto rounded-2xl p-4 text-[#2c2f33] shadow-xl">
       <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#2c2f33]/10">
         <div>
           <div className="text-xs font-semibold text-[#232629]">Visibility &amp; Map Text</div>
