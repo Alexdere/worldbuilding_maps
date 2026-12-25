@@ -261,6 +261,8 @@ export function buildMapChatSystemPrompt(options?: {
   selectedEntityLabel?: string;
   worldTitle?: string;
   memoryCount?: number;
+  allowMapPatches?: boolean;
+  pinnedJsonCount?: number;
 }): string {
   const mode: ChatWorkshopMode = options?.mode || 'discuss';
   const voice: InUniverseVoice = options?.voice || 'compact_command';
@@ -313,6 +315,11 @@ export function buildMapChatSystemPrompt(options?: {
       `PINNED FOCUS ENTITY: "${options.selectedEntityLabel}" is actively pinned from the map. Foreground its dossier, notes, and relational graph connections wherever relevant.`
     );
   }
+  if (options?.pinnedJsonCount && options.pinnedJsonCount > 0) {
+    pinInstructions.push(
+      `PINNED ENTITY JSON (${options.pinnedJsonCount}): Exact live JSON objects for these specific units/nodes are supplied below. Always reuse their exact \`id\` when proposing edits or moves.`
+    );
+  }
   if (options?.pinnedDocTitle) {
     pinInstructions.push(
       `PINNED LIBRARY DOCUMENT: "${options.pinnedDocTitle}" is pinned into context. Treat it as active primary reference material for tone, terminology, and continuity.`
@@ -324,11 +331,29 @@ export function buildMapChatSystemPrompt(options?: {
     );
   }
 
+  const patchProtocol: string[] = [];
+  if (options?.allowMapPatches ?? mode === 'coauthor') {
+    patchProtocol.push(
+      '=== APPROVAL-GATED MAP PATCHES (OPTIONAL) ===',
+      'When the creator asks to add, place, modify, move, link, fortify, expand, or remove map units, nodes, corridors, or zones, append ONE fenced ` ```atlas-patch ` JSON array at the end of your reply.',
+      'Nothing is applied automatically — the studio renders an interactive Approval Card with map ghosts and field diffs so the creator can inspect, edit, and approve.',
+      'Supported array entries:',
+      '- Create unit: `{"type":"PLACE_UNIT","payload":{"label":"...","side":"compact","type":"inf|mech|arty|rocket|hq|garrison|marine|air|naval","echelon":"Brigade","strength":"95%","lon":26.5,"lat":41.6,"notes":"..."}}`',
+      '- Edit unit by exact id: `{"type":"UPDATE_UNIT","payload":{"id":"<exact unit id>","patch":{"strength":"100%","posture":"defend","notes":"..."}}}`',
+      '- Create node: `{"type":"PLACE_NODE","payload":{"name":"...","category":"place|base|fort|airfield|industry|oil|depot|site|crossing|mine|story","faction":"compact","lon":26.5,"lat":41.6,"tier":2,"notes":"..."}}`',
+      '- Edit node by exact id: `{"type":"UPDATE_NODE","payload":{"id":"<exact node id>","patch":{"tier":1,"output":120,"notes":"..."}}}`',
+      '- Draw line/zone/link/remove: `ADD_LINE` (`pts:[[lon,lat],...]`), `ADD_ZONE`, `ADD_EDGE` (`fromId`,`toId`,`relation`), `DELETE_ENTITY` (`kind`,`id`).',
+      '- Coordinate-free terrain siting (prefer when placing generic works without exact coords): `{"recipe":{"label":"Radar Mast","entity":"node","nodeCategory":"site","count":1,"anchor":"coast|frontier|friendly_node|between_friendly","minKm":20,"maxKm":95,"nameTemplate":"{near} Radar Mast"}}`.',
+      'Only emit an `atlas-patch` block when proposing concrete map edits or additions; omit it during pure lore discussion unless asked.'
+    );
+  }
+
   return [
     ...sharedGround,
     '',
     ...modeDirectives[mode],
     ...(pinInstructions.length > 0 ? ['', ...pinInstructions] : []),
+    ...(patchProtocol.length > 0 ? ['', ...patchProtocol] : []),
   ].join('\n');
 }
 
@@ -942,6 +967,8 @@ export function buildMapChatContext(params: {
   memoryEntries?: WorldMemoryEntry[];
   includeMemory?: boolean;
   queryText?: string;
+  allowMapPatches?: boolean;
+  pinnedJsonSnapshots?: Array<{ kind: string; id: string; label: string; json: string }>;
 }): BuiltMapChatContext {
   const {
     world,
@@ -960,6 +987,8 @@ export function buildMapChatContext(params: {
     memoryEntries,
     includeMemory = true,
     queryText = '',
+    allowMapPatches,
+    pinnedJsonSnapshots = [],
   } = params;
 
   const resolved = resolveChatYearAge(world, targetYear, activeAgeId);
@@ -1009,6 +1038,15 @@ export function buildMapChatContext(params: {
       ? buildSelectedEntityDossier(world, age, selectedEntity)
       : '';
 
+  // 3b2. Explicit Pinned Entity JSON Snapshots (exact IDs & fields for editing/patching)
+  const pinnedJsonText =
+    pinnedJsonSnapshots.length > 0
+      ? pinnedJsonSnapshots
+          .slice(0, 8)
+          .map((snap) => `// ${snap.kind.toUpperCase()} "${snap.label}" (id=${snap.id})\n${snap.json}`)
+          .join('\n\n')
+      : '';
+
   // 3c. Pinned Library Lore Document (when pinned)
   let pinnedDocText = '';
   if (pinnedDoc && pinnedDoc.body.trim()) {
@@ -1049,6 +1087,8 @@ export function buildMapChatContext(params: {
       const lines = [
         formatEntryLine([
           isLocal ? `[LOCAL FORCE] ${u.label}` : `[UNIT] ${u.label}`,
+          `id=${u.id}`,
+          `@${u.lon.toFixed(2)},${u.lat.toFixed(2)}`,
           u.side && `side=${u.side}`,
           u.type && `type=${u.type}`,
           u.echelon && `echelon=${u.echelon}`,
@@ -1070,6 +1110,8 @@ export function buildMapChatContext(params: {
       const lines = [
         formatEntryLine([
           `[${n.category.toUpperCase()}] ${n.name}`,
+          `id=${n.id}`,
+          `@${n.lon.toFixed(2)},${n.lat.toFixed(2)}`,
           n.faction && `side=${n.faction}`,
           n.subtype && `kind=${n.subtype}`,
           n.year && `year=${n.year}`,
@@ -1088,6 +1130,7 @@ export function buildMapChatContext(params: {
       const lines = [
         formatEntryLine([
           `[LINE:${l.category}] ${l.label}`,
+          `id=${l.id}`,
           l.side && `side=${l.side}`,
           l.subtype && `kind=${l.subtype}`,
           l.cadence && `cadence=${l.cadence}`,
@@ -1121,6 +1164,7 @@ export function buildMapChatContext(params: {
       const lines = [
         formatEntryLine([
           `[ZONE:${z.category}] ${z.label}`,
+          `id=${z.id}`,
           z.side && `side=${z.side}`,
           z.subtype && `kind=${z.subtype}`,
           z.reviewStatus && z.reviewStatus !== 'canon' && `status=${z.reviewStatus}`,
@@ -1179,6 +1223,8 @@ export function buildMapChatContext(params: {
     selectedEntityLabel: includeSelectedEntity ? selectedEntity?.label : undefined,
     worldTitle: world.title,
     memoryCount: injectedMemoryCount,
+    allowMapPatches,
+    pinnedJsonCount: pinnedJsonSnapshots.length,
   });
 
   const contextSections = [
@@ -1186,6 +1232,7 @@ export function buildMapChatContext(params: {
     `=== YEAR & STARTING PAGE ===\n${resolved.yearHeader}`,
     memoryText ? `=== WORLD MEMORY VAULT ===\n${memoryText}` : '',
     selectedEntityText ? `=== PINNED SELECTED ENTITY DOSSIER ===\n${selectedEntityText}` : '',
+    pinnedJsonText ? `=== PINNED ENTITY JSON SNAPSHOTS (EXACT IDs FOR PATCHING) ===\n${pinnedJsonText}` : '',
     pinnedDocText ? `=== PINNED LIBRARY DOCUMENT ===\n${pinnedDocText}` : '',
     strategic.text ? `=== STRATEGIC TELEMETRY (CHOKE POINTS, TECH & POWERS) ===\n${strategic.text}` : '',
     `=== GROUND WITHIN ${radiusKm} KM ===\n${placeText}`,
@@ -1205,6 +1252,7 @@ export function buildMapChatContext(params: {
       ? `=== 3A. WORLD MEMORY VAULT (${injectedMemoryCount} card${injectedMemoryCount === 1 ? '' : 's'}) ===\n${memoryText}`
       : '',
     selectedEntityText ? `=== 3B. SELECTED ENTITY DOSSIER ===\n${selectedEntityText}` : '',
+    pinnedJsonText ? `=== 3B2. PINNED ENTITY JSON (${pinnedJsonSnapshots.length}) ===\n${pinnedJsonText}` : '',
     pinnedDocText ? `=== 3C. PINNED LIBRARY DOCUMENT ===\n${pinnedDocText}` : '',
     strategic.text ? `=== 3D. STRATEGIC CHOKE POINTS & TECH ===\n${strategic.text}` : '',
     `=== 4. GROUND WITHIN ${radiusKm} KM ===\n${placeText}`,

@@ -1452,6 +1452,124 @@ export function useWorldStore(
     [commit, appendLog, onApiFlyTo, onNotify]
   );
 
+  /** Atomically apply a batch of AtlasCommands & ManifestRecipes (e.g. approved AI chat patch or JSON injection) */
+  const dispatchCommandBatch = useCallback(
+    (
+      items: Array<{ command?: AtlasCommand; recipes?: ManifestRecipe[] }>,
+      sourceLabel: string,
+      opts?: { source?: ManifestLogEntry['source']; faction?: FactionId }
+    ) => {
+      if (!items.length) return { count: 0 };
+      let appliedCount = 0;
+      commit((w) => {
+        let nextWorld = w;
+        const lw = resolveLivingWorld(w.livingWorld);
+        const faction = opts?.faction || lw.faction;
+        const logItems: ManifestLogItem[] = [];
+
+        for (let idx = 0; idx < items.length; idx++) {
+          const item = items[idx];
+          if (item.recipes && item.recipes.length > 0) {
+            const age = nextWorld.ages.find((a) => a.id === nextWorld.activeAgeId);
+            if (!age) continue;
+            const plan = planManifestation(
+              age,
+              faction,
+              item.recipes,
+              hashSeed(lw.seed, sourceLabel, lw.tickCount, idx)
+            );
+            if (plan.items.length > 0) {
+              const res = applyManifestPlan(age, plan, {
+                source: opts?.source || 'ai',
+                sourceLabel,
+                faction,
+              });
+              nextWorld = {
+                ...nextWorld,
+                updatedAt: new Date().toISOString(),
+                ages: nextWorld.ages.map((a) => (a.id === age.id ? res.age : a)),
+              };
+              logItems.push(...res.entry.items);
+              appliedCount += res.entry.items.length;
+            }
+            continue;
+          }
+
+          if (!item.command) continue;
+          const cmd = item.command;
+          if (cmd.type === 'FLY_TO') {
+            onApiFlyTo?.(cmd.payload.lon, cmd.payload.lat, cmd.payload.zoom);
+            continue;
+          }
+          const res = applyAtlasCommand(nextWorld, cmd);
+          nextWorld = res.world;
+          appliedCount++;
+
+          const age = nextWorld.ages.find((a) => a.id === nextWorld.activeAgeId);
+          if (!age) continue;
+          if (cmd.type === 'PLACE_UNIT' && res.createdId) {
+            const u = age.units.find((x) => x.id === res.createdId);
+            if (u) logItems.push({ kind: 'unit', id: u.id, label: u.label, lon: u.lon, lat: u.lat, why: sourceLabel });
+          } else if ((cmd.type === 'UPDATE_UNIT' || cmd.type === 'MOVE_UNIT')) {
+            const u = age.units.find((x) => x.id === cmd.payload.id);
+            if (u) logItems.push({ kind: 'unit', id: u.id, label: u.label, lon: u.lon, lat: u.lat, why: describeCommand(cmd) });
+          } else if (cmd.type === 'PLACE_NODE' && res.createdId) {
+            const n = age.nodes.find((x) => x.id === res.createdId);
+            if (n) logItems.push({ kind: 'node', id: n.id, label: n.name, lon: n.lon, lat: n.lat, why: sourceLabel });
+          } else if ((cmd.type === 'UPDATE_NODE' || cmd.type === 'MOVE_NODE')) {
+            const n = age.nodes.find((x) => x.id === cmd.payload.id);
+            if (n) logItems.push({ kind: 'node', id: n.id, label: n.name, lon: n.lon, lat: n.lat, why: describeCommand(cmd) });
+          } else if (cmd.type === 'ADD_LINE' && res.createdId) {
+            const l = age.lines.find((x) => x.id === res.createdId);
+            if (l && l.pts.length) {
+              const mid = l.pts[Math.floor(l.pts.length / 2)];
+              logItems.push({ kind: 'line', id: l.id, label: l.label, lon: mid[0], lat: mid[1], pts: l.pts, why: sourceLabel });
+            }
+          } else if (cmd.type === 'UPDATE_LINE') {
+            const l = age.lines.find((x) => x.id === cmd.payload.id);
+            if (l && l.pts.length) {
+              const mid = l.pts[Math.floor(l.pts.length / 2)];
+              logItems.push({ kind: 'line', id: l.id, label: l.label, lon: mid[0], lat: mid[1], pts: l.pts, why: describeCommand(cmd) });
+            }
+          } else if (cmd.type === 'ADD_ZONE' && res.createdId) {
+            const z = age.zones.find((x) => x.id === res.createdId);
+            const zPts = z?.pts || [];
+            if (z && zPts.length) {
+              const lon = zPts.reduce((s, p) => s + p[0], 0) / zPts.length;
+              const lat = zPts.reduce((s, p) => s + p[1], 0) / zPts.length;
+              logItems.push({ kind: 'zone', id: z.id, label: z.label, lon, lat, pts: zPts, why: sourceLabel });
+            }
+          }
+        }
+
+        if (logItems.length > 0) {
+          const curAge = nextWorld.ages.find((a) => a.id === nextWorld.activeAgeId);
+          const entry: ManifestLogEntry = {
+            id: makeId('mf'),
+            at: new Date().toISOString(),
+            year: curAge?.meta.year ?? 124,
+            season: curAge?.meta.season || 'spring',
+            ageId: curAge?.id || nextWorld.activeAgeId,
+            source: opts?.source || 'ai',
+            sourceLabel,
+            faction,
+            items: logItems,
+          };
+          nextWorld = {
+            ...nextWorld,
+            manifestLog: [entry, ...(nextWorld.manifestLog || [])].slice(0, 240),
+          };
+        }
+        return nextWorld;
+      }, true);
+
+      appendLog('proposal', 'BATCH_PATCH', `${sourceLabel} (${appliedCount || items.length} ops)`);
+      onNotify?.(`Injected ${appliedCount || items.length} map change${(appliedCount || items.length) === 1 ? '' : 's'} — ${sourceLabel}`);
+      return { count: appliedCount || items.length };
+    },
+    [commit, appendLog, onApiFlyTo, onNotify]
+  );
+
   const proposeCommand = useCallback(
     (cmd: AtlasCommand, author = 'External / AI API', summary?: string): string => {
       if (cmd.type === 'FLY_TO') {
@@ -2979,6 +3097,7 @@ export function useWorldStore(
     saveWorldToDisk,
     loadWorldFromDisk,
     dispatchCommand,
+    dispatchCommandBatch,
     proposeCommand,
     acceptProposal,
     acceptAllProposals,

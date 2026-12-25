@@ -11,6 +11,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Code2,
   Compass,
   Copy,
   Crosshair,
@@ -43,6 +44,13 @@ import {
   X,
 } from 'lucide-react';
 import { BUILTIN_LIBRARY_DOCS } from '../../data/libraryDocs';
+import {
+  buildOfflineCoAuthorPatch,
+  exportEntityToJson,
+  extractPatchBlocksFromMarkdown,
+  type ChatPatchOp,
+  type PinnedChatEntity,
+} from '../../engine/chatPatchEngine';
 import {
   createMemoryExpiryIso,
   distillMemoriesFromThread,
@@ -81,6 +89,7 @@ import type {
   LibraryDocument,
   LineCategory,
   LonLat,
+  ManifestRecipe,
   MemoryKind,
   MemoryLifecycle,
   NodeCategory,
@@ -88,6 +97,9 @@ import type {
   WorldMemoryEntry,
   WorldState,
 } from '../../engine/types';
+import { ChatJsonInjectorView } from './ChatJsonInjectorView';
+import { ChatPatchApprovalCard } from './ChatPatchApprovalCard';
+import type { ManifestGhost } from './SituationMapCanvas';
 
 interface ChatStatus {
   configured: boolean;
@@ -167,9 +179,39 @@ export interface MapChatPanelProps {
   }) => void;
   resumeThreadId?: string | null;
   onConsumedResumeThread?: () => void;
+  /** Atomically apply approved AI or manual JSON patches with blooms + undo checkpoint */
+  onApplyCommandBatch?: (
+    items: Array<{ command?: AtlasCommand; recipes?: ManifestRecipe[] }>,
+    sourceLabel: string,
+    opts?: { source?: 'ai' | 'manual'; faction?: FactionId }
+  ) => void;
+  onUndo?: () => void;
+  onPreviewGhosts?: (ghosts: ManifestGhost[]) => void;
+  onWidthChange?: (widthPx: number) => void;
 }
 
 const SESSION_KEY_STORAGE = 'atlas_map_chat_session_v1';
+const CHAT_PANEL_SIZE_STORAGE = 'atlas_map_chat_size_v1';
+
+function loadSavedChatPanelSize(): { width: number; height: number } {
+  const fallback = {
+    width: 440,
+    height: typeof window !== 'undefined' ? Math.max(460, Math.min(720, window.innerHeight - 132)) : 620,
+  };
+  try {
+    const raw = window.localStorage.getItem(CHAT_PANEL_SIZE_STORAGE);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<{ width: number; height: number }>;
+    const w = typeof parsed.width === 'number' && Number.isFinite(parsed.width) ? parsed.width : fallback.width;
+    const h = typeof parsed.height === 'number' && Number.isFinite(parsed.height) ? parsed.height : fallback.height;
+    return {
+      width: Math.max(340, Math.min(1120, Math.round(w))),
+      height: Math.max(360, Math.min(1100, Math.round(h))),
+    };
+  } catch {
+    return fallback;
+  }
+}
 
 const VALID_UNIT_TYPES = new Set<UnitType>([
   'inf',
@@ -653,6 +695,10 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
   onImportKnowledgeBundle,
   resumeThreadId = null,
   onConsumedResumeThread,
+  onApplyCommandBatch,
+  onUndo,
+  onPreviewGhosts,
+  onWidthChange,
 }) => {
   const activeAge = useMemo(
     () => world.ages.find((a) => a.id === activeAgeId && a.id !== 'age-guide') || null,
@@ -661,11 +707,83 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
 
   const activeAgeYear = activeAge?.meta?.year ?? 142;
 
-  // Layout & Studio modes
-  const [expanded, setExpanded] = useState(false);
+  // Layout, Free Resizing & Studio modes
+  const [panelSize, setPanelSize] = useState<{ width: number; height: number }>(() =>
+    loadSavedChatPanelSize()
+  );
+  const [resizingEdge, setResizingEdge] = useState<'left' | 'bottom' | 'corner' | null>(null);
+  const expanded = panelSize.width >= 640;
   const [mode, setMode] = useState<ChatWorkshopMode>('discuss');
   const [voice, setVoice] = useState<InUniverseVoice>('compact_command');
   const [editorialSerif, setEditorialSerif] = useState(true);
+  const [allowMapPatches, setAllowMapPatches] = useState(true);
+  const [pinnedJsonEntities, setPinnedJsonEntities] = useState<PinnedChatEntity[]>([]);
+
+  // Notify parent of panel width so sibling docks (like LivingWorldDock) avoid overlap
+  useEffect(() => {
+    if (open) onWidthChange?.(panelSize.width);
+  }, [open, panelSize.width, onWidthChange]);
+
+  // Persist size when resize ends
+  useEffect(() => {
+    if (resizingEdge) return;
+    try {
+      window.localStorage.setItem(CHAT_PANEL_SIZE_STORAGE, JSON.stringify(panelSize));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [panelSize, resizingEdge]);
+
+  const startResize = useCallback(
+    (edge: 'left' | 'bottom' | 'corner', e: React.PointerEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const startW = panelSize.width;
+      const startH = panelSize.height;
+      setResizingEdge(edge);
+
+      const onMove = (ev: PointerEvent) => {
+        const maxW = Math.max(380, Math.min(1160, window.innerWidth - 24));
+        const maxH = Math.max(400, window.innerHeight - 84);
+        setPanelSize((prev) => ({
+          width:
+            edge === 'left' || edge === 'corner'
+              ? Math.max(340, Math.min(maxW, Math.round(startW + (startX - ev.clientX))))
+              : prev.width,
+          height:
+            edge === 'bottom' || edge === 'corner'
+              ? Math.max(360, Math.min(maxH, Math.round(startH + (ev.clientY - startY))))
+              : prev.height,
+        }));
+      };
+      const onUp = () => {
+        setResizingEdge(null);
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    },
+    [panelSize.width, panelSize.height]
+  );
+
+  const cyclePanelWidthPreset = useCallback(() => {
+    const maxW = typeof window !== 'undefined' ? Math.max(420, window.innerWidth - 28) : 960;
+    setPanelSize((prev) => {
+      const nextW = prev.width < 560 ? Math.min(720, maxW) : prev.width < 840 ? Math.min(960, maxW) : 440;
+      return { ...prev, width: nextW };
+    });
+  }, []);
+
+  const handleTogglePinJsonEntity = useCallback((ent: PinnedChatEntity) => {
+    setPinnedJsonEntities((prev) => {
+      const exists = prev.some((p) => p.kind === ent.kind && p.id === ent.id);
+      if (exists) return prev.filter((p) => !(p.kind === ent.kind && p.id === ent.id));
+      return [...prev.slice(-7), ent];
+    });
+  }, []);
 
   // Server & session AI config
   const [status, setStatus] = useState<ChatStatus | null>(null);
@@ -687,7 +805,7 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
   const [savedTalks, setSavedTalks] = useState<SavedMapTalk[]>(() => loadSavedTalks(world.id));
   const [localMemories, setLocalMemories] = useState<WorldMemoryEntry[]>([]);
   const [activeTalkId, setActiveTalkId] = useState<string | null>(null);
-  const [viewTab, setViewTab] = useState<'chat' | 'vault'>('chat');
+  const [viewTab, setViewTab] = useState<'chat' | 'json' | 'vault'>('chat');
   const [vaultSubTab, setVaultSubTab] = useState<'chats' | 'memories' | 'import'>('chats');
   const [confirmDeleteTalkId, setConfirmDeleteTalkId] = useState<string | null>(null);
 
@@ -922,6 +1040,16 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
     return null;
   }, [pinnedDocId, world.libraryDocs, builtinDocBodies]);
 
+  const pinnedJsonSnapshots = useMemo(() => {
+    if (!activeAge || pinnedJsonEntities.length === 0) return [];
+    const snaps: Array<{ kind: string; id: string; label: string; json: string }> = [];
+    for (const pe of pinnedJsonEntities) {
+      const json = exportEntityToJson(activeAge, pe.kind, pe.id);
+      if (json) snaps.push({ kind: pe.kind, id: pe.id, label: pe.label, json });
+    }
+    return snaps;
+  }, [activeAge, pinnedJsonEntities]);
+
   const chatCtx = useMemo(
     () =>
       buildMapChatContext({
@@ -941,6 +1069,8 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
         memoryEntries: effectiveMemories,
         includeMemory,
         queryText: draft,
+        allowMapPatches,
+        pinnedJsonSnapshots,
       }),
     [
       world,
@@ -959,7 +1089,47 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
       effectiveMemories,
       includeMemory,
       draft,
+      allowMapPatches,
+      pinnedJsonSnapshots,
     ]
+  );
+
+  const handleApprovePatchOps = useCallback(
+    (ops: ChatPatchOp[], label: string, source: 'ai' | 'manual' = 'ai') => {
+      const batch = ops
+        .filter((o) => Boolean(o.command || (o.recipes && o.recipes.length)))
+        .map((o) => ({ command: o.command, recipes: o.recipes }));
+      if (!batch.length) {
+        onNotify('No executable commands in this patch.');
+        return;
+      }
+      if (onApplyCommandBatch) {
+        onApplyCommandBatch(batch, label, { source });
+      } else {
+        for (const op of ops) {
+          if (op.command) onStageProposal(source === 'ai' ? 'AI Chat' : 'JSON Inject', op.summary, op.command);
+        }
+      }
+    },
+    [onApplyCommandBatch, onStageProposal, onNotify]
+  );
+
+  const handleStagePatchOps = useCallback(
+    (ops: ChatPatchOp[]) => {
+      let count = 0;
+      for (const op of ops) {
+        if (op.command) {
+          onStageProposal('AI Chat Patch', `[Y${targetYear}] ${op.summary}`, op.command);
+          count++;
+        }
+      }
+      if (count > 0) {
+        onNotify(`Staged ${count} operation${count === 1 ? '' : 's'} into the Review Proposals Tray.`);
+      } else {
+        onNotify('Auto-site recipes execute directly via Approve & Inject.');
+      }
+    },
+    [onStageProposal, targetYear, onNotify]
   );
 
   const injectedMemoryIdSet = useMemo(
@@ -1343,19 +1513,32 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
         voice: mode === 'in_universe' ? voice : undefined,
       };
 
-      const replyText = generateOfflineStoryDeskDraft({
-        world,
-        anchor: effectiveAnchor,
-        targetYear,
-        radiusKm,
-        mode,
-        voice,
-        prompt: promptText,
-        activeAgeId,
-        selectedEntity: includeSelectedEntity ? selectedEntity : null,
-        pinnedDoc,
-        includeStrategicTelemetry,
-      });
+      const offlinePatch = allowMapPatches
+        ? buildOfflineCoAuthorPatch({
+            prompt: promptText,
+            age: activeAge,
+            anchor: effectiveAnchor,
+            placeName: chatCtx.placeName,
+            pinnedEntities: pinnedJsonEntities,
+            defaultFaction: world.livingWorld?.faction || 'compact',
+          })
+        : null;
+
+      const replyText =
+        offlinePatch ||
+        generateOfflineStoryDeskDraft({
+          world,
+          anchor: effectiveAnchor,
+          targetYear,
+          radiusKm,
+          mode,
+          voice,
+          prompt: promptText,
+          activeAgeId,
+          selectedEntity: includeSelectedEntity ? selectedEntity : null,
+          pinnedDoc,
+          includeStrategicTelemetry,
+        });
 
       const assistantMsg: MapChatMessage = {
         id: makeLocalId('msg'),
@@ -1367,7 +1550,7 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
         mode,
         voice: mode === 'in_universe' ? voice : undefined,
         source: 'offline_desk',
-        modelLabel: 'Grounded Story Desk',
+        modelLabel: offlinePatch ? 'Co-Author Patch · Local' : 'Grounded Story Desk',
       };
 
       const finalMsgs = [...messages, userMsg, assistantMsg];
@@ -1378,7 +1561,10 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
       persistTalk(finalMsgs, heldProposals);
     },
     [
+      activeAge,
       activeAgeId,
+      allowMapPatches,
+      chatCtx.placeName,
       effectiveAnchor,
       heldProposals,
       includeSelectedEntity,
@@ -1387,6 +1573,7 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
       mode,
       persistTalk,
       pinnedDoc,
+      pinnedJsonEntities,
       radiusKm,
       selectedEntity,
       targetYear,
@@ -1396,9 +1583,49 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
   );
 
   const handleSend = async (overrideText?: string, forceOffline = false) => {
-    const text = (overrideText ?? draft).trim();
-    if (!text || sending) return;
+    const rawText = (overrideText ?? draft).trim();
+    if (!rawText || sending) return;
     setShowQuickPrompts(false);
+
+    // Quick slash shortcuts right inside the chat composer
+    if (rawText === '/json') {
+      setViewTab('json');
+      if (overrideText == null) setDraft('');
+      return;
+    }
+    if (rawText === '/pin') {
+      if (
+        selectedEntity &&
+        (selectedEntity.kind === 'unit' ||
+          selectedEntity.kind === 'node' ||
+          selectedEntity.kind === 'line' ||
+          selectedEntity.kind === 'zone')
+      ) {
+        handleTogglePinJsonEntity({
+          kind: selectedEntity.kind,
+          id: selectedEntity.id,
+          label: selectedEntity.label,
+        });
+        onNotify(`Toggled JSON pin for "${selectedEntity.label}".`);
+      } else {
+        onNotify('Select a unit, node, line, or zone on the map first, or open the JSON tab.');
+      }
+      if (overrideText == null) setDraft('');
+      return;
+    }
+
+    let text = rawText;
+    if (/^\/expand\b/i.test(rawText)) {
+      setAllowMapPatches(true);
+      const extra = rawText.replace(/^\/expand\s*/i, '').trim();
+      text = extra
+        ? `Expand the map around ${chatCtx.placeName}: ${extra}. Propose concrete additions or upgrades in an \`\`\`atlas-patch block for my approval.`
+        : `Expand the map around ${chatCtx.placeName} with a realistic fort, supply depot, unit, or corridor grounded in local geography. Propose an \`\`\`atlas-patch block for my approval.`;
+    } else if (/^\/patch\b/i.test(rawText)) {
+      setAllowMapPatches(true);
+      const extra = rawText.replace(/^\/patch\s*/i, '').trim();
+      text = `${extra || 'Propose grounded map edits for this sector'} — return a concrete \`\`\`atlas-patch JSON block for my approval.`;
+    }
 
     if (forceOffline || usingOfflineDesk) {
       setErrorMsg(null);
@@ -1767,10 +1994,51 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
   return (
     <aside
       aria-label="Narrative & Worldbuilding Studio"
-      className={`glass-panel fixed top-16 right-3 bottom-16 z-30 flex flex-col overflow-hidden rounded-2xl border border-stone-900/15 shadow-2xl transition-[width] duration-200 ease-out dark:border-slate-300/16 ${
-        expanded ? 'w-[min(740px,90vw)]' : 'w-[410px]'
-      } max-w-[calc(100vw-24px)] text-stone-900 dark:text-slate-100`}
+      style={{
+        width: panelSize.width,
+        height: panelSize.height,
+      }}
+      className={`glass-panel fixed top-16 right-3 z-30 flex flex-col overflow-hidden rounded-2xl border border-stone-900/15 shadow-2xl max-w-[calc(100vw-24px)] max-h-[calc(100vh-80px)] text-stone-900 dark:border-slate-300/16 dark:text-slate-100 ${
+        resizingEdge ? 'select-none' : 'transition-[width,height] duration-150 ease-out'
+      }`}
     >
+      {/* Interactive Resize Handles (Left edge = width, Bottom edge = height, Bottom-left corner = both) */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Drag to resize chat width"
+        title="Drag left or right to resize chat window width"
+        onPointerDown={(e) => startResize('left', e)}
+        className={`group absolute inset-y-3 left-0 z-40 flex w-2.5 cursor-ew-resize items-center justify-center ${
+          resizingEdge === 'left' ? 'bg-amber-600/20 dark:bg-[#c9b07d]/25' : 'hover:bg-amber-600/10 dark:hover:bg-[#c9b07d]/15'
+        }`}
+      >
+        <div className="h-10 w-0.5 rounded-full bg-stone-500/35 transition-colors group-hover:bg-amber-700 dark:bg-slate-400/35 dark:group-hover:bg-[#dcc696]" />
+      </div>
+      <div
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Drag to resize chat height"
+        title="Drag up or down to resize chat window height"
+        onPointerDown={(e) => startResize('bottom', e)}
+        className={`group absolute inset-x-4 bottom-0 z-40 flex h-2.5 cursor-ns-resize items-center justify-center ${
+          resizingEdge === 'bottom' ? 'bg-amber-600/20 dark:bg-[#c9b07d]/25' : 'hover:bg-amber-600/10 dark:hover:bg-[#c9b07d]/15'
+        }`}
+      >
+        <div className="h-0.5 w-10 rounded-full bg-stone-500/35 transition-colors group-hover:bg-amber-700 dark:bg-slate-400/35 dark:group-hover:bg-[#dcc696]" />
+      </div>
+      <div
+        aria-label="Drag corner to resize chat window"
+        title="Drag corner to resize width & height"
+        onPointerDown={(e) => startResize('corner', e)}
+        className="absolute bottom-0 left-0 z-50 h-4 w-4 cursor-nesw-resize rounded-bl-2xl hover:bg-amber-600/25 dark:hover:bg-[#c9b07d]/30"
+      />
+      {resizingEdge && (
+        <div className="pointer-events-none absolute top-2 left-3 z-50 rounded-md bg-slate-900/90 px-2 py-0.5 font-mono-num text-[10px] font-semibold text-white shadow">
+          {panelSize.width} × {panelSize.height}px
+        </div>
+      )}
+
       {/* ── Header ──────────────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between gap-2 border-b border-stone-900/10 bg-stone-100/90 px-3.5 py-2.5 dark:border-slate-300/12 dark:bg-[#141b24]/95">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -1813,16 +2081,43 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
 
           <button
             type="button"
-            onClick={() => setExpanded((v) => !v)}
-            title={expanded ? 'Switch to Compact Drawer (410px)' : 'Expand to Narrative Workshop (740px)'}
+            onClick={cyclePanelWidthPreset}
+            title={`Cycle panel width (440 / 720 / 960px) or drag edges to resize freely (${panelSize.width}px)`}
             className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors ${
               expanded
                 ? 'bg-slate-800 text-stone-50 dark:bg-[#c9b07d] dark:text-[#11161d]'
                 : 'text-stone-600 hover:bg-stone-900/8 hover:text-stone-950 dark:text-slate-300 dark:hover:bg-slate-200/10 dark:hover:text-white'
             }`}
           >
-            {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-            <span className="hidden sm:inline">{expanded ? 'Compact' : 'Workshop'}</span>
+            {panelSize.width >= 840 ? (
+              <Minimize2 className="h-3.5 w-3.5" />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5" />
+            )}
+            {panelSize.width >= 520 && (
+              <span>
+                {panelSize.width >= 840 ? 'Compact' : panelSize.width >= 560 ? 'Wide' : 'Workshop'}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setViewTab((v) => (v === 'json' ? 'chat' : 'json'))}
+            title="Unit & Node JSON Inspector, Direct Patch Injector & Context Pinner (/json)"
+            className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
+              viewTab === 'json'
+                ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950'
+                : 'text-stone-600 hover:bg-stone-900/8 hover:text-stone-950 dark:text-slate-300 dark:hover:bg-slate-200/10 dark:hover:text-white'
+            }`}
+          >
+            <Code2 className="h-3.5 w-3.5" />
+            <span>JSON</span>
+            {pinnedJsonEntities.length > 0 && (
+              <span className="rounded-full bg-amber-500/25 px-1 font-mono-num text-[9.5px] font-bold">
+                {pinnedJsonEntities.length}
+              </span>
+            )}
           </button>
 
           <button
@@ -2417,8 +2712,28 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
         </div>
       )}
 
-      {/* ── Body: Memory & Past Chats Drawer OR Chat Thread ────────────────── */}
-      {viewTab === 'vault' ? (
+      {/* ── Body: JSON Injector OR Memory & Past Chats Drawer OR Chat Thread ─ */}
+      {viewTab === 'json' ? (
+        <ChatJsonInjectorView
+          age={activeAge}
+          anchor={effectiveAnchor}
+          defaultFaction={world.livingWorld?.faction || 'compact'}
+          selectedEntity={selectedEntity}
+          pinnedEntities={pinnedJsonEntities}
+          onTogglePinEntity={handleTogglePinJsonEntity}
+          onPreviewGhosts={(ghosts) => onPreviewGhosts?.(ghosts)}
+          onFlyTo={onFlyTo}
+          onInjectOps={(ops, label) => handleApprovePatchOps(ops, label, 'manual')}
+          onStageOps={handleStagePatchOps}
+          onSendJsonToAi={(jsonText, instruction) => {
+            setAllowMapPatches(true);
+            setViewTab('chat');
+            const prompt = `${instruction}\n\n\`\`\`json\n${jsonText}\n\`\`\``;
+            void handleSend(prompt);
+          }}
+          onNotify={onNotify}
+        />
+      ) : viewTab === 'vault' ? (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {/* Vault Sub-Tab Header */}
           <div className="flex items-center justify-between gap-2 border-b border-stone-900/10 bg-stone-100/80 px-3 py-2 dark:border-slate-300/12 dark:bg-[#141b24]/95">
@@ -3175,8 +3490,40 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
                   )}
                 </div>
 
-                {/* Pure-React Markdown Body */}
-                <ChatMarkdown content={m.text} editorialSerif={useSerifForMsg} />
+                {/* Pure-React Markdown Body + Inline Approval-Gated Map Patch Card */}
+                {(() => {
+                  const extracted = activeAge
+                    ? extractPatchBlocksFromMarkdown(
+                        m.text,
+                        activeAge,
+                        m.anchor || effectiveAnchor,
+                        world.livingWorld?.faction || 'compact'
+                      )
+                    : { displayMarkdown: m.text, ops: [], rawBlocks: [], errors: [] };
+                  return (
+                    <>
+                      <ChatMarkdown
+                        content={extracted.displayMarkdown || m.text}
+                        editorialSerif={useSerifForMsg}
+                      />
+                      {extracted.ops.length > 0 && (
+                        <ChatPatchApprovalCard
+                          messageId={m.id}
+                          initialOps={extracted.ops}
+                          initialRawJson={extracted.rawBlocks.join('\n\n')}
+                          age={activeAge}
+                          fallbackAnchor={m.anchor || effectiveAnchor}
+                          defaultFaction={world.livingWorld?.faction || 'compact'}
+                          onPreviewGhosts={(ghosts) => onPreviewGhosts?.(ghosts)}
+                          onFlyTo={onFlyTo}
+                          onApproveOps={(ops, label) => handleApprovePatchOps(ops, label, 'ai')}
+                          onStageOps={handleStagePatchOps}
+                          onUndo={onUndo}
+                        />
+                      )}
+                    </>
+                  );
+                })()}
 
                 {/* Turn Chat Into World Canon Action Bar */}
                 <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-stone-900/10 pt-2 dark:border-slate-300/12">
@@ -3370,6 +3717,109 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
       {/* ── Composer ────────────────────────────────────────────────────────── */}
       {viewTab === 'chat' && (
         <div className="border-t border-stone-900/10 bg-stone-100/90 p-2.5 dark:border-slate-300/12 dark:bg-[#141b24]/95">
+          {/* Co-Author Map Edits Toggle, Pinned JSON Chips & Quick Explore Actions */}
+          <div className="mb-2 flex flex-wrap items-center gap-1 text-[10px]">
+            <button
+              type="button"
+              onClick={() => setAllowMapPatches((v) => !v)}
+              title="When ON, AI can propose approval-gated map additions & unit/node JSON edits directly in chat"
+              className={`inline-flex items-center gap-1 rounded-lg border px-1.5 py-0.5 font-semibold transition-colors ${
+                allowMapPatches
+                  ? 'border-emerald-700/35 bg-emerald-600/12 text-emerald-900 dark:border-emerald-400/35 dark:bg-emerald-500/18 dark:text-emerald-200'
+                  : 'border-stone-900/12 bg-white/70 text-stone-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-400'
+              }`}
+            >
+              <Sparkles className="h-2.5 w-2.5" />
+              <span>AI Map Edits: {allowMapPatches ? 'Approval ON' : 'OFF'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => void handleSend('/expand')}
+              title="Ask AI to propose grounded map additions (fort, depot, unit, or corridor) around the anchor for approval"
+              className="inline-flex items-center gap-1 rounded-lg border border-stone-900/12 bg-white/80 px-1.5 py-0.5 font-medium text-stone-700 hover:border-teal-800/40 hover:text-stone-950 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-[#c9b07d]/50"
+            >
+              <Wand2 className="h-2.5 w-2.5" />
+              <span>Expand Here</span>
+            </button>
+
+            {pinnedJsonEntities.length > 0 && (
+              <button
+                type="button"
+                disabled={sending}
+                onClick={() =>
+                  void handleSend(
+                    `Update and strengthen the pinned entities (${pinnedJsonEntities.map((p) => p.label).join(', ')}) with realistic notes and readiness adjustments — return an \`\`\`atlas-patch block for approval.`
+                  )
+                }
+                title="Ask AI to propose JSON edits for the pinned units/nodes"
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-700/35 bg-amber-600/10 px-1.5 py-0.5 font-semibold text-amber-950 hover:bg-amber-600/18 disabled:opacity-40 dark:border-[#c9b07d]/40 dark:bg-[#c9b07d]/15 dark:text-[#f0ddb4]"
+              >
+                <Code2 className="h-2.5 w-2.5" />
+                <span>Edit Pinned ({pinnedJsonEntities.length})</span>
+              </button>
+            )}
+
+            {selectedEntity &&
+              (selectedEntity.kind === 'unit' ||
+                selectedEntity.kind === 'node' ||
+                selectedEntity.kind === 'line' ||
+                selectedEntity.kind === 'zone') &&
+              !pinnedJsonEntities.some(
+                (p) => p.kind === selectedEntity.kind && p.id === selectedEntity.id
+              ) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleTogglePinJsonEntity({
+                      kind: selectedEntity.kind as PinnedChatEntity['kind'],
+                      id: selectedEntity.id,
+                      label: selectedEntity.label,
+                    })
+                  }
+                  title="Attach selected map entity's exact JSON into the AI context"
+                  className="inline-flex items-center gap-1 rounded-lg border border-amber-700/30 bg-amber-500/10 px-1.5 py-0.5 font-semibold text-amber-950 hover:bg-amber-500/20 dark:border-[#c9b07d]/35 dark:bg-[#c9b07d]/15 dark:text-[#f0ddb4]"
+                >
+                  <Pin className="h-2.5 w-2.5" />
+                  <span className="max-w-[120px] truncate">+ Pin {selectedEntity.label}</span>
+                </button>
+              )}
+
+            <button
+              type="button"
+              onClick={() => setViewTab('json')}
+              title="Open direct unit/node JSON Inspector & Patch Injector"
+              className="ml-auto inline-flex items-center gap-1 rounded-lg border border-stone-900/12 bg-white/80 px-1.5 py-0.5 font-medium text-stone-700 hover:border-emerald-700/40 hover:text-emerald-900 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:text-emerald-300"
+            >
+              <Code2 className="h-2.5 w-2.5" />
+              <span>Inject JSON</span>
+            </button>
+          </div>
+
+          {/* Active Pinned Entity JSON Chips */}
+          {pinnedJsonEntities.length > 0 && (
+            <div className="mb-2 flex flex-wrap items-center gap-1">
+              {pinnedJsonEntities.map((pe) => (
+                <span
+                  key={`${pe.kind}:${pe.id}`}
+                  className="inline-flex items-center gap-1 rounded-md border border-amber-700/30 bg-amber-500/12 px-1.5 py-0.5 text-[10px] font-medium text-amber-950 dark:border-[#c9b07d]/35 dark:bg-[#c9b07d]/18 dark:text-[#f0ddb4]"
+                >
+                  <Pin className="h-2.5 w-2.5 opacity-75" />
+                  <span className="max-w-[130px] truncate">{pe.label}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleTogglePinJsonEntity(pe)}
+                    className="rounded hover:bg-black/10 dark:hover:bg-white/15"
+                    title="Unpin entity JSON"
+                  >
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
           {/* Quick Mid-Conversation Starter Prompts Drawer */}
           {showQuickPrompts && (
             <div className="mb-2 space-y-1 rounded-xl border border-stone-900/12 bg-stone-50/95 p-2 dark:border-slate-300/14 dark:bg-[#18202c]">
@@ -3425,7 +3875,7 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
                   void handleSend();
                 }
               }}
-              placeholder={currentModeMeta.placeholderHint}
+              placeholder={`${currentModeMeta.placeholderHint} (try /expand, /patch, /json, /pin)`}
               className="min-h-[38px] max-h-36 flex-1 resize-none bg-transparent text-[12.5px] leading-relaxed text-stone-900 placeholder:text-stone-500 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-400"
             />
 

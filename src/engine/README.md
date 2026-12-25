@@ -20,7 +20,8 @@ Pure TypeScript **Layer 0 Invariant Core** and **Layer 1 Headless Engines** — 
 | `worldManifest.ts` | Living World manifestation engine: open `ManifestRecipe[]` schema, deterministic terrain-aware siting (`planManifestation`) with coastal/frontier/corridor placement and rationale text, `applyManifestPlan`, built-in choice recipes, 11 data-driven `LivingGrowthLaw` rules, seasonal unfolding pulses, and AI recipe prompt/sanitizer |
 | `simulation.ts` | Open turn-based wargame engine integrating painted `TerrainArtPatch` cells, 4 combat algorithms (`operational`, `lanchester`, `crt` with retreat pushback, `custom_formula`), IF-THEN custom rules, `CalcTrace` battle breakdowns, supply, and AI turns |
 | `knowledgeIO.ts` | Memory Vault expiration & archival lifecycle, top-K relevance retrieval, chat-to-memory distillation, Obsidian Markdown & Atlas Knowledge Pack JSON exporters, and universal auto-detecting importer (ChatGPT, Claude, Obsidian, transcripts) |
-| `mapChatContext.ts` | Spatial + chronological + memory-injected chat context builder and grounded Offline Story Desk generator across 4 workshop modes and 5 in-universe voices |
+| `mapChatContext.ts` | Spatial + chronological + memory-injected chat context builder (exposing exact entity IDs & pinned JSON snapshots) and grounded Offline Story Desk generator across 4 workshop modes and 5 in-universe voices |
+| `chatPatchEngine.ts` | Forgiving JSON patch parser (single entity, `AtlasCommand[]`, `{ units, nodes }`, or terrain-sited `ManifestRecipe`), field-by-field diffing, markdown `atlas-patch` block extractor, entity JSON exporter, and offline co-author patch synthesizer |
 | `hubDiagnostics.ts` | Live Backend + Frontend Greenlight/Amber/Red health diagnostic runner, browser storage/Canvas probes, and hub launch preferences |
 | `identity.ts` | Canonical entity ID assignment, duplicate cluster detection & lossless merging, co-located stack linking, cross-age propagation, and Age Diff computation |
 | `graph.ts` | Typed relational edges (`commands`, `supplies`, `allied`, etc.), Dijkstra corridor pathfinding, network choke-point bottleneck detection, and auto-wiring |
@@ -28,12 +29,13 @@ Pure TypeScript **Layer 0 Invariant Core** and **Layer 1 Headless Engines** — 
 | `mapRenderer.ts` | High-res Canvas cartography renderer (9 map styles, high-zoom strategy-art detail overlays, textures, terrain patches, animated supply flows, age diffs) |
 | `tileUnderlay.ts` | Satellite / Topo / Relief tile pyramid manager for high-zoom real-world underlays |
 | `localPlans.ts` & `localBackdrop.ts` | Metre-scale Local Plan Studio geometry, readiness scoring (fed directly into wargame fort defense), templates, and OSM/DEM imports |
-| `commands.ts`, `commandBus.ts`, `kernel.ts` | Fast deterministic Verd-Bar parser, unified command dispatcher, and AI Co-Pilot client |
+| `commands.ts`, `commandBus.ts`, `kernel.ts` | Fast deterministic Verd-Bar parser, unified command dispatcher (create/update/move/delete), and AI Co-Pilot client |
 | `topology.ts`, `math.ts`, `scenarios.ts`, `storage.ts`, `merge.ts` | Coupled frontline geometry, growth curves, starter scenarios, IndexedDB multi-world persistence, and selective stage merging |
 
 ## Unit Tests (`src/engine/__tests__/`)
 - `coreSystemsV2.test.ts`: Registry, safe formula parser, universal requirements, grounded tech blueprints, progression events, open wargame algorithms + painted terrain, memory expiration & universal knowledge IO
 - `worldManifest.test.ts`: Deterministic siting, land/coast/frontier placement, choice manifests, living growth laws, seasonal pulses, and AI recipe sanitization
+- `chatPatchEngine.test.ts`: Extended command bus mutations/deletes, entity JSON round-trips & diffs, markdown `atlas-patch` extraction, offline co-author patches, and pinned JSON chat context
 - `identityAndGraph.test.ts`: Deduplication, lineage, Age Diff, pathfinding, choke points, auto-wire
 - `strategyAndSim.test.ts`: Tech modifiers, build materialization, simulation rules
 - `terrainAndChat.test.ts`: Regional terrain grids, painting, offline Story Desk modes

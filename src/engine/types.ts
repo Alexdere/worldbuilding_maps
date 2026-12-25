@@ -536,10 +536,15 @@ export interface WorldBaseMap {
 export type AtlasCommand =
   | { type: 'PLACE_UNIT'; payload: Omit<MilitaryUnit, 'id'> }
   | { type: 'MOVE_UNIT'; payload: { id: string; lon: number; lat: number } }
+  | { type: 'UPDATE_UNIT'; payload: { id: string; patch: Partial<Omit<MilitaryUnit, 'id'>> } }
   | { type: 'PLACE_NODE'; payload: Omit<MapNode, 'id'> }
   | { type: 'MOVE_NODE'; payload: { id: string; lon: number; lat: number } }
+  | { type: 'UPDATE_NODE'; payload: { id: string; patch: Partial<Omit<MapNode, 'id'>> } }
   | { type: 'ADD_LINE'; payload: Omit<MapLine, 'id'> }
+  | { type: 'UPDATE_LINE'; payload: { id: string; patch: Partial<Omit<MapLine, 'id'>> } }
   | { type: 'ADD_ZONE'; payload: Omit<MapZone, 'id'> }
+  | { type: 'UPDATE_ZONE'; payload: { id: string; patch: Partial<Omit<MapZone, 'id'>> } }
+  | { type: 'DELETE_ENTITY'; payload: { kind: 'unit' | 'node' | 'line' | 'zone'; id: string } }
   | { type: 'ADD_EDGE'; payload: Omit<GraphEdge, 'id'> }
   | { type: 'CREATE_GROUP'; payload: Omit<EntityGroup, 'id'> }
   | { type: 'PUSH_COUPLED_FRONT'; payload: { id: string; arcPts: LonLat[] } }

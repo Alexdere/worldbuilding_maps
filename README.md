@@ -28,7 +28,7 @@ You do **not** need to open a terminal or pre-install Node.js manually:
 | `npm run build` | Build the production frontend bundle into `dist/` |
 | `npm run start` | Run the production Express server (`tsx server.ts --prod`) |
 | `npm run lint` | Type-check the entire TypeScript codebase (`tsc --noEmit`) |
-| `npm test` | Run all **61** headless engine unit tests (`vitest run`) |
+| `npm test` | Run all **67** headless engine unit tests (`vitest run`) |
 
 ---
 
@@ -70,7 +70,7 @@ Opens before entering a specific world (and reachable anytime via the top-left *
 ### 4. Grounded Tech Blueprints, Exploratory Progression & Visual Studios
 - **Powers & Tech Studio (`PowersTechStudio.tsx`, `strategy.ts`):** All 18 tech blueprints grounded in real map, corridor, industry, and Local Plan requirements with `Hybrid` / `Strict` / `Sandbox` modes, Proving Site anchoring bonuses, zero-code **Custom Tech Blueprint** creator, and reactive **World Progression Events** that update `worldVars`, Chronicle Timeline, and pinned Memory Vault canon.
 - **Visual Play & Create Studios (`TransportStudio.tsx`, `IndustryStudio.tsx`):** Visual corridor/hub and industrial theater boards alongside detailed spreadsheets and Local Plan metre-scale drafting (`LocalPlanModal.tsx`).
-- **Unified Chat, Memory Vault & Library (`MapChatPanel.tsx`, `LibraryStudio.tsx`, `knowledgeIO.ts`):** Narrative workshop with 4 modes, 5 in-universe voices, top-K relevant memory injection, expiry archival lifecycle, thread distillation, and full universal import/export.
+- **Resizable Narrative Studio, Entity JSON Injector & Approval-Gated AI Map Patches (`MapChatPanel.tsx`, `ChatPatchApprovalCard.tsx`, `ChatJsonInjectorView.tsx`, `chatPatchEngine.ts`):** Drag left/bottom/corner edges to resize freely; inspect, copy, pin, edit, and directly inject unit/node/line/zone JSON with field-by-field diff previews; let AI (live or offline Co-Author) propose `atlas-patch` additions & edits rendered as interactive **Approval Cards** with map ghosts, per-op checkboxes, inline JSON editing, emerald blooms, and 1-click Undo — alongside 4 narrative modes, 5 voices, Memory Vault expiry, and universal knowledge import/export.
 
 ### 5. Living World Manifestation Engine & Unfold Dock (`worldManifest.ts`, `LivingWorldDock.tsx`)
 - **Decisions Actually Appear on the Map:** Hover any dilemma choice in the **Unfold** dock to preview dashed amber ghosts directly on the map canvas; click to manifest real nodes, roads, rail spurs, garrisons, and agricultural belts with animated emerald bloom ripples, automatic layer reveal, and camera follow.
@@ -97,7 +97,7 @@ Opens before entering a specific world (and reachable anytime via the top-left *
 │   ├── main.tsx                # React mount + StudioErrorBoundary recovery shell
 │   ├── components/             # UI Heads, LivingWorldDock & Main Menu Hub (src/components/README.md)
 │   ├── data/                   # Canon world seed data & library index (src/data/README.md)
-│   ├── engine/                 # Layer 0 Core & Layer 1 pure headless engines + 61 unit tests (src/engine/README.md)
+│   ├── engine/                 # Layer 0 Core & Layer 1 pure headless engines + 67 unit tests (src/engine/README.md)
 │   └── hooks/useWorldStore.ts  # Layer 2 state store, IndexedDB persistence & undo/redo
 └── .env.example                # Optional API keys template (never commit real secrets)
 ```

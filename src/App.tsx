@@ -753,6 +753,7 @@ export default function App() {
   const [manifestBlooms, setManifestBlooms] = useState<ManifestBloom[]>([]);
   const [manifestGhosts, setManifestGhosts] = useState<ManifestGhost[]>([]);
   const [livingAutoFollow, setLivingAutoFollow] = useState(true);
+  const [chatPanelWidth, setChatPanelWidth] = useState(440);
   const seenManifestIdsRef = useRef<{ worldId: string; ids: Set<string> } | null>(null);
 
   useEffect(() => {
@@ -1908,7 +1909,13 @@ export default function App() {
               manifestRecipeOverrides={world.manifestRecipeOverrides || {}}
               customGrowthLaws={world.growthLaws || []}
               rightOffsetPx={
-                chatOpen ? 432 : terrainPainterOpen ? 324 : selection ? 334 : 12
+                chatOpen
+                  ? Math.min(chatPanelWidth + 24, Math.max(12, (typeof window !== 'undefined' ? window.innerWidth : 1280) - 360))
+                  : terrainPainterOpen
+                    ? 324
+                    : selection
+                      ? 334
+                      : 12
               }
               getViewFocus={getLivingViewFocus}
               autoFollow={livingAutoFollow}
@@ -2820,6 +2827,10 @@ export default function App() {
               onImportKnowledgeBundle={store.importKnowledgeBundle}
               resumeThreadId={pendingResumeThreadId}
               onConsumedResumeThread={() => setPendingResumeThreadId(null)}
+              onApplyCommandBatch={store.dispatchCommandBatch}
+              onUndo={store.undo}
+              onPreviewGhosts={setManifestGhosts}
+              onWidthChange={setChatPanelWidth}
               onNotify={notify}
               onClose={() => setChatOpen(false)}
             />
