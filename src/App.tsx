@@ -7,6 +7,7 @@ import { AtlasTourBar } from './components/map/AtlasTourBar';
 import { CanonGraphModal, type CanonGraphTab } from './components/map/CanonGraphModal';
 import { CreateAgeModal } from './components/map/CreateAgeModal';
 import { EntityInspector } from './components/map/EntityInspector';
+import { LivingWorldDock } from './components/map/LivingWorldDock';
 import { LocalPlanModal } from './components/map/LocalPlanModal';
 import { MapChatPanel, type MapChatSelectedEntity } from './components/map/MapChatPanel';
 import { MapContextMenu, type CanvasContextMenuState } from './components/map/MapContextMenu';
@@ -18,6 +19,8 @@ import {
   SituationMapCanvas,
   type CanvasContextMenuPayload,
   type CanvasDropPayload,
+  type ManifestBloom,
+  type ManifestGhost,
   type SituationMapHandle,
 } from './components/map/SituationMapCanvas';
 import { TerrainIntelCard } from './components/map/TerrainIntelCard';
@@ -70,6 +73,7 @@ import {
   scanRegionalTerrainPatch,
   type TerrainBrushKind,
 } from './engine/terrainPainter';
+import type { ManifestFocus } from './engine/worldManifest';
 import { useWorldStore } from './hooks/useWorldStore';
 import type {
   CatalogItem,
@@ -743,6 +747,85 @@ export default function App() {
 
   const ensureLayerOn = useCallback((key: LayerKey) => {
     setLayers((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+  }, []);
+
+  // Living World: detect newly manifested entries -> bloom ripples, turn on needed layers, glide camera
+  const [manifestBlooms, setManifestBlooms] = useState<ManifestBloom[]>([]);
+  const [manifestGhosts, setManifestGhosts] = useState<ManifestGhost[]>([]);
+  const [livingAutoFollow, setLivingAutoFollow] = useState(true);
+  const seenManifestIdsRef = useRef<{ worldId: string; ids: Set<string> } | null>(null);
+
+  useEffect(() => {
+    const log = world.manifestLog || [];
+    if (!seenManifestIdsRef.current || seenManifestIdsRef.current.worldId !== world.id) {
+      seenManifestIdsRef.current = {
+        worldId: world.id,
+        ids: new Set(log.map((e) => e.id)),
+      };
+      return;
+    }
+    const seen = seenManifestIdsRef.current.ids;
+    const fresh = log.filter((e) => !seen.has(e.id));
+    if (!fresh.length) return;
+    fresh.forEach((e) => seen.add(e.id));
+
+    const freshItems = fresh.flatMap((e) => e.items);
+    if (!freshItems.length) return;
+
+    const now = Date.now();
+    const addedBlooms: ManifestBloom[] = freshItems.map((it) => ({
+      id: `${it.id}-${now}`,
+      lon: it.lon,
+      lat: it.lat,
+      label: it.label,
+      kind: it.kind,
+      pts: it.pts,
+      startedAt: now,
+    }));
+    setManifestBlooms((prev) => [
+      ...prev.filter((b) => now - b.startedAt < 7500),
+      ...addedBlooms,
+    ]);
+
+    // Turn on the map layers corresponding to the manifested entities so the user sees them immediately
+    const layersToOpen = new Set<LayerKey>();
+    for (const it of freshItems) {
+      if (it.kind === 'unit') {
+        layersToOpen.add('units');
+      } else if (it.kind === 'node') {
+        const node = activeAge.nodes.find((n) => n.id === it.id);
+        layersToOpen.add(node ? NODE_TO_LAYER[node.category] : 'sites');
+      } else if (it.kind === 'line') {
+        const line = activeAge.lines.find((l) => l.id === it.id);
+        layersToOpen.add(line ? LINE_TO_LAYER[line.category] : 'routes');
+      } else if (it.kind === 'zone') {
+        const zone = activeAge.zones.find((z) => z.id === it.id);
+        layersToOpen.add(zone ? ZONE_TO_LAYER[zone.category] : 'zones');
+      }
+    }
+    layersToOpen.forEach((lk) => ensureLayerOn(lk));
+
+    if (livingAutoFollow && activeTab === 'map') {
+      const avgLon = freshItems.reduce((s, i) => s + i.lon, 0) / freshItems.length;
+      const avgLat = freshItems.reduce((s, i) => s + i.lat, 0) / freshItems.length;
+      mapRef.current?.flyTo(avgLon, avgLat, freshItems.length > 1 ? 5.2 : 6.2);
+    }
+  }, [world.id, world.manifestLog, activeAge.nodes, activeAge.lines, activeAge.zones, ensureLayerOn, livingAutoFollow, activeTab]);
+
+  useEffect(() => {
+    if (!manifestBlooms.length) return;
+    const timer = window.setTimeout(() => {
+      const cutoff = Date.now();
+      setManifestBlooms((prev) => prev.filter((b) => cutoff - b.startedAt < 7500));
+    }, 7600);
+    return () => window.clearTimeout(timer);
+  }, [manifestBlooms]);
+
+  const getLivingViewFocus = useCallback((): ManifestFocus | null => {
+    const cam = mapRef.current?.getCamera();
+    if (!cam) return null;
+    const radiusKm = Math.max(220, Math.min(1200, Math.round(1400 / Math.max(0.5, cam.k))));
+    return { lon: cam.lon, lat: cam.lat, radiusKm };
   }, []);
 
   const handleGroupMultiSelection = useCallback(() => {
@@ -1805,10 +1888,42 @@ export default function App() {
               activeTerrainPatchId={activeTerrainPatchId}
               terrainPainterOpen={terrainPainterOpen}
               onPaintTerrainAt={handlePaintTerrainAt}
+              manifestBlooms={manifestBlooms}
+              manifestGhosts={manifestGhosts}
               onExitDrawTool={() => {
                 setTool('select');
                 setActiveStampItem(null);
               }}
+            />
+
+            {/* Floating Living World Unfold Dock (Decisions, Seasons, AI Spark, Open Growth Laws) */}
+            <LivingWorldDock
+              rawActiveAge={store.rawActiveAge}
+              progressionEvents={world.progressionEvents || []}
+              localPlans={world.localPlans}
+              timeline={world.timeline}
+              worldVars={world.worldVars || {}}
+              livingWorld={world.livingWorld}
+              manifestLog={world.manifestLog || []}
+              manifestRecipeOverrides={world.manifestRecipeOverrides || {}}
+              customGrowthLaws={world.growthLaws || []}
+              rightOffsetPx={
+                chatOpen ? 432 : terrainPainterOpen ? 324 : selection ? 334 : 12
+              }
+              getViewFocus={getLivingViewFocus}
+              autoFollow={livingAutoFollow}
+              onChangeAutoFollow={setLivingAutoFollow}
+              onPreviewGhosts={setManifestGhosts}
+              onFlyTo={(lon, lat, zoom) => mapRef.current?.flyTo(lon, lat, zoom ?? 6.2)}
+              onTickSeason={store.tickLivingWorld}
+              onResolveChoice={store.resolveProgressionEvent}
+              onManifestRecipes={store.manifestRecipesNow}
+              onUpdateLivingWorld={store.updateLivingWorld}
+              onSetChoiceOverride={store.setChoiceManifestOverride}
+              onUpsertGrowthLaw={store.upsertGrowthLaw}
+              onResetGrowthLaw={store.resetGrowthLaw}
+              onOpenPowersStudio={() => setActiveTab('powers')}
+              onNotify={notify}
             />
 
             {/* Active Analytical Overlays Pill (Age Diff / Logistics Path / Choke-Points) */}
@@ -2852,6 +2967,7 @@ export default function App() {
               rulebook={effectiveRulebook}
               customTechs={world.customTechs || []}
               progressionEvents={world.progressionEvents || []}
+              manifestRecipeOverrides={world.manifestRecipeOverrides || {}}
               onUpdatePower={store.updatePower}
               onAddPower={store.addPower}
               onDeletePower={store.deletePower}

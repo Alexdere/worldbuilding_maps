@@ -37,6 +37,19 @@ import {
   resolveEffectiveRulebook,
 } from '../engine/registry';
 import { sweepExpiredMemories } from '../engine/knowledgeIO';
+import {
+  applyManifestPlan,
+  choiceManifestSeed,
+  getEffectiveGrowthLaws,
+  hashSeed,
+  nextSeason,
+  planLivingWorldPulse,
+  planManifestation,
+  resolveChoiceManifest,
+  resolveLivingWorld,
+  summarizeSeason,
+  type ManifestFocus,
+} from '../engine/worldManifest';
 import { DEFAULT_GROWTH_CONFIG, projectAgeAtTurn } from '../engine/math';
 import {
   buildLocalPlanFromTemplate,
@@ -79,9 +92,14 @@ import type {
   GraphEdge,
   GroupKind,
   LibraryDocument,
+  LivingGrowthLaw,
+  LivingWorldSettings,
   LocalPlan,
   LocalPlanFeature,
   LonLat,
+  ManifestLogEntry,
+  ManifestLogItem,
+  ManifestRecipe,
   MapLine,
   MapNode,
   MapZone,
@@ -256,6 +274,13 @@ function normalizeWorld(raw: Partial<WorldState>): WorldState {
         : {},
     chatThreads: Array.isArray(raw.chatThreads) ? raw.chatThreads : [],
     memoryEntries: Array.isArray(raw.memoryEntries) ? raw.memoryEntries : [],
+    manifestLog: Array.isArray(raw.manifestLog) ? raw.manifestLog : [],
+    manifestRecipeOverrides:
+      raw.manifestRecipeOverrides && typeof raw.manifestRecipeOverrides === 'object'
+        ? raw.manifestRecipeOverrides
+        : {},
+    growthLaws: Array.isArray(raw.growthLaws) ? raw.growthLaws : [],
+    livingWorld: resolveLivingWorld(raw.livingWorld),
     appliedAddonIds,
     dismissedSeedIds: dismissed,
   };
@@ -2421,7 +2446,7 @@ export function useWorldStore(
   );
 
   const resolveProgressionEvent = useCallback(
-    (eventId: string, choiceId: string) => {
+    (eventId: string, choiceId: string, opts?: { focus?: ManifestFocus | null; faction?: FactionId }) => {
       let summary = '';
       commit((w) => {
         const stored = w.progressionEvents || [];
@@ -2482,9 +2507,36 @@ export function useWorldStore(
           nextMemories = [mem, ...nextMemories];
         }
 
+        // Living World: make the decision physically appear on the map
+        const lw = resolveLivingWorld(w.livingWorld);
+        let nextAges = w.ages;
+        let nextLog = w.manifestLog || [];
+        if (lw.autoManifest && curAge) {
+          const faction = opts?.faction || lw.faction;
+          const recipes = resolveChoiceManifest(baseEvent, choice, w.manifestRecipeOverrides);
+          const plan = planManifestation(
+            curAge,
+            faction,
+            recipes,
+            choiceManifestSeed(lw, eventId, choiceId),
+            opts?.focus
+          );
+          if (plan.items.length) {
+            const applied = applyManifestPlan(curAge, plan, {
+              source: 'choice',
+              sourceLabel: `${baseEvent.title} → ${choice.label}`,
+              faction,
+            });
+            nextAges = w.ages.map((a) => (a.id === curAge.id ? applied.age : a));
+            nextLog = [applied.entry, ...nextLog].slice(0, 240);
+          }
+        }
+
         summary = `Resolved "${baseEvent.title}" → ${choice.label}`;
         return {
           ...w,
+          ages: nextAges,
+          manifestLog: nextLog,
           progressionEvents: nextEvents,
           worldVars: nextVars,
           timeline: nextTimeline,
@@ -2494,6 +2546,211 @@ export function useWorldStore(
       if (summary) onNotify?.(summary);
     },
     [commit, onNotify]
+  );
+
+  // --- Living World: season ticks, organic growth, recipe & law editing ---
+  const updateLivingWorld = useCallback(
+    (patch: Partial<LivingWorldSettings>) => {
+      setWorld((w) => ({
+        ...w,
+        updatedAt: new Date().toISOString(),
+        livingWorld: { ...resolveLivingWorld(w.livingWorld), ...patch },
+      }));
+    },
+    []
+  );
+
+  const manifestRecipesNow = useCallback(
+    (
+      recipes: ManifestRecipe[],
+      sourceLabel: string,
+      opts?: { source?: ManifestLogEntry['source']; focus?: ManifestFocus | null; faction?: FactionId; seed?: number }
+    ) => {
+      commit((w) => {
+        const lw = resolveLivingWorld(w.livingWorld);
+        const age = w.ages.find((a) => a.id === w.activeAgeId);
+        if (!age) return w;
+        const faction = opts?.faction || lw.faction;
+        const plan = planManifestation(
+          age,
+          faction,
+          recipes,
+          opts?.seed ?? hashSeed(lw.seed, sourceLabel, lw.tickCount, (w.manifestLog || []).length),
+          opts?.focus
+        );
+        if (!plan.items.length) return w;
+        const applied = applyManifestPlan(age, plan, {
+          source: opts?.source || 'manual',
+          sourceLabel,
+          faction,
+        });
+        return {
+          ...w,
+          ages: w.ages.map((a) => (a.id === age.id ? applied.age : a)),
+          manifestLog: [applied.entry, ...(w.manifestLog || [])].slice(0, 240),
+        };
+      }, true);
+    },
+    [commit]
+  );
+
+  const tickLivingWorld = useCallback(
+    (opts?: { focus?: ManifestFocus | null; faction?: FactionId }) => {
+      let note = '';
+      commit((w) => {
+        const lw = resolveLivingWorld(w.livingWorld);
+        const tick = lw.tickCount + 1;
+        const faction = opts?.faction || lw.faction;
+        const entries: ManifestLogEntry[] = [];
+        let seasonLabel = '';
+        let seasonYear = 0;
+        let seasonName = '';
+
+        const ages = w.ages.map((a) => {
+          if (a.id !== w.activeAgeId) return a;
+          const ns = nextSeason(a.meta.season, a.meta.year);
+          seasonYear = ns.year;
+          seasonName = ns.season;
+          seasonLabel = `${ns.season} Y${ns.year}`;
+          let age: AgeEra = { ...a, meta: { ...a.meta, season: ns.season, year: ns.year } };
+
+          // 1. Long-term research & construction progress
+          const sres = advanceStrategyTurn(age, {
+            localPlans: w.localPlans,
+            timeline: w.timeline,
+            worldVars: w.worldVars,
+            rulebook: w.rulebook,
+            customTechs: w.customTechs,
+          });
+          age = { ...age, strategy: sres.strategy };
+
+          // 2. Finished builds rise onto the map by themselves
+          if (lw.autoCommitBuilds) {
+            const ready = (age.strategy?.buildQueue || []).filter((b) => b.status === 'completed');
+            for (const order of ready) {
+              const m = materializeBuildOrder(age, order.id);
+              if (!m) continue;
+              age = m.age;
+              const items: ManifestLogItem[] = [];
+              if (m.createdKind === 'node') {
+                const n = age.nodes.find((x) => x.id === m.createdId);
+                if (n) items.push({ kind: 'node', id: n.id, label: n.name, lon: n.lon, lat: n.lat, why: 'Strategic build completed' });
+              } else if (m.createdKind === 'unit') {
+                const u = age.units.find((x) => x.id === m.createdId);
+                if (u) items.push({ kind: 'unit', id: u.id, label: u.label, lon: u.lon, lat: u.lat, why: 'Mobilization completed' });
+              } else {
+                const l = age.lines.find((x) => x.id === m.createdId);
+                if (l && l.pts.length) {
+                  const mid = l.pts[Math.floor(l.pts.length / 2)];
+                  items.push({ kind: 'line', id: l.id, label: l.label, lon: mid[0], lat: mid[1], pts: l.pts, why: 'Corridor construction completed' });
+                }
+              }
+              if (items.length) {
+                entries.push({
+                  id: makeId('mf'),
+                  at: new Date().toISOString(),
+                  year: ns.year,
+                  season: ns.season,
+                  ageId: a.id,
+                  source: 'build',
+                  sourceLabel: `Build finished: ${order.title}`,
+                  faction: order.faction,
+                  items,
+                });
+              }
+            }
+          }
+
+          // 3. Organic growth from open, data-driven growth laws
+          if (lw.pulseIntensity > 0) {
+            const pulse = planLivingWorldPulse({
+              age,
+              faction,
+              laws: getEffectiveGrowthLaws(w.growthLaws),
+              intensity: lw.pulseIntensity,
+              seed: hashSeed(lw.seed, tick, a.id),
+              focus: opts?.focus,
+              worldVars: w.worldVars,
+              localPlans: w.localPlans,
+              timeline: w.timeline,
+            });
+            if (pulse.plan.items.length) {
+              const applied = applyManifestPlan(age, pulse.plan, {
+                source: 'pulse',
+                sourceLabel: `${seasonLabel} growth · ${pulse.fired.map((f) => f.label).join(', ')}`,
+                faction,
+              });
+              age = applied.age;
+              entries.push(applied.entry);
+            }
+          }
+          return age;
+        });
+
+        const itemCount = entries.reduce((s, e) => s + e.items.length, 0);
+        let timeline = w.timeline;
+        if (itemCount > 0 && seasonYear) {
+          timeline = [
+            ...w.timeline,
+            {
+              id: makeId('tl'),
+              year: seasonYear,
+              season: seasonName.toLowerCase(),
+              title: `${seasonLabel} — The World Unfolds`,
+              category: 'economic' as const,
+              text: summarizeSeason(entries, seasonLabel),
+              anchor: entries[0]?.items[0]
+                ? ([entries[0].items[0].lon, entries[0].items[0].lat, 6] as [number, number, number])
+                : undefined,
+            },
+          ].sort((x, y) => x.year - y.year);
+        }
+        note = itemCount
+          ? `${seasonLabel}: ${itemCount} new thing${itemCount === 1 ? '' : 's'} appeared on the map`
+          : `${seasonLabel}: a quiet season`;
+        return {
+          ...w,
+          ages,
+          timeline,
+          manifestLog: [...entries, ...(w.manifestLog || [])].slice(0, 240),
+          livingWorld: { ...lw, tickCount: tick },
+        };
+      }, true);
+      if (note) onNotify?.(note);
+    },
+    [commit, onNotify]
+  );
+
+  const setChoiceManifestOverride = useCallback(
+    (choiceId: string, recipes: ManifestRecipe[] | null) => {
+      commit((w) => {
+        const next = { ...(w.manifestRecipeOverrides || {}) };
+        if (recipes) next[choiceId] = recipes;
+        else delete next[choiceId];
+        return { ...w, manifestRecipeOverrides: next };
+      }, true);
+    },
+    [commit]
+  );
+
+  const upsertGrowthLaw = useCallback(
+    (law: LivingGrowthLaw) => {
+      commit((w) => ({
+        ...w,
+        growthLaws: [law, ...(w.growthLaws || []).filter((l) => l.id !== law.id)],
+      }), true);
+    },
+    [commit]
+  );
+
+  const resetGrowthLaw = useCallback(
+    (lawId: string) => {
+      commit((w) => ({
+        ...w,
+        growthLaws: (w.growthLaws || []).filter((l) => l.id !== lawId),
+      }), true);
+    },
+    [commit]
   );
 
   // --- Unified Chat Threads, Memory Vault & Knowledge Interchange ---
@@ -2706,6 +2963,12 @@ export function useWorldStore(
     deleteCustomTech,
     addProgressionEvent,
     resolveProgressionEvent,
+    updateLivingWorld,
+    manifestRecipesNow,
+    tickLivingWorld,
+    setChoiceManifestOverride,
+    upsertGrowthLaw,
+    resetGrowthLaw,
     upsertChatThread,
     deleteChatThread,
     addMemoryEntry,

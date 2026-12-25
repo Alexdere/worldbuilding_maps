@@ -45,12 +45,14 @@ import {
   TECH_TREE_CATALOG,
   unlockFactionTech,
 } from '../../engine/strategy';
+import { describeRecipes, resolveChoiceManifest } from '../../engine/worldManifest';
 import type {
   AgeEra,
   AgeStrategyState,
   CustomTechBlueprint,
   FactionId,
   LocalPlan,
+  ManifestRecipe,
   NodeCategory,
   PowerEntry,
   PowerTech,
@@ -78,6 +80,7 @@ export interface PowersTechStudioProps {
   rulebook?: WorldRulebookConfig;
   customTechs?: CustomTechBlueprint[];
   progressionEvents?: WorldProgressionEvent[];
+  manifestRecipeOverrides?: Record<string, ManifestRecipe[]>;
   onUnlockTech?: (faction: FactionId, techId: string) => void;
   onStartResearch?: (faction: FactionId, techId: string, provingNodeId?: string) => void;
   onAddCustomTech?: (tech: CustomTechBlueprint) => void;
@@ -171,6 +174,7 @@ export const PowersTechStudio: React.FC<PowersTechStudioProps> = ({
   rulebook,
   customTechs = [],
   progressionEvents = [],
+  manifestRecipeOverrides = {},
   onUnlockTech,
   onStartResearch,
   onAddCustomTech,
@@ -2001,6 +2005,9 @@ export const PowersTechStudio: React.FC<PowersTechStudioProps> = ({
                   <div className="mt-3 space-y-1.5 border-t border-[#2c2f33]/10 pt-3 dark:border-white/10">
                     {event.choices.map((ch) => {
                       const picked = event.resolvedChoiceId === ch.id;
+                      const manifestChips = describeRecipes(
+                        resolveChoiceManifest(event, ch, manifestRecipeOverrides)
+                      );
                       return (
                         <button
                           key={ch.id}
@@ -2025,6 +2032,21 @@ export const PowersTechStudio: React.FC<PowersTechStudioProps> = ({
                             {picked && <Check className="h-3.5 w-3.5 text-emerald-600" />}
                           </div>
                           <div className="mt-0.5 text-[10.5px] opacity-80">{ch.description}</div>
+                          {manifestChips.length > 0 && (
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                              <span className="text-[9.5px] font-semibold uppercase tracking-wide text-emerald-800/80 dark:text-emerald-300/80">
+                                {picked ? 'Appeared on map:' : 'Will appear on map:'}
+                              </span>
+                              {manifestChips.map((chip, idx) => (
+                                <span
+                                  key={idx}
+                                  className="rounded-md bg-emerald-600/14 px-1.5 py-0.5 text-[9.5px] font-semibold text-emerald-800 dark:bg-emerald-400/18 dark:text-emerald-200"
+                                >
+                                  {chip}
+                                </span>
+                              ))}
+                            </div>
+                          )}
                         </button>
                       );
                     })}

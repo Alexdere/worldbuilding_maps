@@ -846,6 +846,100 @@ export interface ProgressionEventChoice {
   timelineTitle?: string;
   timelineText?: string;
   memoryNote?: string;
+  /** Optional open recipes describing what physically appears on the map when this choice is made */
+  manifest?: ManifestRecipe[];
+}
+
+// --- Living World: Manifestation Engine (decisions -> things that appear on the map) ---
+
+/** Where the engine looks for a sensible spot for a new thing */
+export type ManifestSiteAnchor =
+  | 'friendly_node' // near a friendly node (optionally of given categories)
+  | 'friendly_capital' // near the faction's power seat / largest settlement
+  | 'coast' // on land, within a short hop of open sea, near friendly ground
+  | 'frontier' // on the friendly side, facing the nearest hostile presence
+  | 'between_friendly' // lines only: connects two friendly nodes not yet linked
+  | 'anchor_point'; // explicit lon/lat (e.g. AI or author supplied)
+
+export interface ManifestSiting {
+  anchor: ManifestSiteAnchor;
+  nearCategories?: NodeCategory[];
+  minKm?: number;
+  maxKm?: number;
+  /** Minimum spacing (km) from any existing node so the map does not clump */
+  spacingKm?: number;
+  /** Defaults to true for nodes/units/zones; set false for sea installations */
+  requireLand?: boolean;
+  /** Keep at least this far (km) from open sea, e.g. inland arsenals */
+  avoidCoastKm?: number;
+  lonLat?: LonLat;
+}
+
+export interface ManifestRecipe {
+  id: string;
+  /** Human label, e.g. "Radar mast" */
+  label: string;
+  entity: 'node' | 'line' | 'unit' | 'zone';
+  nodeCategory?: NodeCategory;
+  subtype?: string;
+  lineCategory?: LineCategory;
+  unitType?: UnitType;
+  echelon?: string;
+  strength?: string;
+  zoneCategory?: ZoneCategory;
+  zoneRadiusKm?: number;
+  radiusKm?: number;
+  count: number;
+  siting: ManifestSiting;
+  /** Tokens: {near} nearest friendly place, {n} ordinal, {faction} faction label, {label} recipe label */
+  nameTemplate?: string;
+  notes?: string;
+}
+
+/** A data-driven "growth law": when its predicate holds, the living world may grow this recipe on a season tick */
+export interface LivingGrowthLaw {
+  id: string;
+  label: string;
+  description: string;
+  weight: number;
+  enabled: boolean;
+  condition: RequirementPredicate;
+  recipe: ManifestRecipe;
+}
+
+export interface ManifestLogItem {
+  kind: 'node' | 'line' | 'unit' | 'zone';
+  id: string;
+  label: string;
+  lon: number;
+  lat: number;
+  pts?: LonLat[];
+  why: string;
+}
+
+export interface ManifestLogEntry {
+  id: string;
+  at: string;
+  year: number;
+  season: string;
+  ageId: string;
+  source: 'choice' | 'build' | 'pulse' | 'ai' | 'manual';
+  sourceLabel: string;
+  faction: FactionId;
+  items: ManifestLogItem[];
+}
+
+export interface LivingWorldSettings {
+  /** Faction whose perspective drives dilemmas and growth */
+  faction: FactionId;
+  /** Automatically make decisions physically appear on the map */
+  autoManifest: boolean;
+  /** 0 = frozen, 1 = gentle, 2 = lively, 3 = booming (items grown per season) */
+  pulseIntensity: 0 | 1 | 2 | 3;
+  /** Auto-commit finished strategic builds onto the map on each season tick */
+  autoCommitBuilds: boolean;
+  seed: number;
+  tickCount: number;
 }
 
 export interface WorldProgressionEvent {
@@ -968,6 +1062,14 @@ export interface WorldState {
   chatThreads?: ChatThreadRecord[];
   /** Structured World Memory Vault (canon facts, arcs, tensions, expiring scratchpad notes) */
   memoryEntries?: WorldMemoryEntry[];
+  /** Living World: chronicle of everything that physically appeared on the map and why */
+  manifestLog?: ManifestLogEntry[];
+  /** Living World: per-choice recipe overrides (choiceId -> recipes) editable in-app */
+  manifestRecipeOverrides?: Record<string, ManifestRecipe[]>;
+  /** Living World: growth law overrides / additions (merged over the built-in laws by id) */
+  growthLaws?: LivingGrowthLaw[];
+  /** Living World: perspective faction, pulse intensity, auto-manifest toggles */
+  livingWorld?: LivingWorldSettings;
   appliedAddonIds?: string[];
   dismissedSeedIds?: {
     ages?: string[];

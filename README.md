@@ -28,7 +28,7 @@ You do **not** need to open a terminal or pre-install Node.js manually:
 | `npm run build` | Build the production frontend bundle into `dist/` |
 | `npm run start` | Run the production Express server (`tsx server.ts --prod`) |
 | `npm run lint` | Type-check the entire TypeScript codebase (`tsc --noEmit`) |
-| `npm test` | Run all **52** headless engine unit tests (`vitest run`) |
+| `npm test` | Run all **61** headless engine unit tests (`vitest run`) |
 
 ---
 
@@ -72,6 +72,12 @@ Opens before entering a specific world (and reachable anytime via the top-left *
 - **Visual Play & Create Studios (`TransportStudio.tsx`, `IndustryStudio.tsx`):** Visual corridor/hub and industrial theater boards alongside detailed spreadsheets and Local Plan metre-scale drafting (`LocalPlanModal.tsx`).
 - **Unified Chat, Memory Vault & Library (`MapChatPanel.tsx`, `LibraryStudio.tsx`, `knowledgeIO.ts`):** Narrative workshop with 4 modes, 5 in-universe voices, top-K relevant memory injection, expiry archival lifecycle, thread distillation, and full universal import/export.
 
+### 5. Living World Manifestation Engine & Unfold Dock (`worldManifest.ts`, `LivingWorldDock.tsx`)
+- **Decisions Actually Appear on the Map:** Hover any dilemma choice in the **Unfold** dock to preview dashed amber ghosts directly on the map canvas; click to manifest real nodes, roads, rail spurs, garrisons, and agricultural belts with animated emerald bloom ripples, automatic layer reveal, and camera follow.
+- **Watch the World Grow Season by Season:** Hit **Next Season** or **Unfold ▶** autoplay to advance seasons, auto-materialize completed strategic builds, and fire 11 open, data-driven **Living Growth Laws** (roads linking towns, market hamlets, rail spurs, frontier bastions, coastal watches, harbours, farmland, airfields) — either across the whole realm or focused where you are currently looking.
+- **AI & Offline Spark Through the Engine:** Ask AI (or use the zero-key offline director) to turn a seasonal idea into open `ManifestRecipe[]` JSON; the deterministic terrain-aware siting engine places everything cleanly on land, coastlines, frontiers, or corridors with "why here" rationale text — never hallucinated coordinates.
+- **Fully Open Under the Hood:** Inspect/edit any choice's manifestation JSON, toggle/reweight/edit/author custom Growth Laws, or reroll the siting seed without writing code.
+
 ---
 
 ## Project Directory Map
@@ -89,9 +95,9 @@ Opens before entering a specific world (and reachable anytime via the top-left *
 ├── src/
 │   ├── App.tsx                 # Top-level Hub & World Studio orchestrator
 │   ├── main.tsx                # React mount + StudioErrorBoundary recovery shell
-│   ├── components/             # UI Heads & Main Menu Hub (src/components/README.md)
+│   ├── components/             # UI Heads, LivingWorldDock & Main Menu Hub (src/components/README.md)
 │   ├── data/                   # Canon world seed data & library index (src/data/README.md)
-│   ├── engine/                 # Layer 0 Core & Layer 1 pure headless engines + 52 unit tests (src/engine/README.md)
+│   ├── engine/                 # Layer 0 Core & Layer 1 pure headless engines + 61 unit tests (src/engine/README.md)
 │   └── hooks/useWorldStore.ts  # Layer 2 state store, IndexedDB persistence & undo/redo
 └── .env.example                # Optional API keys template (never commit real secrets)
 ```

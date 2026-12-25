@@ -17,6 +17,7 @@ Pure TypeScript **Layer 0 Invariant Core** and **Layer 1 Headless Engines** — 
 | File | Responsibility |
 | --- | --- |
 | `strategy.ts` | Grounded 18-tech blueprint catalog, custom tech blueprint evaluator, proving-site bonus math, strategic build queue & materializer, and 6 reactive World Progression Events |
+| `worldManifest.ts` | Living World manifestation engine: open `ManifestRecipe[]` schema, deterministic terrain-aware siting (`planManifestation`) with coastal/frontier/corridor placement and rationale text, `applyManifestPlan`, built-in choice recipes, 11 data-driven `LivingGrowthLaw` rules, seasonal unfolding pulses, and AI recipe prompt/sanitizer |
 | `simulation.ts` | Open turn-based wargame engine integrating painted `TerrainArtPatch` cells, 4 combat algorithms (`operational`, `lanchester`, `crt` with retreat pushback, `custom_formula`), IF-THEN custom rules, `CalcTrace` battle breakdowns, supply, and AI turns |
 | `knowledgeIO.ts` | Memory Vault expiration & archival lifecycle, top-K relevance retrieval, chat-to-memory distillation, Obsidian Markdown & Atlas Knowledge Pack JSON exporters, and universal auto-detecting importer (ChatGPT, Claude, Obsidian, transcripts) |
 | `mapChatContext.ts` | Spatial + chronological + memory-injected chat context builder and grounded Offline Story Desk generator across 4 workshop modes and 5 in-universe voices |
@@ -32,6 +33,7 @@ Pure TypeScript **Layer 0 Invariant Core** and **Layer 1 Headless Engines** — 
 
 ## Unit Tests (`src/engine/__tests__/`)
 - `coreSystemsV2.test.ts`: Registry, safe formula parser, universal requirements, grounded tech blueprints, progression events, open wargame algorithms + painted terrain, memory expiration & universal knowledge IO
+- `worldManifest.test.ts`: Deterministic siting, land/coast/frontier placement, choice manifests, living growth laws, seasonal pulses, and AI recipe sanitization
 - `identityAndGraph.test.ts`: Deduplication, lineage, Age Diff, pathfinding, choke points, auto-wire
 - `strategyAndSim.test.ts`: Tech modifiers, build materialization, simulation rules
 - `terrainAndChat.test.ts`: Regional terrain grids, painting, offline Story Desk modes

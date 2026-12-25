@@ -139,8 +139,33 @@ export interface WargameOverlayData {
   }>;
 }
 
+/** Living World: something that just appeared and should visibly "bloom" into existence */
+export interface ManifestBloom {
+  id: string;
+  lon: number;
+  lat: number;
+  label: string;
+  kind: 'node' | 'line' | 'unit' | 'zone';
+  pts?: LonLat[];
+  /** Date.now() when the bloom started */
+  startedAt: number;
+}
+
+/** Living World: dashed preview of what a pending choice would create */
+export interface ManifestGhost {
+  lon: number;
+  lat: number;
+  label: string;
+  kind: 'node' | 'line' | 'unit' | 'zone';
+  pts?: LonLat[];
+}
+
+const BLOOM_MS = 7000;
+
 interface SituationMapCanvasProps {
   age: AgeEra;
+  manifestBlooms?: ManifestBloom[];
+  manifestGhosts?: ManifestGhost[] | null;
   baseMap: WorldBaseMap;
   mapStyle?: MapStyleId;
   galleryClean?: boolean;
@@ -681,6 +706,8 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       scenarioBounds = null,
       wargameOverlay = null,
       ageDiffOverlay = null,
+      manifestBlooms = [],
+      manifestGhosts = null,
       highlightedLogisticsPath = null,
       chokepointIds = [],
       onUnitMoveEnd,
@@ -763,6 +790,10 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
     wargameOverlayRef.current = wargameOverlay;
     const ageDiffOverlayRef = useRef<AgeDiffReport | null>(ageDiffOverlay);
     ageDiffOverlayRef.current = ageDiffOverlay;
+    const manifestBloomsRef = useRef<ManifestBloom[]>(manifestBlooms);
+    manifestBloomsRef.current = manifestBlooms;
+    const manifestGhostsRef = useRef<ManifestGhost[] | null>(manifestGhosts);
+    manifestGhostsRef.current = manifestGhosts;
     const highlightedLogisticsPathRef = useRef<{ waypoints: LonLat[]; label: string } | null>(
       highlightedLogisticsPath
     );
@@ -897,6 +928,8 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       scenarioBounds,
       wargameOverlay,
       ageDiffOverlay,
+      manifestBlooms,
+      manifestGhosts,
       highlightedLogisticsPath,
       chokepointIds,
       supplyVisualMode,
@@ -1100,7 +1133,10 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           if (t >= 1) animRef.current = null;
         }
 
-        if (!needsDrawRef.current && !animateBiome && !animateSupply) return;
+        const nowMs = Date.now();
+        const animateBlooms = manifestBloomsRef.current.some((b) => nowMs - b.startedAt < BLOOM_MS);
+        const animateGhosts = Boolean(manifestGhostsRef.current && manifestGhostsRef.current.length);
+        if (!needsDrawRef.current && !animateBiome && !animateSupply && !animateBlooms && !animateGhosts) return;
         needsDrawRef.current = false;
 
         const frameStart = performance.now();
@@ -3837,6 +3873,126 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
               ctx.beginPath();
               ctx.arc(sx, sy, 9, 0, Math.PI * 2);
               ctx.stroke();
+            }
+          }
+          ctx.restore();
+        }
+
+        // 16f. Living World — ghost previews (dashed) of what a hovered choice would create
+        const ghosts = manifestGhostsRef.current;
+        if (ghosts && ghosts.length) {
+          const pulse = 0.55 + 0.45 * Math.sin(now / 320);
+          ctx.save();
+          ctx.setLineDash([5, 4]);
+          ctx.lineDashOffset = -now / 60;
+          for (const g of ghosts) {
+            if (g.pts && g.pts.length >= 2) {
+              ctx.strokeStyle = `rgba(250, 204, 21, ${0.55 + 0.35 * pulse})`;
+              ctx.lineWidth = 2.4;
+              ctx.beginPath();
+              g.pts.forEach((p, i) => {
+                const [x, y] = toScr(p[0], p[1]);
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+              });
+              if (g.kind === 'zone') ctx.closePath();
+              ctx.stroke();
+            }
+            const [gx, gy] = toScr(g.lon, g.lat);
+            if (gx < -60 || gx > width + 60 || gy < -60 || gy > height + 60) continue;
+            ctx.strokeStyle = `rgba(250, 204, 21, ${0.7 + 0.3 * pulse})`;
+            ctx.fillStyle = 'rgba(250, 204, 21, 0.14)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(gx, gy, 9 + 3 * pulse, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            const gText = `? ${g.label}`;
+            const tw = ctx.measureText(gText).width;
+            ctx.fillStyle = 'rgba(20, 18, 12, 0.78)';
+            ctx.fillRect(gx + 13, gy - 8, tw + 10, 16);
+            ctx.fillStyle = '#fde68a';
+            ctx.fillText(gText, gx + 18, gy);
+            ctx.setLineDash([5, 4]);
+          }
+          ctx.restore();
+        }
+
+        // 16g. Living World — newly manifested things "bloom" into existence
+        const blooms = manifestBloomsRef.current;
+        if (blooms.length) {
+          ctx.save();
+          for (const b of blooms) {
+            const age = nowMs - b.startedAt;
+            if (age < 0 || age > BLOOM_MS) continue;
+            const t = age / BLOOM_MS;
+            const fade = t < 0.75 ? 1 : 1 - (t - 0.75) / 0.25;
+            // Lines draw themselves progressively along their path
+            if (b.pts && b.pts.length >= 2) {
+              const grow = Math.min(1, age / 1600);
+              const scr = b.pts.map((p) => toScr(p[0], p[1]));
+              let total = 0;
+              for (let i = 1; i < scr.length; i++) total += Math.hypot(scr[i][0] - scr[i - 1][0], scr[i][1] - scr[i - 1][1]);
+              let remain = total * grow;
+              ctx.strokeStyle = `rgba(52, 211, 153, ${0.95 * fade})`;
+              ctx.lineWidth = 4;
+              ctx.lineCap = 'round';
+              ctx.shadowColor = 'rgba(52, 211, 153, 0.8)';
+              ctx.shadowBlur = 10;
+              ctx.beginPath();
+              ctx.moveTo(scr[0][0], scr[0][1]);
+              for (let i = 1; i < scr.length && remain > 0; i++) {
+                const seg = Math.hypot(scr[i][0] - scr[i - 1][0], scr[i][1] - scr[i - 1][1]);
+                if (seg <= remain) {
+                  ctx.lineTo(scr[i][0], scr[i][1]);
+                  remain -= seg;
+                } else {
+                  const f = remain / Math.max(1e-6, seg);
+                  ctx.lineTo(scr[i - 1][0] + (scr[i][0] - scr[i - 1][0]) * f, scr[i - 1][1] + (scr[i][1] - scr[i - 1][1]) * f);
+                  remain = 0;
+                }
+              }
+              if (b.kind === 'zone' && grow >= 1) ctx.closePath();
+              ctx.stroke();
+              ctx.shadowBlur = 0;
+            }
+            const [bx, by] = toScr(b.lon, b.lat);
+            if (bx < -80 || bx > width + 80 || by < -80 || by > height + 80) continue;
+            // Expanding ripples
+            for (let r = 0; r < 3; r++) {
+              const phase = ((age / 1400) + r / 3) % 1;
+              ctx.strokeStyle = `rgba(52, 211, 153, ${(1 - phase) * 0.75 * fade})`;
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(bx, by, 6 + phase * 34, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+            // Core glow
+            const pop = Math.min(1, age / 450);
+            const grad = ctx.createRadialGradient(bx, by, 0, bx, by, 16 * pop + 1);
+            grad.addColorStop(0, `rgba(209, 250, 229, ${0.95 * fade})`);
+            grad.addColorStop(1, 'rgba(52, 211, 153, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(bx, by, 16 * pop + 1, 0, Math.PI * 2);
+            ctx.fill();
+            // Caption
+            if (age > 300) {
+              ctx.globalAlpha = fade * Math.min(1, (age - 300) / 500);
+              ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'middle';
+              const text = `✦ ${b.label}`;
+              const tw = ctx.measureText(text).width;
+              ctx.fillStyle = 'rgba(6, 40, 30, 0.82)';
+              ctx.fillRect(bx + 16, by - 20, tw + 12, 18);
+              ctx.fillStyle = '#d1fae5';
+              ctx.fillText(text, bx + 22, by - 11);
+              ctx.globalAlpha = 1;
             }
           }
           ctx.restore();
