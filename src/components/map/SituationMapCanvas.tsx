@@ -38,12 +38,18 @@ import {
   BAKE_PAD_Y,
   BAKE_WORLD_H,
   BAKE_WORLD_W,
+  drawCachedHighZoomArtDetail,
   getBakedBaseMap,
   getBaseMapCacheStats,
+  isDarkMapStyle,
+  preloadMapArtTextures,
   RESOURCE_PROVINCES,
   WEATHER_STREAMS,
   type CompiledGeoData,
 } from '../../engine/mapRenderer';
+import type { AgeDiffReport } from '../../engine/identity';
+import { drawTerrainArtPatches } from '../../engine/terrainPainter';
+import { drawTileUnderlay } from '../../engine/tileUnderlay';
 import {
   computeGroupSummary,
   computeNodeMetrics,
@@ -69,6 +75,7 @@ import type {
   RelationType,
   ReviewStatus,
   SelectionTarget,
+  TerrainArtPatch,
   WorldBaseMap,
   ZoneCategory,
 } from '../../types/world';
@@ -132,14 +139,42 @@ export interface WargameOverlayData {
   }>;
 }
 
+/** Living World: something that just appeared and should visibly "bloom" into existence */
+export interface ManifestBloom {
+  id: string;
+  lon: number;
+  lat: number;
+  label: string;
+  kind: 'node' | 'line' | 'unit' | 'zone';
+  pts?: LonLat[];
+  /** Date.now() when the bloom started */
+  startedAt: number;
+}
+
+/** Living World: dashed preview of what a pending choice would create */
+export interface ManifestGhost {
+  lon: number;
+  lat: number;
+  label: string;
+  kind: 'node' | 'line' | 'unit' | 'zone';
+  pts?: LonLat[];
+}
+
+const BLOOM_MS = 7000;
+
 interface SituationMapCanvasProps {
   age: AgeEra;
+  manifestBlooms?: ManifestBloom[];
+  manifestGhosts?: ManifestGhost[] | null;
   baseMap: WorldBaseMap;
   mapStyle?: MapStyleId;
   galleryClean?: boolean;
   darkMode?: boolean;
   scenarioBounds?: [number, number, number, number] | null;
   wargameOverlay?: WargameOverlayData | null;
+  ageDiffOverlay?: AgeDiffReport | null;
+  highlightedLogisticsPath?: { waypoints: LonLat[]; label: string } | null;
+  chokepointIds?: string[];
   onUnitMoveEnd?: (id: string, lon: number, lat: number) => void;
   supplyVisualMode?: boolean;
   mapAnchor?: LonLat | null;
@@ -187,6 +222,11 @@ interface SituationMapCanvasProps {
   onUpdateCoupledFrontArc: (id: string, arcPts: LonLat[]) => void;
   onPushHistory: () => void;
   onOpenLocalPlan: (planId: string) => void;
+  terrainPatches?: TerrainArtPatch[];
+  activeTerrainPatchId?: string | null;
+  terrainPainterOpen?: boolean;
+  onPaintTerrainAt?: (lon: number, lat: number) => void;
+  onExitDrawTool?: () => void;
 }
 
 type CompiledGeo = CompiledGeoData;
@@ -665,6 +705,11 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       darkMode = false,
       scenarioBounds = null,
       wargameOverlay = null,
+      ageDiffOverlay = null,
+      manifestBlooms = [],
+      manifestGhosts = null,
+      highlightedLogisticsPath = null,
+      chokepointIds = [],
       onUnitMoveEnd,
       supplyVisualMode = false,
       mapAnchor = null,
@@ -707,6 +752,11 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       onChangeGeoBox,
       intelPin = null,
       onCanvasContextMenu,
+      terrainPatches = [],
+      activeTerrainPatchId = null,
+      terrainPainterOpen = false,
+      onPaintTerrainAt,
+      onExitDrawTool,
     },
     ref
   ) {
@@ -738,6 +788,18 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
     scenarioBoundsRef.current = scenarioBounds;
     const wargameOverlayRef = useRef<WargameOverlayData | null>(wargameOverlay);
     wargameOverlayRef.current = wargameOverlay;
+    const ageDiffOverlayRef = useRef<AgeDiffReport | null>(ageDiffOverlay);
+    ageDiffOverlayRef.current = ageDiffOverlay;
+    const manifestBloomsRef = useRef<ManifestBloom[]>(manifestBlooms);
+    manifestBloomsRef.current = manifestBlooms;
+    const manifestGhostsRef = useRef<ManifestGhost[] | null>(manifestGhosts);
+    manifestGhostsRef.current = manifestGhosts;
+    const highlightedLogisticsPathRef = useRef<{ waypoints: LonLat[]; label: string } | null>(
+      highlightedLogisticsPath
+    );
+    highlightedLogisticsPathRef.current = highlightedLogisticsPath;
+    const chokepointIdsRef = useRef<string[]>(chokepointIds);
+    chokepointIdsRef.current = chokepointIds;
     const onUnitMoveEndRef = useRef(onUnitMoveEnd);
     onUnitMoveEndRef.current = onUnitMoveEnd;
     const supplyVisualModeRef = useRef(supplyVisualMode);
@@ -757,6 +819,15 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
     activeGeoBoxRef.current = activeGeoBox;
     const intelPinRef = useRef<{ lat: number; lon: number; radiusKm: number } | null>(intelPin);
     intelPinRef.current = intelPin;
+    const terrainPatchesRef = useRef<TerrainArtPatch[]>(terrainPatches);
+    terrainPatchesRef.current = terrainPatches;
+    const activeTerrainPatchIdRef = useRef<string | null>(activeTerrainPatchId);
+    activeTerrainPatchIdRef.current = activeTerrainPatchId;
+    const terrainPainterOpenRef = useRef<boolean>(terrainPainterOpen);
+    terrainPainterOpenRef.current = terrainPainterOpen;
+    const onPaintTerrainAtRef = useRef(onPaintTerrainAt);
+    onPaintTerrainAtRef.current = onPaintTerrainAt;
+    const lastPaintStampRef = useRef<number>(0);
     const proposalsRef = useRef(proposals);
     proposalsRef.current = proposals;
     const layersRef = useRef(layers);
@@ -784,14 +855,24 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
     }>({ frames: 0, lastSec: performance.now(), fps: 60, frameMs: 2, lastReport: 0 });
 
     const [cursorReadout, setCursorReadout] = useState<string>('');
-    const [zoomLabel, setZoomLabel] = useState<string>('0.7×');
     const [perfBadge, setPerfBadge] = useState<{ fps: number; ms: number; cache: string } | null>(
       null
     );
-    const [scaleInfo, setScaleInfo] = useState<{ px: number; label: string }>({
+    const scaleBarDomRef = useRef<HTMLDivElement | null>(null);
+    const scaleLabelDomRef = useRef<HTMLSpanElement | null>(null);
+    const zoomLabelDomRef = useRef<HTMLSpanElement | null>(null);
+    const lastHudReadoutRef = useRef<{ px: number; label: string; zStr: string }>({
       px: 90,
       label: '200 km',
+      zStr: '0.7×',
     });
+    const prevDrawnCamRef = useRef<{ x: number; y: number; k: number }>({ x: 0, y: 0, k: 0 });
+    const lastCamMoveAtRef = useRef<number>(0);
+    const lastAmbientDrawAtRef = useRef<number>(0);
+    const settleTimerRef = useRef<number | null>(null);
+    const warroomVignetteCacheRef = useRef<{ w: number; h: number; grad: CanvasGradient } | null>(
+      null
+    );
     const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
     const [measurePts, setMeasurePts] = useState<LonLat[]>([]);
     const [draftCount, setDraftCount] = useState(0);
@@ -803,6 +884,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
     const dragRef = useRef<
       | { mode: 'pan'; startX: number; startY: number; startCamX: number; startCamY: number; moved: boolean }
       | { mode: 'marquee'; startX: number; startY: number; moved: boolean }
+      | { mode: 'paintTerrain'; moved: boolean }
       | { mode: 'unit'; id: string; moved: boolean }
       | { mode: 'node'; id: string; moved: boolean }
       | { mode: 'group'; id: string; lastLon: number; lastLat: number; moved: boolean }
@@ -818,6 +900,9 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
     };
 
     useEffect(() => {
+      preloadMapArtTextures(() => {
+        requestDraw();
+      });
       const img = new Image();
       img.src = geography.reliefUrl;
       img.onload = () => {
@@ -852,12 +937,20 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       darkMode,
       scenarioBounds,
       wargameOverlay,
+      ageDiffOverlay,
+      manifestBlooms,
+      manifestGhosts,
+      highlightedLogisticsPath,
+      chokepointIds,
       supplyVisualMode,
       mapAnchor,
       runtimeConfig,
       cacheEpoch,
       activeGeoBox,
       intelPin,
+      terrainPatches,
+      activeTerrainPatchId,
+      terrainPainterOpen,
       proposals,
       layers,
       selection,
@@ -1031,6 +1124,11 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
         const cfg = runtimeConfigRef.current;
         const styleNow = mapStyleRef.current;
         const animateBiome = styleNow === 'biome' && cfg.animateWeatherFlows;
+        const animateSupply =
+          Boolean(cfg.animateSupplyFlows) ||
+          Boolean(supplyVisualModeRef.current) ||
+          Boolean(highlightedLogisticsPathRef.current) ||
+          (chokepointIdsRef.current?.length ?? 0) > 0;
 
         if (animRef.current) {
           const { from, to, start, dur } = animRef.current;
@@ -1045,7 +1143,16 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           if (t >= 1) animRef.current = null;
         }
 
-        if (!needsDrawRef.current && !animateBiome) return;
+        const nowMs = Date.now();
+        const animateBlooms = manifestBloomsRef.current.some((b) => nowMs - b.startedAt < BLOOM_MS);
+        const animateGhosts = Boolean(manifestGhostsRef.current && manifestGhostsRef.current.length);
+        const hasInteractiveWork = Boolean(needsDrawRef.current || animRef.current || animateBlooms || animateGhosts);
+        if (!hasInteractiveWork) {
+          if (!animateBiome && !animateSupply) return;
+          // Cap passive ambient flow pulses to a smooth 30fps so idle CPU stays low
+          if (now - lastAmbientDrawAtRef.current < 32) return;
+          lastAmbientDrawAtRef.current = now;
+        }
         needsDrawRef.current = false;
 
         const frameStart = performance.now();
@@ -1072,13 +1179,28 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
         ctx.scale(dpr, dpr);
 
         const cam = camRef.current;
+        const prevCam = prevDrawnCamRef.current;
+        if (cam.x !== prevCam.x || cam.y !== prevCam.y || cam.k !== prevCam.k) {
+          prevDrawnCamRef.current = { x: cam.x, y: cam.y, k: cam.k };
+          lastCamMoveAtRef.current = now;
+          if (settleTimerRef.current) window.clearTimeout(settleTimerRef.current);
+          settleTimerRef.current = window.setTimeout(() => {
+            settleTimerRef.current = null;
+            needsDrawRef.current = true;
+          }, 110);
+        }
+        const isInteracting =
+          Boolean(animRef.current) ||
+          dragRef.current?.mode === 'pan' ||
+          now - lastCamMoveAtRef.current < 95;
+
         const L = layersRef.current;
         const A = ageRef.current;
         const sel = selectionRef.current;
         const flagFocus = highlightFlaggedRef.current;
         const geo = getCompiledGeo();
 
-        // Scale bar + zoom indicator (supports deep tactical zoom down to 1 km!)
+        // Scale bar + zoom indicator updated directly via DOM refs (zero React re-renders while zooming!)
         const pxPerKmScreen = PX_PER_KM * cam.k;
         const niceKms = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000];
         let chosenKm = 200;
@@ -1089,19 +1211,31 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           }
         }
         const barPx = Math.round(chosenKm * pxPerKmScreen);
-        setScaleInfo((prev) =>
-          prev.px === barPx && prev.label === `${chosenKm} km`
-            ? prev
-            : { px: barPx, label: `${chosenKm} km` }
-        );
+        const scaleLbl = `${chosenKm} km`;
         const zStr = `${cam.k >= 10 ? Math.round(cam.k) : cam.k.toFixed(1)}×`;
-        setZoomLabel((prev) => (prev === zStr ? prev : zStr));
+        const lastHud = lastHudReadoutRef.current;
+        if (lastHud.px !== barPx || lastHud.label !== scaleLbl) {
+          lastHud.px = barPx;
+          lastHud.label = scaleLbl;
+          if (scaleBarDomRef.current) {
+            scaleBarDomRef.current.style.width = `${Math.min(140, Math.max(40, barPx))}px`;
+          }
+          if (scaleLabelDomRef.current) {
+            scaleLabelDomRef.current.textContent = scaleLbl;
+          }
+        }
+        if (lastHud.zStr !== zStr) {
+          lastHud.zStr = zStr;
+          if (zoomLabelDomRef.current) {
+            zoomLabelDomRef.current.textContent = zStr;
+          }
+        }
 
         // 1 & 2. HIGH-SPEED OFFSCREEN-CACHED BASE MAP (1 GPU drawImage blit = locked 60 FPS!)
         const bm = baseMapRef.current;
         const style = styleNow;
         const isDarkTheme = darkModeRef.current;
-        const cleanShowcase = style === 'gallery' && galleryCleanRef.current;
+        const cleanShowcase = (style === 'gallery' || style === 'imperial') && galleryCleanRef.current;
         let bakedMeta = { key: 'blank', width: 0, height: 0, bakeMs: 0 };
 
         if (bm.preset === 'blank_canvas') {
@@ -1118,31 +1252,42 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             ctx.translate(width / 2 - cam.x * cam.k, height / 2 - cam.y * cam.k);
             ctx.scale(cam.k, cam.k);
             ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'high';
+            ctx.imageSmoothingQuality = isInteracting ? 'medium' : 'high';
             ctx.drawImage(customImgRef.current, 0, 0, PROJ.vw, PROJ.vh);
             ctx.restore();
           }
         } else {
           // Outer ocean backdrop beyond baked canvas edges so zooming super far out stays seamless
-          ctx.fillStyle = isDarkTheme
-            ? style === 'maritime'
-              ? '#0e151e'
+          ctx.fillStyle =
+            style === 'warroom'
+              ? '#09111a'
+              : style === 'satellite_ops'
+              ? '#102233'
+              : style === 'pastel_relief'
+              ? '#141c27'
+              : isDarkTheme
+              ? style === 'maritime'
+                ? '#0e151e'
+                : style === 'resource'
+                ? '#0b1118'
+                : style === 'biome'
+                ? '#13222e'
+                : style === 'imperial'
+                ? '#13222b'
+                : style === 'gallery'
+                ? '#111a22'
+                : '#151d26'
+              : style === 'imperial'
+              ? '#3d6373'
+              : style === 'maritime'
+              ? '#f2f2ea'
               : style === 'resource'
-              ? '#0b1118'
+              ? '#212e39'
               : style === 'biome'
-              ? '#13222e'
+              ? '#5a849e'
               : style === 'gallery'
-              ? '#111a22'
-              : '#151d26'
-            : style === 'maritime'
-            ? '#f2f2ea'
-            : style === 'resource'
-            ? '#212e39'
-            : style === 'biome'
-            ? '#5a849e'
-            : style === 'gallery'
-            ? '#6e8ea1'
-            : '#9bb0bd';
+              ? '#6e8ea1'
+              : '#9bb0bd';
           ctx.fillRect(0, 0, width, height);
 
           const baked = getBakedBaseMap({
@@ -1163,68 +1308,71 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             bakeMs: baked.bakeMs,
           };
 
-          // Single high-res blit of the seamless continent (keep 'high' smoothing at ALL zoom levels!)
+          // Single high-res blit of the seamless continent
           ctx.save();
           ctx.translate(width / 2 - cam.x * cam.k, height / 2 - cam.y * cam.k);
           ctx.scale(cam.k, cam.k);
           ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'high';
+          ctx.imageSmoothingQuality = isInteracting ? 'medium' : 'high';
           ctx.drawImage(baked.canvas, -BAKE_PAD_X, -BAKE_PAD_Y, BAKE_WORLD_W, BAKE_WORLD_H);
-
-          // Native-DPI crisp vector coastlines, lakes, rivers & borders when zoomed in (cfg.detailVectorZoom)
-          if (cam.k >= cfg.detailVectorZoom) {
-            const invK = 1 / cam.k;
-            ctx.lineJoin = 'round';
-            ctx.lineCap = 'round';
-            if (L.worldBorders || style === 'gallery' || style === 'resource') {
-              ctx.strokeStyle = isDarkTheme
-                ? 'rgba(186, 208, 232, 0.24)'
-                : style === 'resource'
-                ? 'rgba(218, 224, 232, 0.24)'
-                : 'rgba(78, 68, 54, 0.28)';
-              ctx.lineWidth = 0.9 * invK;
-              ctx.setLineDash([5 * invK, 4 * invK]);
-              for (const b of geo.worldB) ctx.stroke(b);
-              ctx.setLineDash([]);
-            }
-            if (L.hydro || style === 'biome' || style === 'gallery') {
-              ctx.strokeStyle = isDarkTheme
-                ? '#3b6482'
-                : style === 'biome'
-                ? '#3c7294'
-                : '#5e7e91';
-              ctx.lineWidth = 0.85 * invK;
-              for (const lk of geo.lakes) ctx.stroke(lk);
-              ctx.strokeStyle = isDarkTheme
-                ? '#4c7ea0'
-                : style === 'biome'
-                ? '#3f7ea3'
-                : '#5e7e91';
-              ctx.lineWidth = (style === 'biome' ? 1.2 : 0.95) * invK;
-              for (const rv of geo.rivers) ctx.stroke(rv);
-            }
-            ctx.strokeStyle = isDarkTheme
-              ? style === 'maritime'
-                ? '#8aa9c4'
-                : '#7c9ab4'
-              : style === 'resource'
-              ? '#8ea1b2'
-              : style === 'maritime'
-              ? '#485862'
-              : style === 'gallery'
-              ? '#78664e'
-              : '#5a4f3f';
-            ctx.lineWidth = 1.05 * invK;
-            ctx.stroke(geo.worldCombined);
-            for (const p of geo.landFine) {
-              ctx.stroke(p);
-            }
-          }
           ctx.restore();
 
+          // Live High-Res Satellite / Topo / Relief Tile Underlay for satellite_ops (defers network fetches during fast pan/zoom)
+          if (style === 'satellite_ops') {
+            drawTileUnderlay({
+              ctx,
+              style: cfg.satelliteUnderlayLayer || 'satellite',
+              width,
+              height,
+              cam,
+              alpha: 0.94,
+              deferFetch: isInteracting,
+              onTileReady: () => {
+                needsDrawRef.current = true;
+              },
+            });
+          }
+
+          // Regional High-Res Painted Terrain Art Patches (DEM + OSM / Atlas Relief + user brush)
+          const tPatches = terrainPatchesRef.current;
+          if (tPatches && tPatches.length > 0) {
+            ctx.save();
+            ctx.translate(width / 2 - cam.x * cam.k, height / 2 - cam.y * cam.k);
+            ctx.scale(cam.k, cam.k);
+            drawTerrainArtPatches(
+              ctx,
+              tPatches,
+              style,
+              isDarkTheme,
+              lonLatToXY,
+              cam,
+              activeTerrainPatchIdRef.current,
+              Boolean(terrainPainterOpenRef.current)
+            );
+            ctx.restore();
+          }
+
+          // Unified Overscanned Native-DPI Zoom Detail Cache (1:1 paper/linen grain, wave ripples,
+          // ridge hachures, deep-zoom survey graticules, borders, rivers & fine coastlines).
+          // Renders ONCE per settled viewport and GPU-blits at 60 FPS during pan/zoom/animation!
+          drawCachedHighZoomArtDetail({
+            ctx,
+            mapStyle: style,
+            darkMode: isDarkTheme,
+            cam,
+            width,
+            height,
+            dpr,
+            compiledGeo: geo,
+            showWorldBorders: L.worldBorders,
+            showHydro: L.hydro,
+            minZoom: Math.min(cfg.detailVectorZoom, 1.35),
+            isInteracting,
+          });
+
           // Style-specific lightweight screen-space overlays:
-          // A. Admiralty Chart & Painted Folio Compass Roses / Rhumb Lines
-          if (style === 'maritime' || style === 'gallery') {
+          // A. Admiralty Chart, Painted Folio & Grand Strategy Folio Compass Roses / Rhumb Lines
+          if (style === 'maritime' || style === 'gallery' || style === 'imperial') {
             const roses: [number, number, number][] = [
               [-13.8, 34.5, 34], // North Atlantic Rose
               [18.8, 35.2, 24], // Central Mediterranean Rose
@@ -1239,13 +1387,34 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
                 rx,
                 ry,
                 rad,
-                style === 'maritime' ? '#496a7d' : '#63533d',
-                style === 'maritime' ? '#2c5268' : '#9c783e',
-                style === 'maritime',
+                style === 'maritime' ? '#496a7d' : style === 'imperial' ? '#8c6936' : '#63533d',
+                style === 'maritime' ? '#2c5268' : style === 'imperial' ? '#c99b49' : '#9c783e',
+                style === 'maritime' || style === 'imperial',
                 width,
                 height
               );
             }
+          }
+
+          // A2. War Room Command: Cached Subtle Operational Table Vignette
+          if (style === 'warroom') {
+            let vig = warroomVignetteCacheRef.current;
+            if (!vig || vig.w !== width || vig.h !== height) {
+              const grad = ctx.createRadialGradient(
+                width * 0.5,
+                height * 0.5,
+                Math.min(width, height) * 0.34,
+                width * 0.5,
+                height * 0.5,
+                Math.max(width, height) * 0.72
+              );
+              grad.addColorStop(0, 'rgba(0,0,0,0)');
+              grad.addColorStop(1, 'rgba(4, 8, 14, 0.42)');
+              vig = { w: width, h: height, grad };
+              warroomVignetteCacheRef.current = vig;
+            }
+            ctx.fillStyle = vig.grad;
+            ctx.fillRect(0, 0, width, height);
           }
 
           // B. Biomes, Water & Weather: Ocean Currents & Prevailing Wind Streamlines
@@ -1418,8 +1587,19 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             }
             ctx.closePath();
             ctx.fillStyle = color;
-            ctx.globalAlpha = alpha;
+            ctx.globalAlpha = style === 'imperial' ? Math.min(0.32, alpha * 1.45) : style === 'warroom' ? Math.min(0.28, alpha * 1.35) : alpha;
             ctx.fill();
+            // Grand Strategy Folio & War Room double-lined political borders
+            if (style === 'imperial' || style === 'warroom') {
+              const invK = bm.preset !== 'blank_canvas' ? 1 / Math.max(0.2, cam.k) : 1;
+              ctx.strokeStyle = color;
+              ctx.globalAlpha = style === 'imperial' ? 0.58 : 0.72;
+              ctx.lineWidth = (style === 'imperial' ? 4.2 : 3.2) * invK;
+              ctx.stroke();
+              ctx.globalAlpha = style === 'imperial' ? 0.92 : 0.96;
+              ctx.lineWidth = 1.25 * invK;
+              ctx.stroke();
+            }
           };
 
           if (isThrace124) {
@@ -1466,7 +1646,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           ctx.restore();
         }
 
-        const isDarkStyle = style === 'resource' || style === 'pastel_relief' || isDarkTheme;
+        const isDarkStyle = isDarkMapStyle(style, isDarkTheme);
 
         // 4. Zones (softened / hidden in Painted Folio Clean Art mode)
         if (!cleanShowcase) for (const z of A.zones) {
@@ -1990,6 +2170,64 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
 
           if (L.reviewFlags && isFlagged) {
             drawReviewBadge(ctx, mid[0], mid[1] + 8, l.reviewStatus);
+          }
+
+          // GAUGE-inspired Living Logistics Flow Pulses along active logistics corridors
+          if (
+            animateSupply &&
+            !cleanShowcase &&
+            !dimmed &&
+            (l.category === 'oilFlow' ||
+              l.category === 'supply' ||
+              l.category === 'cargo' ||
+              (l.category === 'rail' && (supplyVisualModeRef.current || style === 'warroom')))
+          ) {
+            let totalPx = 0;
+            const segLens: number[] = [];
+            for (let i = 1; i < spts.length; i++) {
+              const len = Math.hypot(spts[i][0] - spts[i - 1][0], spts[i][1] - spts[i - 1][1]);
+              segLens.push(len);
+              totalPx += len;
+            }
+            if (totalPx > 24) {
+              const spacing = 84;
+              const speedPx = l.category === 'rail' ? 0.045 : l.category === 'oilFlow' ? 0.032 : 0.038;
+              const offset = (now * speedPx) % spacing;
+              const pulseColor =
+                l.category === 'oilFlow'
+                  ? '#f5bd4f'
+                  : l.category === 'supply'
+                  ? '#f07eb0'
+                  : l.category === 'rail'
+                  ? '#7cd1ff'
+                  : '#6be3a6';
+              ctx.save();
+              for (let d = offset; d < totalPx; d += spacing) {
+                let acc = 0;
+                for (let i = 0; i < segLens.length; i++) {
+                  const sl = segLens[i];
+                  if (acc + sl >= d && sl > 0.01) {
+                    const frac = (d - acc) / sl;
+                    const px = spts[i][0] + (spts[i + 1][0] - spts[i][0]) * frac;
+                    const py = spts[i][1] + (spts[i + 1][1] - spts[i][1]) * frac;
+                    if (px >= -12 && px <= width + 12 && py >= -12 && py <= height + 12) {
+                      ctx.fillStyle = pulseColor;
+                      ctx.globalAlpha = 0.28;
+                      ctx.beginPath();
+                      ctx.arc(px, py, 5.2, 0, Math.PI * 2);
+                      ctx.fill();
+                      ctx.globalAlpha = 0.94;
+                      ctx.beginPath();
+                      ctx.arc(px, py, 2.3, 0, Math.PI * 2);
+                      ctx.fill();
+                    }
+                    break;
+                  }
+                  acc += sl;
+                }
+              }
+              ctx.restore();
+            }
           }
         }
 
@@ -2786,6 +3024,23 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           }
           ctx.restore();
 
+          if (cfg.showPlanBadges && n.localPlanId && n.category !== 'fort') {
+            ctx.save();
+            ctx.fillStyle = '#c99f57';
+            ctx.strokeStyle = '#181c24';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(sx + 7, sy - 7, 4.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#181c24';
+            ctx.font = '700 6.5px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('P', sx + 7, sy - 6.8);
+            ctx.restore();
+          }
+
           if (L.reviewFlags && isFlagged) {
             drawReviewBadge(ctx, sx - 8, sy - 8, n.reviewStatus);
           }
@@ -3439,6 +3694,288 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           ctx.restore();
         }
 
+        // 16c. Highlighted Logistics Shortest Path (from Verd-Bar / Transport Studio)
+        const hlPath = highlightedLogisticsPathRef.current;
+        if (hlPath && hlPath.waypoints.length >= 2) {
+          const pts = hlPath.waypoints.map(([lon, lat]) => toScr(lon, lat));
+          ctx.save();
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          // Outer glow
+          ctx.strokeStyle = 'rgba(62, 240, 155, 0.32)';
+          ctx.lineWidth = 9;
+          ctx.beginPath();
+          pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+          ctx.stroke();
+          // Crisp animated dashed route
+          ctx.strokeStyle = '#3ef09b';
+          ctx.lineWidth = 3;
+          ctx.setLineDash([10, 6]);
+          ctx.lineDashOffset = -(now * 0.045) % 16;
+          ctx.beginPath();
+          pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+          ctx.stroke();
+          ctx.setLineDash([]);
+          // Origin & destination markers
+          [pts[0], pts[pts.length - 1]].forEach(([px, py], idx) => {
+            ctx.fillStyle = idx === 0 ? '#3ef09b' : '#f5bd4f';
+            ctx.strokeStyle = '#0f161f';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(px, py, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          });
+          // Midpoint badge
+          const midPt = pts[Math.floor(pts.length / 2)];
+          if (hlPath.label) {
+            ctx.font = '600 10.5px "Plus Jakarta Sans", sans-serif';
+            const tw = ctx.measureText(hlPath.label).width + 16;
+            ctx.fillStyle = 'rgba(13, 20, 29, 0.9)';
+            ctx.strokeStyle = '#3ef09b';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.roundRect(midPt[0] - tw / 2, midPt[1] - 26, tw, 20, 6);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#d8f8e8';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(hlPath.label, midPt[0], midPt[1] - 16);
+          }
+          ctx.restore();
+        }
+
+        // 16d. Network Choke-Point Warning Beacons
+        const cpIds = chokepointIdsRef.current;
+        if (cpIds && cpIds.length > 0) {
+          const cpSet = new Set(cpIds);
+          const pulseR = 13 + Math.sin(now * 0.006) * 4;
+          ctx.save();
+          for (const n of A.nodes) {
+            if (!cpSet.has(n.id)) continue;
+            const [sx, sy] = toScr(n.lon, n.lat);
+            if (sx < -40 || sx > width + 40 || sy < -40 || sy > height + 40) continue;
+            ctx.strokeStyle = 'rgba(245, 166, 62, 0.85)';
+            ctx.fillStyle = 'rgba(245, 166, 62, 0.16)';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.arc(sx, sy, pulseR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(20, 16, 12, 0.9)';
+            ctx.font = '700 8.5px "JetBrains Mono", monospace';
+            const tag = 'CHOKE';
+            const tw = ctx.measureText(tag).width + 8;
+            ctx.beginPath();
+            ctx.roundRect(sx - tw / 2, sy - pulseR - 14, tw, 13, 4);
+            ctx.fill();
+            ctx.fillStyle = '#ffbe55';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(tag, sx, sy - pulseR - 7.5);
+          }
+          ctx.restore();
+        }
+
+        // 16e. Cross-Age Visual Diff Overlay (Added / Moved / Changed / Removed)
+        const diffRep = ageDiffOverlayRef.current;
+        if (diffRep && diffRep.entries.length > 0) {
+          ctx.save();
+          for (const entry of diffRep.entries) {
+            if (entry.status === 'moved' && entry.fromLonLat && entry.toLonLat) {
+              const [x1, y1] = toScr(entry.fromLonLat[0], entry.fromLonLat[1]);
+              const [x2, y2] = toScr(entry.toLonLat[0], entry.toLonLat[1]);
+              if (
+                Math.max(x1, x2) < -40 ||
+                Math.min(x1, x2) > width + 40 ||
+                Math.max(y1, y2) < -40 ||
+                Math.min(y1, y2) > height + 40
+              ) {
+                continue;
+              }
+              ctx.strokeStyle = '#f5a63e';
+              ctx.lineWidth = 2;
+              ctx.setLineDash([5, 4]);
+              ctx.beginPath();
+              ctx.moveTo(x1, y1);
+              ctx.lineTo(x2, y2);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              // Old ghost dot + arrowhead
+              ctx.fillStyle = 'rgba(245, 166, 62, 0.45)';
+              ctx.beginPath();
+              ctx.arc(x1, y1, 4.5, 0, Math.PI * 2);
+              ctx.fill();
+              const ang = Math.atan2(y2 - y1, x2 - x1);
+              ctx.fillStyle = '#f5a63e';
+              ctx.beginPath();
+              ctx.moveTo(x2, y2);
+              ctx.lineTo(x2 - 9 * Math.cos(ang - 0.4), y2 - 9 * Math.sin(ang - 0.4));
+              ctx.lineTo(x2 - 9 * Math.cos(ang + 0.4), y2 - 9 * Math.sin(ang + 0.4));
+              ctx.closePath();
+              ctx.fill();
+            } else if (entry.status === 'added' && entry.toLonLat) {
+              const [sx, sy] = toScr(entry.toLonLat[0], entry.toLonLat[1]);
+              if (sx < -30 || sx > width + 30 || sy < -30 || sy > height + 30) continue;
+              ctx.strokeStyle = '#34d399';
+              ctx.fillStyle = 'rgba(52, 211, 153, 0.18)';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(sx, sy, 10, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            } else if (entry.status === 'removed' && entry.fromLonLat) {
+              const [sx, sy] = toScr(entry.fromLonLat[0], entry.fromLonLat[1]);
+              if (sx < -30 || sx > width + 30 || sy < -30 || sy > height + 30) continue;
+              ctx.strokeStyle = '#f43f5e';
+              ctx.fillStyle = 'rgba(244, 63, 94, 0.14)';
+              ctx.lineWidth = 1.6;
+              ctx.setLineDash([3, 3]);
+              ctx.beginPath();
+              ctx.arc(sx, sy, 9.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.setLineDash([]);
+              if (cam.k >= 1.4) {
+                ctx.fillStyle = '#fda4af';
+                ctx.font = '600 9px "Plus Jakarta Sans", sans-serif';
+                ctx.fillText(`− ${entry.label}`, sx + 12, sy + 3);
+              }
+            } else if (entry.status === 'changed' && (entry.toLonLat || entry.fromLonLat)) {
+              const pt = entry.toLonLat || entry.fromLonLat!;
+              const [sx, sy] = toScr(pt[0], pt[1]);
+              if (sx < -30 || sx > width + 30 || sy < -30 || sy > height + 30) continue;
+              ctx.strokeStyle = '#38bdf8';
+              ctx.lineWidth = 1.6;
+              ctx.beginPath();
+              ctx.arc(sx, sy, 9, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          }
+          ctx.restore();
+        }
+
+        // 16f. Living World — ghost previews (dashed) of what a hovered choice would create
+        const ghosts = manifestGhostsRef.current;
+        if (ghosts && ghosts.length) {
+          const pulse = 0.55 + 0.45 * Math.sin(now / 320);
+          ctx.save();
+          ctx.setLineDash([5, 4]);
+          ctx.lineDashOffset = -now / 60;
+          for (const g of ghosts) {
+            if (g.pts && g.pts.length >= 2) {
+              ctx.strokeStyle = `rgba(250, 204, 21, ${0.55 + 0.35 * pulse})`;
+              ctx.lineWidth = 2.4;
+              ctx.beginPath();
+              g.pts.forEach((p, i) => {
+                const [x, y] = toScr(p[0], p[1]);
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+              });
+              if (g.kind === 'zone') ctx.closePath();
+              ctx.stroke();
+            }
+            const [gx, gy] = toScr(g.lon, g.lat);
+            if (gx < -60 || gx > width + 60 || gy < -60 || gy > height + 60) continue;
+            ctx.strokeStyle = `rgba(250, 204, 21, ${0.7 + 0.3 * pulse})`;
+            ctx.fillStyle = 'rgba(250, 204, 21, 0.14)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(gx, gy, 9 + 3 * pulse, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            const gText = `? ${g.label}`;
+            const tw = ctx.measureText(gText).width;
+            ctx.fillStyle = 'rgba(20, 18, 12, 0.78)';
+            ctx.fillRect(gx + 13, gy - 8, tw + 10, 16);
+            ctx.fillStyle = '#fde68a';
+            ctx.fillText(gText, gx + 18, gy);
+            ctx.setLineDash([5, 4]);
+          }
+          ctx.restore();
+        }
+
+        // 16g. Living World — newly manifested things "bloom" into existence
+        const blooms = manifestBloomsRef.current;
+        if (blooms.length) {
+          ctx.save();
+          for (const b of blooms) {
+            const age = nowMs - b.startedAt;
+            if (age < 0 || age > BLOOM_MS) continue;
+            const t = age / BLOOM_MS;
+            const fade = t < 0.75 ? 1 : 1 - (t - 0.75) / 0.25;
+            // Lines draw themselves progressively along their path
+            if (b.pts && b.pts.length >= 2) {
+              const grow = Math.min(1, age / 1600);
+              const scr = b.pts.map((p) => toScr(p[0], p[1]));
+              let total = 0;
+              for (let i = 1; i < scr.length; i++) total += Math.hypot(scr[i][0] - scr[i - 1][0], scr[i][1] - scr[i - 1][1]);
+              let remain = total * grow;
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(scr[0][0], scr[0][1]);
+              for (let i = 1; i < scr.length && remain > 0; i++) {
+                const seg = Math.hypot(scr[i][0] - scr[i - 1][0], scr[i][1] - scr[i - 1][1]);
+                if (seg <= remain) {
+                  ctx.lineTo(scr[i][0], scr[i][1]);
+                  remain -= seg;
+                } else {
+                  const f = remain / Math.max(1e-6, seg);
+                  ctx.lineTo(scr[i - 1][0] + (scr[i][0] - scr[i - 1][0]) * f, scr[i - 1][1] + (scr[i][1] - scr[i - 1][1]) * f);
+                  remain = 0;
+                }
+              }
+              if (b.kind === 'zone' && grow >= 1) ctx.closePath();
+              ctx.strokeStyle = `rgba(52, 211, 153, ${0.28 * fade})`;
+              ctx.lineWidth = 10;
+              ctx.stroke();
+              ctx.strokeStyle = `rgba(52, 211, 153, ${0.95 * fade})`;
+              ctx.lineWidth = 3.5;
+              ctx.stroke();
+            }
+            const [bx, by] = toScr(b.lon, b.lat);
+            if (bx < -80 || bx > width + 80 || by < -80 || by > height + 80) continue;
+            // Expanding ripples
+            for (let r = 0; r < 3; r++) {
+              const phase = ((age / 1400) + r / 3) % 1;
+              ctx.strokeStyle = `rgba(52, 211, 153, ${(1 - phase) * 0.75 * fade})`;
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(bx, by, 6 + phase * 34, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+            // Core glow
+            const pop = Math.min(1, age / 450);
+            const grad = ctx.createRadialGradient(bx, by, 0, bx, by, 16 * pop + 1);
+            grad.addColorStop(0, `rgba(209, 250, 229, ${0.95 * fade})`);
+            grad.addColorStop(1, 'rgba(52, 211, 153, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(bx, by, 16 * pop + 1, 0, Math.PI * 2);
+            ctx.fill();
+            // Caption
+            if (age > 300) {
+              ctx.globalAlpha = fade * Math.min(1, (age - 300) / 500);
+              ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'middle';
+              const text = `✦ ${b.label}`;
+              const tw = ctx.measureText(text).width;
+              ctx.fillStyle = 'rgba(6, 40, 30, 0.82)';
+              ctx.fillRect(bx + 16, by - 20, tw + 12, 18);
+              ctx.fillStyle = '#d1fae5';
+              ctx.fillText(text, bx + 22, by - 11);
+              ctx.globalAlpha = 1;
+            }
+          }
+          ctx.restore();
+        }
+
         // 17. Live Marquee Drag Rectangle
         if (marqueeRef.current) {
           const { x1, y1, x2, y2 } = marqueeRef.current;
@@ -3494,7 +4031,13 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       };
 
       rafId = requestAnimationFrame(drawFrame);
-      return () => cancelAnimationFrame(rafId);
+      return () => {
+        cancelAnimationFrame(rafId);
+        if (settleTimerRef.current) {
+          window.clearTimeout(settleTimerRef.current);
+          settleTimerRef.current = null;
+        }
+      };
     }, []);
 
     useEffect(() => {
@@ -3736,6 +4279,14 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       const [wx, wy] = screenToWorld(sx, sy);
       const [lon, lat] = xyToLonLat(wx, wy);
 
+      if (tool === 'paintTerrain') {
+        dragRef.current = { mode: 'paintTerrain', moved: false };
+        lastPaintStampRef.current = performance.now();
+        onPaintTerrainAtRef.current?.(lon, lat);
+        e.currentTarget.setPointerCapture(e.pointerId);
+        return;
+      }
+
       if (tool === 'place') {
         onPlaceAt(lon, lat);
         return;
@@ -3968,7 +4519,14 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
 
       const d = dragRef.current;
       if (d) {
-        if (d.mode === 'marquee') {
+        if (d.mode === 'paintTerrain') {
+          d.moved = true;
+          const nowTs = performance.now();
+          if (nowTs - lastPaintStampRef.current >= 32) {
+            lastPaintStampRef.current = nowTs;
+            onPaintTerrainAtRef.current?.(lon, lat);
+          }
+        } else if (d.mode === 'marquee') {
           d.moved = true;
           marqueeRef.current = { x1: d.startX, y1: d.startY, x2: sx, y2: sy };
           requestDraw();
@@ -4298,23 +4856,31 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       }
     };
 
-    const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-      e.preventDefault();
-      const rect = e.currentTarget.getBoundingClientRect();
-      const sx = e.clientX - rect.left;
-      const sy = e.clientY - rect.top;
-      const cam = camRef.current;
-      const [wxBefore, wyBefore] = screenToWorld(sx, sy);
+    useEffect(() => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const onWheelNative = (e: WheelEvent) => {
+        e.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const cam = camRef.current;
+        const [wxBefore, wyBefore] = screenToWorld(sx, sy);
 
-      const cfg = runtimeConfigRef.current;
-      const factor = e.deltaY < 0 ? cfg.zoomSensitivity : 1 / cfg.zoomSensitivity;
-      const nextK = Math.max(cfg.minZoom, Math.min(cfg.maxZoom, cam.k * factor));
-      cam.k = nextK;
-      cam.x = wxBefore - (sx - rect.width / 2) / nextK;
-      cam.y = wyBefore - (sy - rect.height / 2) / nextK;
-      animRef.current = null;
-      requestDraw();
-    };
+        const cfg = runtimeConfigRef.current;
+        const factor = e.deltaY < 0 ? cfg.zoomSensitivity : 1 / cfg.zoomSensitivity;
+        const nextK = Math.max(cfg.minZoom, Math.min(cfg.maxZoom, cam.k * factor));
+        cam.k = nextK;
+        cam.x = wxBefore - (sx - rect.width / 2) / nextK;
+        cam.y = wyBefore - (sy - rect.height / 2) / nextK;
+        animRef.current = null;
+        requestDraw();
+      };
+      canvas.addEventListener('wheel', onWheelNative, { passive: false });
+      return () => {
+        canvas.removeEventListener('wheel', onWheelNative);
+      };
+    }, [screenToWorld, requestDraw]);
 
     // Drag & Drop from Entity Catalog or Other Ages directly onto the map!
     const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
@@ -4361,7 +4927,6 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           onPointerUp={handlePointerUp}
           onDoubleClick={handleDoubleClick}
           onContextMenu={handleContextMenu}
-          onWheel={handleWheel}
           className={`h-full w-full block ${
             tool === 'select' ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'
           }`}
@@ -4433,9 +4998,25 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           </div>
         )}
 
+        {/* Terrain Art Brush Active Banner */}
+        {tool === 'paintTerrain' && (
+          <div className="glass-panel absolute top-16 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 rounded-2xl px-4 py-2 text-xs text-[#2c2f33] max-w-[calc(100vw-24px)]">
+            <span>
+              <strong>Terrain Art Brush:</strong> Click or drag inside any scanned terrain patch to paint elevation &amp; ground cover
+            </span>
+            <button
+              type="button"
+              onClick={() => onExitDrawTool?.()}
+              className="rounded-xl bg-[#2c2f33] px-3 py-1 text-[11px] font-medium text-[#fbf9f4] whitespace-nowrap shrink-0"
+            >
+              Done
+            </button>
+          </div>
+        )}
+
         {/* Active drawing banner */}
         {(tool === 'drawLine' || tool === 'drawZone') && (
-          <div className="glass-panel absolute top-16 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 rounded-2xl px-4 py-2 text-xs text-[#2c2f33]">
+          <div className="glass-panel absolute top-16 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 rounded-2xl px-4 py-2 text-xs text-[#2c2f33] max-w-[calc(100vw-24px)]">
             <span>
               {tool === 'drawLine' ? 'Drawing line' : 'Drawing zone'} ·{' '}
               <span className="font-mono-num font-semibold text-[#7b6137]">{draftCount} pts</span> ·
@@ -4462,6 +5043,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
                 draftPtsRef.current = [];
                 setDraftCount(0);
                 requestDraw();
+                onExitDrawTool?.();
               }}
               className="rounded-xl border border-[#2c2f33]/15 px-2.5 py-1 text-[11px] text-[#5f6367] hover:text-[#2c2f33] whitespace-nowrap shrink-0"
             >
@@ -4519,13 +5101,18 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
         <div className="glass-panel-soft pointer-events-none absolute bottom-4 left-4 z-10 flex items-center gap-2.5 rounded-xl px-3 py-1.5 text-[11px] text-[#4a4f54]">
           <div className="flex items-center gap-2">
             <div
+              ref={scaleBarDomRef}
               className="h-1.5 border-x border-b border-[#6c7074]"
-              style={{ width: `${Math.min(140, Math.max(40, scaleInfo.px))}px` }}
+              style={{ width: '90px' }}
             />
-            <span className="font-mono-num">{scaleInfo.label}</span>
+            <span ref={scaleLabelDomRef} className="font-mono-num">
+              200 km
+            </span>
           </div>
           <span className="text-[#2c2f33]/25">·</span>
-          <span className="font-mono-num font-medium text-[#7b6137]">{zoomLabel}</span>
+          <span ref={zoomLabelDomRef} className="font-mono-num font-medium text-[#7b6137]">
+            0.7×
+          </span>
           {cursorReadout && (
             <>
               <span className="text-[#2c2f33]/25">·</span>

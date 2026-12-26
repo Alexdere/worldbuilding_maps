@@ -1,6 +1,7 @@
 import { makeId } from '../utils/geo';
 import { clampLonLat } from './invariants';
 import { computeNodeMetrics, DEFAULT_GROWTH_CONFIG } from './math';
+import { resolveEffectiveRulebook } from './registry';
 import { analyzeCoupledFront } from './topology';
 import type {
   AgeEra,
@@ -21,14 +22,32 @@ export function describeCommand(cmd: AtlasCommand): string {
       return `Place unit "${cmd.payload.label}" (${cmd.payload.side})`;
     case 'MOVE_UNIT':
       return `Move unit ${cmd.payload.id} to ${cmd.payload.lon.toFixed(2)}, ${cmd.payload.lat.toFixed(2)}`;
+    case 'UPDATE_UNIT': {
+      const fields = Object.keys(cmd.payload.patch || {}).join(', ');
+      return `Update unit ${cmd.payload.id}${fields ? ` (${fields})` : ''}`;
+    }
     case 'PLACE_NODE':
       return `Place ${cmd.payload.category} "${cmd.payload.name}"`;
     case 'MOVE_NODE':
       return `Move node ${cmd.payload.id} to ${cmd.payload.lon.toFixed(2)}, ${cmd.payload.lat.toFixed(2)}`;
+    case 'UPDATE_NODE': {
+      const fields = Object.keys(cmd.payload.patch || {}).join(', ');
+      return `Update node ${cmd.payload.id}${fields ? ` (${fields})` : ''}`;
+    }
     case 'ADD_LINE':
       return `Draw ${cmd.payload.category} "${cmd.payload.label}"`;
+    case 'UPDATE_LINE': {
+      const fields = Object.keys(cmd.payload.patch || {}).join(', ');
+      return `Update line ${cmd.payload.id}${fields ? ` (${fields})` : ''}`;
+    }
     case 'ADD_ZONE':
       return `Draw ${cmd.payload.category} "${cmd.payload.label}"`;
+    case 'UPDATE_ZONE': {
+      const fields = Object.keys(cmd.payload.patch || {}).join(', ');
+      return `Update zone ${cmd.payload.id}${fields ? ` (${fields})` : ''}`;
+    }
+    case 'DELETE_ENTITY':
+      return `Remove ${cmd.payload.kind} ${cmd.payload.id}`;
     case 'ADD_EDGE':
       return `Link ${cmd.payload.fromId} → (${cmd.payload.relation}) → ${cmd.payload.toId}`;
     case 'CREATE_GROUP':
@@ -39,6 +58,14 @@ export function describeCommand(cmd: AtlasCommand): string {
       return `Flag ${cmd.payload.kind} ${cmd.payload.id} as ${cmd.payload.status}`;
     case 'SET_AGE_GROWTH':
       return `Update Age growth formula`;
+    case 'ADD_GROWTH_LAW':
+      return `Install Living Growth Law "${cmd.payload.label}"`;
+    case 'ADD_PROGRESSION_EVENT':
+      return `Author Progression Dilemma "${cmd.payload.title}"`;
+    case 'ADD_CUSTOM_TECH':
+      return `Author Tech Blueprint "${cmd.payload.name}" (${cmd.payload.branch})`;
+    case 'ADD_CUSTOM_RULE':
+      return `Install Wargame IF-THEN Rule "${cmd.payload.name}"`;
     case 'FLY_TO':
       return `Navigate camera to ${cmd.payload.lon.toFixed(2)}, ${cmd.payload.lat.toFixed(2)} (z${cmd.payload.zoom})`;
   }
@@ -84,6 +111,24 @@ export function applyAtlasCommand(
         })),
       };
     }
+    case 'UPDATE_UNIT': {
+      const rawPatch = { ...(cmd.payload.patch || {}) };
+      return {
+        world: updateActiveAgeInWorld(world, (a) => ({
+          ...a,
+          units: a.units.map((u) => {
+            if (u.id !== cmd.payload.id) return u;
+            const merged = { ...u, ...rawPatch, id: u.id };
+            if (typeof rawPatch.lon === 'number' || typeof rawPatch.lat === 'number') {
+              const [lon, lat] = clampLonLat(merged.lon, merged.lat);
+              merged.lon = lon;
+              merged.lat = lat;
+            }
+            return merged;
+          }),
+        })),
+      };
+    }
     case 'PLACE_NODE': {
       const [lon, lat] = clampLonLat(cmd.payload.lon, cmd.payload.lat);
       const created: MapNode = { ...cmd.payload, lon, lat, id: makeId(cmd.payload.category) };
@@ -104,6 +149,24 @@ export function applyAtlasCommand(
         })),
       };
     }
+    case 'UPDATE_NODE': {
+      const rawPatch = { ...(cmd.payload.patch || {}) };
+      return {
+        world: updateActiveAgeInWorld(world, (a) => ({
+          ...a,
+          nodes: a.nodes.map((n) => {
+            if (n.id !== cmd.payload.id) return n;
+            const merged = { ...n, ...rawPatch, id: n.id };
+            if (typeof rawPatch.lon === 'number' || typeof rawPatch.lat === 'number') {
+              const [lon, lat] = clampLonLat(merged.lon, merged.lat);
+              merged.lon = lon;
+              merged.lat = lat;
+            }
+            return merged;
+          }),
+        })),
+      };
+    }
     case 'ADD_LINE': {
       const created: MapLine = { ...cmd.payload, id: makeId(cmd.payload.category) };
       return {
@@ -114,6 +177,15 @@ export function applyAtlasCommand(
         createdId: created.id,
       };
     }
+    case 'UPDATE_LINE': {
+      const rawPatch = { ...(cmd.payload.patch || {}) };
+      return {
+        world: updateActiveAgeInWorld(world, (a) => ({
+          ...a,
+          lines: a.lines.map((l) => (l.id === cmd.payload.id ? { ...l, ...rawPatch, id: l.id } : l)),
+        })),
+      };
+    }
     case 'ADD_ZONE': {
       const created: MapZone = { ...cmd.payload, id: makeId(cmd.payload.category) };
       return {
@@ -122,6 +194,41 @@ export function applyAtlasCommand(
           zones: [...a.zones, created],
         })),
         createdId: created.id,
+      };
+    }
+    case 'UPDATE_ZONE': {
+      const rawPatch = { ...(cmd.payload.patch || {}) };
+      return {
+        world: updateActiveAgeInWorld(world, (a) => ({
+          ...a,
+          zones: a.zones.map((z) => (z.id === cmd.payload.id ? { ...z, ...rawPatch, id: z.id } : z)),
+        })),
+      };
+    }
+    case 'DELETE_ENTITY': {
+      const { kind, id } = cmd.payload;
+      return {
+        world: updateActiveAgeInWorld(world, (a) => {
+          const nextEdges = (a.edges || []).filter(
+            (e) =>
+              !(e.fromKind === kind && e.fromId === id) &&
+              !(e.toKind === kind && e.toId === id)
+          );
+          const nextGroups = (a.groups || []).map((g) => ({
+            ...g,
+            members: g.members.filter((m) => !(m.kind === kind && m.id === id)),
+          }));
+          if (kind === 'unit') {
+            return { ...a, units: a.units.filter((u) => u.id !== id), edges: nextEdges, groups: nextGroups };
+          }
+          if (kind === 'node') {
+            return { ...a, nodes: a.nodes.filter((n) => n.id !== id), edges: nextEdges, groups: nextGroups };
+          }
+          if (kind === 'line') {
+            return { ...a, lines: a.lines.filter((l) => l.id !== id), edges: nextEdges };
+          }
+          return { ...a, zones: a.zones.filter((z) => z.id !== id), edges: nextEdges };
+        }),
       };
     }
     case 'ADD_EDGE': {
@@ -229,6 +336,46 @@ export function applyAtlasCommand(
           ...a,
           growth: { ...(a.growth || DEFAULT_GROWTH_CONFIG), ...cmd.payload },
         })),
+      };
+    }
+    case 'ADD_GROWTH_LAW': {
+      const law = cmd.payload;
+      const existing = world.growthLaws || [];
+      const next = [...existing.filter((l) => l.id !== law.id), law];
+      return {
+        world: { ...world, updatedAt: new Date().toISOString(), growthLaws: next },
+        createdId: law.id,
+      };
+    }
+    case 'ADD_PROGRESSION_EVENT': {
+      const ev = cmd.payload;
+      const existing = world.progressionEvents || [];
+      const next = [...existing.filter((e) => e.id !== ev.id), { ...ev, custom: true }];
+      return {
+        world: { ...world, updatedAt: new Date().toISOString(), progressionEvents: next },
+        createdId: ev.id,
+      };
+    }
+    case 'ADD_CUSTOM_TECH': {
+      const tech = cmd.payload;
+      const existing = world.customTechs || [];
+      const next = [...existing.filter((t) => t.id !== tech.id), tech];
+      return {
+        world: { ...world, updatedAt: new Date().toISOString(), customTechs: next },
+        createdId: tech.id,
+      };
+    }
+    case 'ADD_CUSTOM_RULE': {
+      const rule = cmd.payload;
+      const rb = resolveEffectiveRulebook(world.rulebook);
+      const nextRules = [...(rb.customRules || []).filter((r) => r.id !== rule.id), rule];
+      return {
+        world: {
+          ...world,
+          updatedAt: new Date().toISOString(),
+          rulebook: { ...rb, customRules: nextRules },
+        },
+        createdId: rule.id,
       };
     }
     case 'FLY_TO':

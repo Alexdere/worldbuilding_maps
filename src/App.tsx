@@ -1,12 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Compass, Moon, Sun, Type } from 'lucide-react';
+import { Compass, Home, Mic, Moon, Mountain, Network, Sun, Type, Wrench, X } from 'lucide-react';
 import { EarthScoutStudio } from './components/earth/EarthScoutStudio';
+import { GlobalVoiceCompanion } from './components/GlobalVoiceCompanion';
+import { AtlasMainMenu, type HubSectionId } from './components/hub/AtlasMainMenu';
 import { AgeSwitcherBar } from './components/map/AgeSwitcherBar';
 import { AtlasTourBar } from './components/map/AtlasTourBar';
+import { CanonGraphModal, type CanonGraphTab } from './components/map/CanonGraphModal';
 import { CreateAgeModal } from './components/map/CreateAgeModal';
 import { EntityInspector } from './components/map/EntityInspector';
+import { LivingWorldDock } from './components/map/LivingWorldDock';
 import { LocalPlanModal } from './components/map/LocalPlanModal';
-import { MapChatPanel } from './components/map/MapChatPanel';
+import { MapChatPanel, type MapChatSelectedEntity } from './components/map/MapChatPanel';
 import { MapContextMenu, type CanvasContextMenuState } from './components/map/MapContextMenu';
 import { WorldGuideModal } from './components/map/WorldGuideModal';
 import { MapLeftRail } from './components/map/MapLeftRail';
@@ -16,9 +20,13 @@ import {
   SituationMapCanvas,
   type CanvasContextMenuPayload,
   type CanvasDropPayload,
+  type ManifestBloom,
+  type ManifestGhost,
   type SituationMapHandle,
 } from './components/map/SituationMapCanvas';
 import { TerrainIntelCard } from './components/map/TerrainIntelCard';
+import { TerrainPainterPanel } from './components/map/TerrainPainterPanel';
+import { UnderTheHoodModal, type UnderTheHoodTab } from './components/map/UnderTheHoodModal';
 import { VerdBar } from './components/map/VerdBar';
 import { VisibilityQuickPopover } from './components/map/VisibilityQuickPopover';
 import { Omnibar } from './components/Omnibar';
@@ -39,6 +47,7 @@ import {
   LENS_PRESETS,
   MAP_STYLE_META,
 } from './data/seedWorld';
+import type { PinnedChatEntity } from './engine/chatPatchEngine';
 import {
   DEFAULT_RUNTIME_CONFIG,
   loadRuntimeConfig,
@@ -46,17 +55,33 @@ import {
   type PerfTelemetry,
   type RuntimeConfig,
 } from './engine/config';
+import { analyzeNetworkBottlenecks } from './engine/graph';
+import {
+  loadHubLaunchPref,
+  saveHubLaunchPref,
+  type HubLaunchPref,
+} from './engine/hubDiagnostics';
+import { detectDuplicateClusters, diffAges } from './engine/identity';
 import type { KernelUiAction } from './engine/kernel';
 import { clearBaseMapCache } from './engine/mapRenderer';
+import { resolveEffectiveRulebook } from './engine/registry';
 import {
   computeGeoBoxDimensionsKm,
   fetchTerrainIntel,
   type GeoBox,
   type TerrainIntelReport,
 } from './engine/terrainIntel';
+import {
+  scanRegionalTerrainPatch,
+  type TerrainBrushKind,
+} from './engine/terrainPainter';
+import type { ManifestFocus } from './engine/worldManifest';
 import { useWorldStore } from './hooks/useWorldStore';
 import type {
+  AtlasCommand,
   CatalogItem,
+  ChatThreadRecord,
+  CustomLayerPreset,
   EntityRef,
   FactionId,
   GraphEntityKind,
@@ -65,12 +90,15 @@ import type {
   LensId,
   LineCategory,
   LonLat,
+  ManifestRecipe,
   MapStyleId,
   MapTool,
   NodeCategory,
   RelationType,
   SelectionTarget,
+  TerrainArtPatch,
   WorkspaceTab,
+  WorldRulebookConfig,
   ZoneCategory,
 } from './types/world';
 
@@ -126,6 +154,9 @@ const NAV_TABS: { id: WorkspaceTab; label: string }[] = [
 ];
 
 const MAP_STYLE_ORDER: MapStyleId[] = [
+  'imperial',
+  'warroom',
+  'satellite_ops',
   'maritime',
   'pastel_relief',
   'biome',
@@ -249,7 +280,11 @@ export default function App() {
     createInitialLayers('operational')
   );
   const [activeLens, setActiveLens] = useState<LensId | 'custom'>('operational');
-  const [mapStyle, setMapStyle] = useState<MapStyleId>('maritime');
+  const [activeCustomLayerPresetId, setActiveCustomLayerPresetId] = useState<string | null>(null);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState<'idle' | 'listening' | 'thinking' | 'speaking'>('idle');
+  const [incomingChatPinBatch, setIncomingChatPinBatch] = useState<PinnedChatEntity[] | null>(null);
+  const [mapStyle, setMapStyle] = useState<MapStyleId>('imperial');
   const [galleryClean, setGalleryClean] = useState(false);
   // Collapsed by default so the entire viewport is pure uninterrupted map!
   const [railCollapsed, setRailCollapsed] = useState(true);
@@ -275,6 +310,123 @@ export default function App() {
   const [supplyVisualMode, setSupplyVisualMode] = useState(false);
   const [mapAnchor, setMapAnchor] = useState<LonLat | null>(null);
 
+  // Canon/Deduplication/Graph Workbench, Age Diff Overlay, Logistics Path & Choke-Points
+  const [canonModalOpen, setCanonModalOpen] = useState(false);
+  const [canonInitialTab, setCanonInitialTab] = useState<CanonGraphTab>('dedupe');
+  const [underTheHoodOpen, setUnderTheHoodOpen] = useState(false);
+  const [underTheHoodTab, setUnderTheHoodTab] = useState<UnderTheHoodTab>('presets');
+  const [underTheHoodFocusParam, setUnderTheHoodFocusParam] = useState<string | null>(null);
+  const [pendingResumeThreadId, setPendingResumeThreadId] = useState<string | null>(null);
+
+  const effectiveRulebook = useMemo(
+    () => resolveEffectiveRulebook(world.rulebook),
+    [world.rulebook]
+  );
+
+  const handleOpenUnderTheHood = useCallback(
+    (focusParamKey?: string, initialTab?: UnderTheHoodTab) => {
+      if (focusParamKey === 'combat.algorithm') {
+        setUnderTheHoodTab('algorithms');
+        setUnderTheHoodFocusParam(null);
+      } else if (focusParamKey) {
+        setUnderTheHoodTab('constants');
+        setUnderTheHoodFocusParam(focusParamKey);
+      } else {
+        setUnderTheHoodTab(initialTab || 'presets');
+        setUnderTheHoodFocusParam(null);
+      }
+      setUnderTheHoodOpen(true);
+    },
+    []
+  );
+
+  const handleChangeRuleStrictness = useCallback(
+    (strictness: WorldRulebookConfig['strictness']) => {
+      store.updateRulebook({ ...effectiveRulebook, strictness });
+    },
+    [store, effectiveRulebook]
+  );
+
+  const [activeDiffPair, setActiveDiffPair] = useState<{
+    fromAgeId: string;
+    toAgeId: string;
+  } | null>(null);
+  const [highlightedLogisticsPath, setHighlightedLogisticsPath] = useState<{
+    waypoints: LonLat[];
+    label: string;
+  } | null>(null);
+  const [chokepointIds, setChokepointIds] = useState<string[]>([]);
+
+  const duplicateClustersCount = useMemo(
+    () => detectDuplicateClusters(activeAge).length,
+    [activeAge]
+  );
+
+  const chokepointCount = useMemo(
+    () => analyzeNetworkBottlenecks(activeAge, 8).length,
+    [activeAge]
+  );
+
+  const ageDiffOverlay = useMemo(() => {
+    if (!activeDiffPair) return null;
+    const fromAge = world.ages.find((a) => a.id === activeDiffPair.fromAgeId);
+    const toAge = world.ages.find((a) => a.id === activeDiffPair.toAgeId);
+    if (!fromAge || !toAge) return null;
+    return diffAges(fromAge, toAge);
+  }, [activeDiffPair, world.ages]);
+
+  const handleOpenCanonWorkbench = useCallback((tab: CanonGraphTab = 'dedupe') => {
+    setCanonInitialTab(tab);
+    setCanonModalOpen(true);
+  }, []);
+
+  const handleSetAgeDiff = useCallback(
+    (fromAgeId: string | null, toAgeId: string | null) => {
+      if (!fromAgeId || !toAgeId) {
+        setActiveDiffPair(null);
+        notify('Age diff overlay cleared');
+        return;
+      }
+      setActiveDiffPair({ fromAgeId, toAgeId });
+      if (toAgeId !== activeAge.id) {
+        store.setActiveAge(toAgeId);
+      }
+      setActiveTab('map');
+      const f = world.ages.find((a) => a.id === fromAgeId);
+      const t = world.ages.find((a) => a.id === toAgeId);
+      if (f && t) {
+        notify(`Diff overlay: Y${f.meta.year} → Y${t.meta.year}`);
+      }
+    },
+    [activeAge.id, store, world.ages, notify]
+  );
+
+  const handleToggleSupplyFlows = useCallback(
+    (forceState?: boolean) => {
+      const next =
+        typeof forceState === 'boolean' ? forceState : !runtimeConfig.animateSupplyFlows;
+      handleUpdateRuntimeConfig({ animateSupplyFlows: next });
+      notify(next ? 'Living logistics flow pulses enabled' : 'Logistics flow pulses paused');
+    },
+    [runtimeConfig.animateSupplyFlows, handleUpdateRuntimeConfig, notify]
+  );
+
+  const handleHighlightLogisticsPath = useCallback(
+    (waypoints: LonLat[] | null, label?: string) => {
+      if (!waypoints || waypoints.length < 2) {
+        setHighlightedLogisticsPath(null);
+        return;
+      }
+      setHighlightedLogisticsPath({ waypoints, label: label || 'Logistics Corridor' });
+      setActiveTab('map');
+      const mid = waypoints[Math.floor(waypoints.length / 2)];
+      window.setTimeout(() => {
+        mapRef.current?.flyTo(mid[0], mid[1], 3.2);
+      }, 40);
+    },
+    []
+  );
+
   // Regional Terrain Intel Fact Sheet state
   const [intelOpen, setIntelOpen] = useState(false);
   const [intelLoading, setIntelLoading] = useState(false);
@@ -283,6 +435,170 @@ export default function App() {
   const [intelCoord, setIntelCoord] = useState<{ lat: number; lon: number } | null>(null);
   const [intelRadiusKm, setIntelRadiusKm] = useState(10);
   const intelReqSeqRef = useRef(0);
+
+  // Regional High-Res Art Terrain Scanner & Interactive Brush Painter state
+  const [terrainPainterOpen, setTerrainPainterOpen] = useState(false);
+  const [terrainScanning, setTerrainScanning] = useState(false);
+  const [activeTerrainPatchId, setActiveTerrainPatchId] = useState<string | null>(null);
+  const [activeTerrainBrush, setActiveTerrainBrush] = useState<TerrainBrushKind>('forest');
+  const [terrainBrushRadius, setTerrainBrushRadius] = useState<number>(1.3);
+
+  const handleScanTerrainBounds = useCallback(
+    async (bounds: [number, number, number, number], customName?: string) => {
+      setTerrainPainterOpen(true);
+      setTerrainScanning(true);
+      try {
+        const patch = await scanRegionalTerrainPatch(bounds, {
+          name: customName,
+          cols: 24,
+          rows: 24,
+        });
+        store.addTerrainPatch(patch);
+        setActiveTerrainPatchId(patch.id);
+        setActiveGeoBox(null);
+        // Smoothly zoom in if zoomed way out so the user immediately sees the crisp painted detail
+        const cam = mapRef.current?.getCamera();
+        const cLon = (patch.bounds[0] + patch.bounds[2]) / 2;
+        const cLat = (patch.bounds[1] + patch.bounds[3]) / 2;
+        if (!cam || cam.k < 2.2) {
+          const spanLon = Math.max(0.5, patch.bounds[2] - patch.bounds[0]);
+          const targetZoom = Math.max(2.4, Math.min(7.5, 16 / spanLon));
+          mapRef.current?.flyTo(cLon, cLat, targetZoom);
+        }
+        notify(
+          `Painted ${patch.name} (${patch.source === 'live_dem_osm' ? 'Live DEM+OSM' : 'Atlas Relief'})`
+        );
+      } catch {
+        notify('Terrain scan failed — please try a smaller region');
+      } finally {
+        setTerrainScanning(false);
+      }
+    },
+    [store, notify]
+  );
+
+  const handleScanActiveBox = useCallback(() => {
+    if (!activeGeoBox) {
+      setTool('boxSelect');
+      notify('Drag a rectangle on the map, then click Scan Marked Box');
+      return;
+    }
+    void handleScanTerrainBounds([
+      activeGeoBox.minLon,
+      activeGeoBox.minLat,
+      activeGeoBox.maxLon,
+      activeGeoBox.maxLat,
+    ]);
+  }, [activeGeoBox, handleScanTerrainBounds, notify]);
+
+  const handleScanCurrentViewport = useCallback(() => {
+    const vp = mapRef.current?.getViewportBounds();
+    if (!vp) {
+      void handleScanTerrainBounds([25.2, 40.3, 29.2, 42.4], 'Thrace & Straits Sector');
+      return;
+    }
+    const cLon = (vp.minLon + vp.maxLon) / 2;
+    const cLat = (vp.minLat + vp.maxLat) / 2;
+    const halfLon = Math.max(0.4, Math.min(5.0, (vp.maxLon - vp.minLon) * 0.44));
+    const halfLat = Math.max(0.3, Math.min(3.8, (vp.maxLat - vp.minLat) * 0.44));
+    void handleScanTerrainBounds([
+      cLon - halfLon,
+      cLat - halfLat,
+      cLon + halfLon,
+      cLat + halfLat,
+    ]);
+  }, [handleScanTerrainBounds]);
+
+  const handlePaintTerrainAt = useCallback(
+    (lon: number, lat: number) => {
+      store.paintTerrainPatchAt(
+        activeTerrainPatchId,
+        lon,
+        lat,
+        activeTerrainBrush,
+        terrainBrushRadius
+      );
+    },
+    [store, activeTerrainPatchId, activeTerrainBrush, terrainBrushRadius]
+  );
+
+  const chatSelectedEntity = useMemo<MapChatSelectedEntity | null>(() => {
+    if (!selection) return null;
+    if (selection.kind === 'unit') {
+      const u = activeAge.units.find((x) => x.id === selection.id);
+      if (!u) return null;
+      return {
+        kind: 'unit',
+        id: u.id,
+        label: u.label,
+        summary: `${FACTION_LABELS[u.side] || u.side} · ${u.echelon || u.type}${u.strength ? ` · ${u.strength}` : ''}`,
+        lon: u.lon,
+        lat: u.lat,
+      };
+    }
+    if (selection.kind === 'node') {
+      const n = activeAge.nodes.find((x) => x.id === selection.id);
+      if (!n) return null;
+      return {
+        kind: 'node',
+        id: n.id,
+        label: n.name,
+        summary: `${n.category}${n.faction ? ` · ${FACTION_LABELS[n.faction] || n.faction}` : ''}`,
+        lon: n.lon,
+        lat: n.lat,
+      };
+    }
+    if (selection.kind === 'line') {
+      const l = activeAge.lines.find((x) => x.id === selection.id);
+      if (!l) return null;
+      const mid = l.pts[Math.floor(l.pts.length / 2)];
+      return {
+        kind: 'line',
+        id: l.id,
+        label: l.label || l.category,
+        summary: `${l.category} line (${l.pts.length} pts)`,
+        lon: mid?.[0],
+        lat: mid?.[1],
+      };
+    }
+    if (selection.kind === 'zone') {
+      const z = activeAge.zones.find((x) => x.id === selection.id);
+      if (!z) return null;
+      const pt = z.center || z.pts?.[0];
+      return {
+        kind: 'zone',
+        id: z.id,
+        label: z.label,
+        summary: `${z.category} zone`,
+        lon: pt?.[0],
+        lat: pt?.[1],
+      };
+    }
+    if (selection.kind === 'group') {
+      const g = (activeAge.groups || []).find((x) => x.id === selection.id);
+      if (!g) return null;
+      return {
+        kind: 'group',
+        id: g.id,
+        label: g.name,
+        summary: `${g.kind} group (${g.members.length} members)`,
+      };
+    }
+    if (selection.kind === 'coupledFront') {
+      const cf = (activeAge.coupledFronts || []).find((x) => x.id === selection.id);
+      if (!cf) return null;
+      const mid = cf.arcPts[Math.floor(cf.arcPts.length / 2)];
+      return {
+        kind: 'coupledFront',
+        id: cf.id,
+        label: cf.name,
+        summary: `Coupled front (${cf.leftSide} vs ${cf.rightSide})`,
+        lon: mid?.[0],
+        lat: mid?.[1],
+      };
+    }
+    return null;
+  }, [selection, activeAge]);
 
   // Earth Scout <-> Map bidirectional camera sync state
   const [earthFocusCoord, setEarthFocusCoord] = useState<{
@@ -303,6 +619,96 @@ export default function App() {
   const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [launchPref, setLaunchPref] = useState<HubLaunchPref>(() => loadHubLaunchPref());
+  const [hubInitialSection, setHubInitialSection] = useState<HubSectionId>(() => {
+    if (typeof window !== 'undefined') {
+      if (window.location.hash === '#diagnostics') return 'diagnostics';
+      if (window.location.hash === '#chat') return 'chat';
+      if (window.location.hash === '#knowledge') return 'knowledge';
+      if (window.location.hash === '#settings') return 'settings';
+    }
+    return 'worlds';
+  });
+  const [hubOpen, setHubOpen] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      if (['#hub', '#diagnostics', '#chat', '#knowledge', '#settings'].includes(window.location.hash)) {
+        return true;
+      }
+      if (window.location.hash === '#map') return false;
+    }
+    return loadHubLaunchPref() === 'hub';
+  });
+
+  useEffect(() => {
+    const syncFromHash = () => {
+      const h = window.location.hash;
+      if (h === '#map') {
+        setHubOpen(false);
+      } else if (h === '#hub') {
+        setHubInitialSection('worlds');
+        setHubOpen(true);
+      } else if (h === '#diagnostics') {
+        setHubInitialSection('diagnostics');
+        setHubOpen(true);
+      } else if (h === '#chat') {
+        setHubInitialSection('chat');
+        setHubOpen(true);
+      } else if (h === '#knowledge') {
+        setHubInitialSection('knowledge');
+        setHubOpen(true);
+      } else if (h === '#settings') {
+        setHubInitialSection('settings');
+        setHubOpen(true);
+      }
+    };
+    window.addEventListener('hashchange', syncFromHash);
+    return () => window.removeEventListener('hashchange', syncFromHash);
+  }, []);
+
+  const handleChangeLaunchPref = useCallback(
+    (pref: HubLaunchPref) => {
+      setLaunchPref(pref);
+      saveHubLaunchPref(pref);
+      notify(
+        pref === 'hub'
+          ? 'Main Menu Hub will open first on launch'
+          : 'Studio will jump straight into your active world on launch'
+      );
+    },
+    [notify]
+  );
+
+  const handleEnterWorld = useCallback(
+    (targetTab?: WorkspaceTab, openWargame?: boolean) => {
+      setHubOpen(false);
+      if (openWargame) {
+        setActiveScenarioId(world.scenarios[0]?.id || null);
+        setScenarioPlayerOpen(true);
+        return;
+      }
+      setScenarioPlayerOpen(false);
+      setActiveTab(targetTab || 'map');
+    },
+    [world.scenarios]
+  );
+
+  const handleResumeChatThread = useCallback(
+    (thread: ChatThreadRecord) => {
+      setHubOpen(false);
+      setScenarioPlayerOpen(false);
+      setActiveTab('map');
+      setPendingResumeThreadId(thread.id);
+      if (thread.anchor) {
+        setMapAnchor(thread.anchor);
+        window.setTimeout(() => {
+          mapRef.current?.flyTo(thread.anchor![0], thread.anchor![1], 6.5);
+        }, 60);
+      }
+      setChatOpen(true);
+      notify(`Resumed chat "${thread.title}"`);
+    },
+    [notify]
+  );
 
   useEffect(() => {
     if (activeTab !== 'map' || scenarioPlayerOpen) return;
@@ -378,6 +784,86 @@ export default function App() {
     setLayers((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
   }, []);
 
+  // Living World: detect newly manifested entries -> bloom ripples, turn on needed layers, glide camera
+  const [manifestBlooms, setManifestBlooms] = useState<ManifestBloom[]>([]);
+  const [manifestGhosts, setManifestGhosts] = useState<ManifestGhost[]>([]);
+  const [livingAutoFollow, setLivingAutoFollow] = useState(true);
+  const [chatPanelWidth, setChatPanelWidth] = useState(440);
+  const seenManifestIdsRef = useRef<{ worldId: string; ids: Set<string> } | null>(null);
+
+  useEffect(() => {
+    const log = world.manifestLog || [];
+    if (!seenManifestIdsRef.current || seenManifestIdsRef.current.worldId !== world.id) {
+      seenManifestIdsRef.current = {
+        worldId: world.id,
+        ids: new Set(log.map((e) => e.id)),
+      };
+      return;
+    }
+    const seen = seenManifestIdsRef.current.ids;
+    const fresh = log.filter((e) => !seen.has(e.id));
+    if (!fresh.length) return;
+    fresh.forEach((e) => seen.add(e.id));
+
+    const freshItems = fresh.flatMap((e) => e.items);
+    if (!freshItems.length) return;
+
+    const now = Date.now();
+    const addedBlooms: ManifestBloom[] = freshItems.map((it) => ({
+      id: `${it.id}-${now}`,
+      lon: it.lon,
+      lat: it.lat,
+      label: it.label,
+      kind: it.kind,
+      pts: it.pts,
+      startedAt: now,
+    }));
+    setManifestBlooms((prev) => [
+      ...prev.filter((b) => now - b.startedAt < 7500),
+      ...addedBlooms,
+    ]);
+
+    // Turn on the map layers corresponding to the manifested entities so the user sees them immediately
+    const layersToOpen = new Set<LayerKey>();
+    for (const it of freshItems) {
+      if (it.kind === 'unit') {
+        layersToOpen.add('units');
+      } else if (it.kind === 'node') {
+        const node = activeAge.nodes.find((n) => n.id === it.id);
+        layersToOpen.add(node ? NODE_TO_LAYER[node.category] : 'sites');
+      } else if (it.kind === 'line') {
+        const line = activeAge.lines.find((l) => l.id === it.id);
+        layersToOpen.add(line ? LINE_TO_LAYER[line.category] : 'routes');
+      } else if (it.kind === 'zone') {
+        const zone = activeAge.zones.find((z) => z.id === it.id);
+        layersToOpen.add(zone ? ZONE_TO_LAYER[zone.category] : 'zones');
+      }
+    }
+    layersToOpen.forEach((lk) => ensureLayerOn(lk));
+
+    if (livingAutoFollow && activeTab === 'map') {
+      const avgLon = freshItems.reduce((s, i) => s + i.lon, 0) / freshItems.length;
+      const avgLat = freshItems.reduce((s, i) => s + i.lat, 0) / freshItems.length;
+      mapRef.current?.flyTo(avgLon, avgLat, freshItems.length > 1 ? 5.2 : 6.2);
+    }
+  }, [world.id, world.manifestLog, activeAge.nodes, activeAge.lines, activeAge.zones, ensureLayerOn, livingAutoFollow, activeTab]);
+
+  useEffect(() => {
+    if (!manifestBlooms.length) return;
+    const timer = window.setTimeout(() => {
+      const cutoff = Date.now();
+      setManifestBlooms((prev) => prev.filter((b) => cutoff - b.startedAt < 7500));
+    }, 7600);
+    return () => window.clearTimeout(timer);
+  }, [manifestBlooms]);
+
+  const getLivingViewFocus = useCallback((): ManifestFocus | null => {
+    const cam = mapRef.current?.getCamera();
+    if (!cam) return null;
+    const radiusKm = Math.max(220, Math.min(1200, Math.round(1400 / Math.max(0.5, cam.k))));
+    return { lon: cam.lon, lat: cam.lat, radiusKm };
+  }, []);
+
   const handleGroupMultiSelection = useCallback(() => {
     if (multiSelection.length < 2) return;
     const unitCount = multiSelection.filter((m) => m.kind === 'unit').length;
@@ -430,6 +916,12 @@ export default function App() {
         return;
       }
 
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'v' && !inField && !hubOpen) {
+        e.preventDefault();
+        setVoiceOpen((v) => !v);
+        return;
+      }
+
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !inField) {
         e.preventDefault();
         if (e.shiftKey) store.redo();
@@ -442,7 +934,9 @@ export default function App() {
         !e.ctrlKey &&
         !e.metaKey &&
         !e.altKey &&
+        !hubOpen &&
         !commandPaletteOpen &&
+        !underTheHoodOpen &&
         !openPlanId &&
         !createAgeOpen &&
         !fileModalOpen
@@ -513,6 +1007,7 @@ export default function App() {
 
       if (e.key === 'Escape') {
         if (contextMenu) setContextMenu(null);
+        else if (underTheHoodOpen) setUnderTheHoodOpen(false);
         else if (visibilityPopoverOpen) setVisibilityPopoverOpen(false);
         else if (commandPaletteOpen) setCommandPaletteOpen(false);
         else if (openPlanId) setOpenPlanId(null);
@@ -541,7 +1036,9 @@ export default function App() {
     store,
     activeTab,
     scenarioPlayerOpen,
+    hubOpen,
     contextMenu,
+    underTheHoodOpen,
     visibilityPopoverOpen,
     commandPaletteOpen,
     openPlanId,
@@ -570,7 +1067,127 @@ export default function App() {
       return next;
     });
     setActiveLens(lens);
+    setActiveCustomLayerPresetId(null);
   }, []);
+
+  const handleShowAllLayers = useCallback(() => {
+    setLayers((prev) => {
+      const next = { ...prev };
+      for (const k of Object.keys(next) as LayerKey[]) {
+        next[k] = true;
+      }
+      return next;
+    });
+    setGalleryClean(false);
+    setActiveLens('custom');
+    setActiveCustomLayerPresetId(null);
+    notify('Showing all map layers');
+  }, [notify]);
+
+  const handleResetBaseLayers = useCallback(() => {
+    applyLens('bare');
+    notify('Reset to base cartography layers');
+  }, [applyLens, notify]);
+
+  const handleApplyCustomLayerPreset = useCallback(
+    (preset: CustomLayerPreset) => {
+      setLayers((prev) => {
+        const next = { ...prev };
+        for (const k of Object.keys(next) as LayerKey[]) {
+          next[k] = Boolean(preset.layers[k]);
+        }
+        return next;
+      });
+      setGalleryClean(false);
+      setActiveLens('custom');
+      setActiveCustomLayerPresetId(preset.id);
+      notify(`Loaded layer set "${preset.name}"`);
+    },
+    [notify]
+  );
+
+  const handleSaveCustomLayerPreset = useCallback(
+    (name: string, overwriteId?: string) => {
+      const saved = store.saveCustomLayerPreset(name, layers, overwriteId);
+      setActiveCustomLayerPresetId(saved.id);
+    },
+    [store, layers]
+  );
+
+  const handleDeleteCustomLayerPreset = useCallback(
+    (presetId: string) => {
+      store.deleteCustomLayerPreset(presetId);
+      setActiveCustomLayerPresetId((curr) => (curr === presetId ? null : curr));
+    },
+    [store]
+  );
+
+  const handleApplyCommandBatch = useCallback(
+    (
+      items: Array<{ command?: AtlasCommand; recipes?: ManifestRecipe[] }>,
+      sourceLabel: string,
+      opts?: { source?: 'ai' | 'manual'; faction?: FactionId }
+    ) => {
+      store.dispatchCommandBatch(items, sourceLabel, opts);
+      if (items.some((it) => it.command?.type === 'ADD_EDGE')) {
+        ensureLayerOn('links');
+      }
+    },
+    [store, ensureLayerOn]
+  );
+
+  const handleForkWhatIf = useCallback(
+    (
+      items: Array<{ command?: AtlasCommand; recipes?: ManifestRecipe[] }>,
+      branchTitle: string,
+      opts?: { source?: 'ai' | 'manual'; faction?: FactionId }
+    ) => {
+      const res = store.forkAgeWithBatch(items, branchTitle, opts);
+      if (items.some((it) => it.command?.type === 'ADD_EDGE')) {
+        ensureLayerOn('links');
+      }
+      setActiveDiffPair({ fromAgeId: res.originalAgeId, toAgeId: res.forkedAgeId });
+      setActiveTab('map');
+    },
+    [store, ensureLayerOn]
+  );
+
+  const handleSendMultiSelectionToChat = useCallback(() => {
+    if (multiSelection.length === 0) return;
+    const pinned: PinnedChatEntity[] = [];
+    let sumLon = 0;
+    let sumLat = 0;
+    let coordCount = 0;
+    for (const ref of multiSelection.slice(0, 8)) {
+      if (ref.kind === 'unit') {
+        const u = activeAge.units.find((x) => x.id === ref.id);
+        if (u) {
+          pinned.push({ kind: 'unit', id: u.id, label: u.label });
+          sumLon += u.lon;
+          sumLat += u.lat;
+          coordCount++;
+        }
+      } else if (ref.kind === 'node') {
+        const n = activeAge.nodes.find((x) => x.id === ref.id);
+        if (n) {
+          pinned.push({ kind: 'node', id: n.id, label: n.name });
+          sumLon += n.lon;
+          sumLat += n.lat;
+          coordCount++;
+        }
+      }
+    }
+    if (pinned.length === 0) return;
+    if (coordCount > 0) {
+      setMapAnchor([sumLon / coordCount, sumLat / coordCount]);
+    }
+    setIncomingChatPinBatch(pinned);
+    setActiveTab('map');
+    setChatOpen(true);
+    notify(
+      `Pinned ${pinned.length} selected ${pinned.length === 1 ? 'entity' : 'entities'} into AI Chat JSON context`
+    );
+  }, [multiSelection, activeAge.units, activeAge.nodes, notify]);
 
   // Fly camera & optionally sync style/lens whenever Guided Atlas Tour changes stop
   useEffect(() => {
@@ -628,6 +1245,7 @@ export default function App() {
   const toggleLayer = (key: LayerKey) => {
     setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
     setActiveLens('custom');
+    setActiveCustomLayerPresetId(null);
   };
 
   const toggleLayerBatch = (keys: LayerKey[], enabled: boolean) => {
@@ -637,6 +1255,7 @@ export default function App() {
       return next;
     });
     setActiveLens('custom');
+    setActiveCustomLayerPresetId(null);
   };
 
   const handlePlaceAt = (lon: number, lat: number, overrideKind?: NodeCategory | 'unit') => {
@@ -1108,6 +1727,62 @@ export default function App() {
   const activeScenarioObj =
     (world.scenarios || []).find((s) => s.id === activeScenarioId) || world.scenarios?.[0] || null;
 
+  if (hubOpen) {
+    return (
+      <>
+        <AtlasMainMenu
+          world={world}
+          activeAge={activeAge}
+          projects={store.projects}
+          rulebook={effectiveRulebook}
+          runtimeConfig={runtimeConfig}
+          darkMode={darkMode}
+          launchPref={launchPref}
+          initialSection={hubInitialSection}
+          onToggleDarkMode={() => setDarkMode((d) => !d)}
+          onChangeLaunchPref={handleChangeLaunchPref}
+          onUpdateRuntimeConfig={handleUpdateRuntimeConfig}
+          onEnterWorld={handleEnterWorld}
+          onSwitchProject={store.switchProject}
+          onCreateProject={store.createProject}
+          onDeleteProject={store.deleteProject}
+          onExportWorldJson={store.exportWorldJson}
+          onImportWorldJson={store.importWorldJson}
+          onSaveWorldToDisk={store.saveWorldToDisk}
+          onLoadWorldFromDisk={store.loadWorldFromDisk}
+          onOpenUnderTheHood={() => handleOpenUnderTheHood()}
+          onUpsertChatThread={store.upsertChatThread}
+          onDeleteChatThread={store.deleteChatThread}
+          onResumeChatOnMap={handleResumeChatThread}
+          onAddMemoryEntry={store.addMemoryEntry}
+          onSweepExpiredMemories={store.sweepExpiredWorldMemories}
+          onAddLibraryDoc={store.addLibraryDoc}
+          onImportKnowledgeBundle={store.importKnowledgeBundle}
+          onUpdateChatCustomInstructions={store.updateChatCustomInstructions}
+          onUpdateChatStylePrefs={store.updateChatStylePrefs}
+          onUpsertCustomChatMode={store.upsertCustomChatMode}
+          onDeleteOrResetCustomChatMode={store.deleteOrResetCustomChatMode}
+          onNotify={notify}
+        />
+        <UnderTheHoodModal
+          open={underTheHoodOpen}
+          rulebook={effectiveRulebook}
+          initialTab={underTheHoodTab}
+          focusParamKey={underTheHoodFocusParam}
+          scopeLabel={world.title}
+          onChangeRulebook={store.updateRulebook}
+          onResetDefaults={store.resetRulebook}
+          onClose={() => setUnderTheHoodOpen(false)}
+        />
+        {(toast || store.saveError) && (
+          <div className="glass-panel pointer-events-none fixed bottom-6 right-6 z-50 rounded-2xl px-4 py-2 text-xs font-medium text-[#2c2f33] dark:text-slate-100 shadow-lg">
+            {store.saveError || toast}
+          </div>
+        )}
+      </>
+    );
+  }
+
   return (
     <div className="studio-shell dark-adapt-ui flex h-screen w-screen flex-col overflow-hidden bg-[#e9e6de] text-[#2c2f33]">
       {/* Non-intrusive Google Maps Platform Demo Quota Banner (only rendered if quota reached) */}
@@ -1129,16 +1804,30 @@ export default function App() {
       )}
 
       {/* Minimal 3-Zone Top Bar — Soft Frosted Stone Mist / Warm Obsidian in Dark Mode */}
-      <header className="studio-header z-30 flex h-12 shrink-0 items-center justify-between gap-6 border-b border-[#2c2f33]/10 bg-[#f4f1ea]/88 backdrop-blur-xl px-6">
-        <button
-          type="button"
-          onClick={() => handleSwitchTab('map')}
-          className="font-display text-base font-semibold tracking-tight text-[#272a2e] whitespace-nowrap shrink-0 hover:text-[#7b6137] transition-colors"
-        >
-          {world.title}
-        </button>
+      <header className="studio-header z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[#2c2f33]/10 bg-[#f4f1ea]/88 backdrop-blur-xl px-3">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setScenarioPlayerOpen(false);
+              setHubInitialSection('worlds');
+              setHubOpen(true);
+            }}
+            title="Main Menu Hub — Worlds, AI Chat Hub, System Health Greenlight & Global Settings"
+            className="flex items-center justify-center rounded-xl border border-[#2c2f33]/12 bg-[#fbf9f4]/75 p-1.5 text-[#52575b] hover:border-[#8c7042]/50 hover:text-[#7b6137] transition-colors shrink-0"
+          >
+            <Home className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSwitchTab('map')}
+            className="font-display text-[13px] xl:text-base font-semibold tracking-tight text-[#272a2e] whitespace-nowrap shrink-0 hover:text-[#7b6137] transition-colors"
+          >
+            {world.title}
+          </button>
+        </div>
 
-        <nav className="flex items-center gap-6 overflow-x-auto">
+        <nav className="flex items-center gap-2.5 xl:gap-4 overflow-x-auto no-scrollbar">
           {NAV_TABS.map((tab) => (
             <button
               key={tab.id}
@@ -1155,12 +1844,52 @@ export default function App() {
           ))}
         </nav>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('map');
+              setScenarioPlayerOpen(false);
+              setTerrainPainterOpen((v) => !v);
+            }}
+            title="Art Terrain Scanner & Painter — scan elevation & ground cover and paint high-res detail onto art maps"
+            className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              terrainPainterOpen || tool === 'paintTerrain'
+                ? 'border-[#8c7042] bg-[#8c7042]/16 text-[#7b6137]'
+                : 'border-[#2c2f33]/12 bg-[#fbf9f4]/70 text-[#52575b] hover:text-[#24272b]'
+            }`}
+          >
+            <Mountain className="h-3.5 w-3.5" />
+            <span>Terrain</span>
+            {(world.terrainPatches?.length || 0) > 0 && (
+              <span className="rounded-full bg-[#3d7a59]/18 px-1.5 py-0.2 font-mono-num text-[10px] font-semibold text-[#2b5e42]">
+                {world.terrainPatches!.length}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleOpenCanonWorkbench(duplicateClustersCount > 0 ? 'dedupe' : 'graph')}
+            title="Canon Identity, Deduplication, Relational Graph & Age Diff Workbench"
+            className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              canonModalOpen || Boolean(ageDiffOverlay) || chokepointIds.length > 0
+                ? 'border-[#8c7042] bg-[#8c7042]/16 text-[#7b6137]'
+                : 'border-[#2c2f33]/12 bg-[#fbf9f4]/70 text-[#52575b] hover:text-[#24272b]'
+            }`}
+          >
+            <Network className="h-3.5 w-3.5" />
+            <span>Graph</span>
+            {duplicateClustersCount > 0 && (
+              <span className="rounded-full bg-[#c98b32]/20 px-1.5 py-0.2 font-mono-num text-[10px] font-semibold text-[#8c5a18]">
+                {duplicateClustersCount}
+              </span>
+            )}
+          </button>
           <button
             type="button"
             onClick={() => (tourOpen ? setTourOpen(false) : handleStartTour())}
             title="Start Guided World Tour (T)"
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               tourOpen
                 ? 'border-[#8c7042] bg-[#8c7042]/16 text-[#7b6137]'
                 : 'border-[#2c2f33]/12 bg-[#fbf9f4]/70 text-[#52575b] hover:text-[#24272b]'
@@ -1186,6 +1915,45 @@ export default function App() {
           </button>
           <button
             type="button"
+            onClick={() => setVoiceOpen((v) => !v)}
+            title="Atlas Voice Companion (Alt+V) — speak & listen across every studio pane even when Chat is closed"
+            aria-label="Toggle Atlas Voice Companion"
+            className={`relative flex items-center justify-center rounded-xl border p-1.5 transition-colors shrink-0 ${
+              voiceOpen || voiceStatus !== 'idle'
+                ? 'border-emerald-600/60 bg-emerald-600/15 text-emerald-800 dark:border-emerald-400/60 dark:bg-emerald-400/18 dark:text-emerald-200'
+                : 'border-[#2c2f33]/12 bg-[#fbf9f4]/70 text-[#52575b] hover:text-[#24272b]'
+            }`}
+          >
+            <Mic className="h-3.5 w-3.5" />
+            {voiceStatus !== 'idle' && (
+              <span
+                className={`absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full ${
+                  voiceStatus === 'listening'
+                    ? 'bg-rose-500 animate-ping'
+                    : voiceStatus === 'speaking'
+                      ? 'bg-emerald-500 animate-pulse'
+                      : 'bg-amber-500 animate-pulse'
+                }`}
+              />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleOpenUnderTheHood()}
+            title="Under-the-Hood Workbench — open constants, unit doctrines, terrain modifiers, combat formulas, and IF-THEN rules"
+            className={`flex items-center justify-center rounded-xl border p-1.5 transition-colors shrink-0 ${
+              underTheHoodOpen ||
+              effectiveRulebook.combatAlgorithm !== 'operational' ||
+              Object.keys(effectiveRulebook.paramOverrides || {}).length > 0 ||
+              (effectiveRulebook.customRules?.length || 0) > 0
+                ? 'border-[#8c7042] bg-[#8c7042]/16 text-[#7b6137]'
+                : 'border-[#2c2f33]/12 bg-[#fbf9f4]/70 text-[#52575b] hover:text-[#24272b]'
+            }`}
+          >
+            <Wrench className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
             onClick={() => setDarkMode((d) => !d)}
             title={darkMode ? 'Switch to Light Studio' : 'Switch to Dark Mode'}
             className="flex items-center justify-center rounded-xl border border-[#2c2f33]/12 bg-[#fbf9f4]/70 p-1.5 text-[#52575b] hover:text-[#24272b] transition-colors"
@@ -1195,7 +1963,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setFileModalOpen(true)}
-            className="rounded-xl bg-[#2c2f33] px-3.5 py-1.5 text-xs font-medium text-[#fbf9f4] hover:bg-[#3c4045] transition-colors whitespace-nowrap shrink-0"
+            className="rounded-xl bg-[#2c2f33] px-3 py-1.5 text-xs font-medium text-[#fbf9f4] hover:bg-[#3c4045] transition-colors whitespace-nowrap shrink-0"
           >
             Worlds
           </button>
@@ -1222,9 +1990,12 @@ export default function App() {
             darkMode={darkMode}
             runtimeConfig={runtimeConfig}
             cacheEpoch={cacheEpoch}
+            rulebook={effectiveRulebook}
+            terrainPatches={world.terrainPatches || []}
             onChangeMapStyle={setMapStyle}
             onExit={() => setScenarioPlayerOpen(false)}
             onOpenOmnibar={() => setCommandPaletteOpen(true)}
+            onOpenUnderTheHood={(focusKey) => handleOpenUnderTheHood(focusKey)}
             onAddScenario={store.addScenario}
             onUpdateScenario={store.updateScenario}
             onDeleteScenario={store.deleteScenario}
@@ -1247,6 +2018,9 @@ export default function App() {
               mapStyle={mapStyle}
               darkMode={darkMode}
               galleryClean={galleryClean}
+              ageDiffOverlay={ageDiffOverlay}
+              highlightedLogisticsPath={highlightedLogisticsPath}
+              chokepointIds={chokepointIds}
               supplyVisualMode={supplyVisualMode}
               mapAnchor={mapAnchor}
               onMapAnchor={(lon, lat) => setMapAnchor([lon, lat])}
@@ -1303,7 +2077,111 @@ export default function App() {
               }
               onPushHistory={store.pushHistoryCheckpoint}
               onOpenLocalPlan={(planId) => setOpenPlanId(planId)}
+              terrainPatches={world.terrainPatches || []}
+              activeTerrainPatchId={activeTerrainPatchId}
+              terrainPainterOpen={terrainPainterOpen}
+              onPaintTerrainAt={handlePaintTerrainAt}
+              manifestBlooms={manifestBlooms}
+              manifestGhosts={manifestGhosts}
+              onExitDrawTool={() => {
+                setTool('select');
+                setActiveStampItem(null);
+              }}
             />
+
+            {/* Floating Living World Unfold Dock (Decisions, Seasons, AI Spark, Open Growth Laws) */}
+            <LivingWorldDock
+              rawActiveAge={store.rawActiveAge}
+              progressionEvents={world.progressionEvents || []}
+              localPlans={world.localPlans}
+              timeline={world.timeline}
+              worldVars={world.worldVars || {}}
+              livingWorld={world.livingWorld}
+              manifestLog={world.manifestLog || []}
+              manifestRecipeOverrides={world.manifestRecipeOverrides || {}}
+              customGrowthLaws={world.growthLaws || []}
+              rightOffsetPx={
+                chatOpen
+                  ? Math.min(chatPanelWidth + 24, Math.max(12, (typeof window !== 'undefined' ? window.innerWidth : 1280) - 360))
+                  : terrainPainterOpen
+                    ? 324
+                    : selection
+                      ? 334
+                      : 12
+              }
+              getViewFocus={getLivingViewFocus}
+              autoFollow={livingAutoFollow}
+              onChangeAutoFollow={setLivingAutoFollow}
+              onPreviewGhosts={setManifestGhosts}
+              onFlyTo={(lon, lat, zoom) => mapRef.current?.flyTo(lon, lat, zoom ?? 6.2)}
+              onTickSeason={store.tickLivingWorld}
+              onResolveChoice={store.resolveProgressionEvent}
+              onManifestRecipes={store.manifestRecipesNow}
+              onUpdateLivingWorld={store.updateLivingWorld}
+              onSetChoiceOverride={store.setChoiceManifestOverride}
+              onUpsertGrowthLaw={store.upsertGrowthLaw}
+              onResetGrowthLaw={store.resetGrowthLaw}
+              onOpenPowersStudio={() => setActiveTab('powers')}
+              onNotify={notify}
+            />
+
+            {/* Active Analytical Overlays Pill (Age Diff / Logistics Path / Choke-Points) */}
+            {(ageDiffOverlay || highlightedLogisticsPath || chokepointIds.length > 0) && (
+              <div className="glass-panel pointer-events-auto absolute top-16 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center gap-2 rounded-2xl px-3 py-1.5 text-[11px] font-medium shadow-md">
+                {ageDiffOverlay && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="font-semibold text-[#8c7042]">
+                      Diff Y{ageDiffOverlay.fromYear} → Y{ageDiffOverlay.toYear}:
+                    </span>
+                    <span className="text-emerald-600 dark:text-emerald-400">
+                      +{ageDiffOverlay.counts.added}
+                    </span>
+                    <span className="text-amber-600 dark:text-amber-400">
+                      ~{ageDiffOverlay.counts.moved}
+                    </span>
+                    <span className="text-rose-600 dark:text-rose-400">
+                      −{ageDiffOverlay.counts.removed}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveDiffPair(null)}
+                      className="rounded-md p-0.5 hover:bg-black/10 dark:hover:bg-white/10"
+                      title="Clear Age Diff Overlay"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                )}
+                {highlightedLogisticsPath && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                    <span>{highlightedLogisticsPath.label}</span>
+                    <button
+                      type="button"
+                      onClick={() => setHighlightedLogisticsPath(null)}
+                      className="rounded-md p-0.5 hover:bg-black/10 dark:hover:bg-white/10"
+                      title="Clear Traced Route"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                )}
+                {chokepointIds.length > 0 && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-amber-400" />
+                    <span>{chokepointIds.length} Choke Points Highlighted</span>
+                    <button
+                      type="button"
+                      onClick={() => setChokepointIds([])}
+                      className="rounded-md p-0.5 hover:bg-black/10 dark:hover:bg-white/10"
+                      title="Clear Choke Points"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                )}
+              </div>
+            )}
 
             {/* Floating Whisper-Quiet Top-Left Age / Turn / Layers / Play Capsule */}
             <AgeSwitcherBar
@@ -1341,10 +2219,17 @@ export default function App() {
               }}
             />
 
-            {/* Floating 5-Style Cartographic Map Type Switcher */}
+            {/* Floating 9-Style Cartographic Map Type Switcher */}
             <MapStyleSwitcher
               mapStyle={mapStyle}
               galleryClean={galleryClean}
+              satelliteUnderlayLayer={runtimeConfig.satelliteUnderlayLayer}
+              onChangeSatelliteLayer={(layer) => {
+                handleUpdateRuntimeConfig({ satelliteUnderlayLayer: layer });
+                notify(`High-Res Underlay: ${layer.toUpperCase()}`);
+              }}
+              animateSupplyFlows={runtimeConfig.animateSupplyFlows}
+              onToggleSupplyFlows={() => handleToggleSupplyFlows()}
               onChangeStyle={(st) => {
                 setMapStyle(st);
                 notify(`Map style: ${MAP_STYLE_META[st].name}`);
@@ -1360,9 +2245,16 @@ export default function App() {
               catalog={world.catalog}
               layers={layers}
               activeLens={activeLens}
+              customLayerPresets={world.customLayerPresets || []}
+              activeCustomPresetId={activeCustomLayerPresetId}
               activeStampId={tool === 'stamp' ? activeStampItem?.id || null : null}
               highlightFlaggedOnly={highlightFlaggedOnly}
               onApplyLens={applyLens}
+              onShowAllLayers={handleShowAllLayers}
+              onResetBaseLayers={handleResetBaseLayers}
+              onApplyCustomLayerPreset={handleApplyCustomLayerPreset}
+              onSaveCustomLayerPreset={handleSaveCustomLayerPreset}
+              onDeleteCustomLayerPreset={handleDeleteCustomLayerPreset}
               onToggleLayer={toggleLayer}
               onToggleLayerBatch={toggleLayerBatch}
               onFlyTo={(lon, lat, zoom) => mapRef.current?.flyTo(lon, lat, zoom)}
@@ -1459,6 +2351,7 @@ export default function App() {
               onDrawFactionChange={setDrawFaction}
               multiSelection={multiSelection}
               onGroupMultiSelection={handleGroupMultiSelection}
+              onSendMultiSelectionToChat={handleSendMultiSelectionToChat}
               onBulkFactionMultiSelection={(side) => {
                 store.bulkUpdateSelection(multiSelection, { side });
                 setMultiSelection([]);
@@ -1732,6 +2625,19 @@ export default function App() {
               }}
               onStartTour={() => handleStartTour()}
               onCreateTurn={() => store.createTurn()}
+              onOpenCanonWorkbench={handleOpenCanonWorkbench}
+              onAutoWireGraph={() => {
+                ensureLayerOn('links');
+                store.autoWireActiveAgeGraph();
+              }}
+              onToggleSupplyFlows={handleToggleSupplyFlows}
+              animateSupplyFlows={runtimeConfig.animateSupplyFlows}
+              onSetAgeDiff={handleSetAgeDiff}
+              activeDiffActive={Boolean(ageDiffOverlay)}
+              onHighlightLogisticsPath={handleHighlightLogisticsPath}
+              onSaveDiskBackup={() => void store.saveWorldToDisk()}
+              duplicateCount={duplicateClustersCount}
+              chokepointCount={chokepointCount}
               onNotify={notify}
             />
             )}
@@ -1739,6 +2645,8 @@ export default function App() {
             {/* Floating Right Entity Inspector (Only Visible When Selected) */}
             <EntityInspector
               age={activeAge}
+              allAges={world.ages}
+              localPlans={world.localPlans}
               selection={selection}
               onClose={() => setSelection(null)}
               onSelect={setSelection}
@@ -1775,6 +2683,15 @@ export default function App() {
               }}
               onOpenGrowthTuner={() => openSettingsSection('growth')}
               onFlyTo={(lon, lat, zoom) => mapRef.current?.flyTo(lon, lat, zoom)}
+              onSwitchAge={(ageId) => {
+                store.setActiveAge(ageId);
+                const target = world.ages.find((a) => a.id === ageId);
+                if (target) notify(`Switched to ${target.name}`);
+              }}
+              onPropagateAcrossAges={(kind, entityId) =>
+                store.propagateEntityToOtherAges(kind, entityId)
+              }
+              onOpenCanonWorkbench={handleOpenCanonWorkbench}
             />
 
             {/* Floating Regional Terrain Fact Sheet (Point-and-Scout) */}
@@ -1814,6 +2731,64 @@ export default function App() {
               onInspectEarthScout={(lon, lat) => inspectOnEarthScout(lon, lat, 12)}
             />
 
+            {/* Floating Regional Terrain Art Scanner & Brush Painter Drawer */}
+            <TerrainPainterPanel
+              open={terrainPainterOpen}
+              scanning={terrainScanning}
+              patches={world.terrainPatches || []}
+              activePatchId={activeTerrainPatchId}
+              activeBrush={activeTerrainBrush}
+              brushRadius={terrainBrushRadius}
+              paintModeActive={tool === 'paintTerrain'}
+              hasActiveBox={Boolean(activeGeoBox)}
+              onClose={() => {
+                setTerrainPainterOpen(false);
+                if (tool === 'paintTerrain') setTool('select');
+              }}
+              onScanActiveBox={handleScanActiveBox}
+              onScanCurrentViewport={handleScanCurrentViewport}
+              onStartDrawBox={() => {
+                setTool('boxSelect');
+                notify('Drag a rectangle over the area to scan & paint high-res terrain');
+              }}
+              onSelectPatch={(id) => setActiveTerrainPatchId(id)}
+              onTogglePatchVisible={(id) => {
+                const target = (world.terrainPatches || []).find((p) => p.id === id);
+                if (target) store.updateTerrainPatch(id, { visible: !target.visible });
+              }}
+              onChangePatchOpacity={(id, opacity) => {
+                store.updateTerrainPatch(id, { opacity });
+              }}
+              onDeletePatch={(id) => {
+                store.deleteTerrainPatch(id);
+                if (activeTerrainPatchId === id) setActiveTerrainPatchId(null);
+              }}
+              onFlyToPatch={(patch: TerrainArtPatch) => {
+                const cLon = (patch.bounds[0] + patch.bounds[2]) / 2;
+                const cLat = (patch.bounds[1] + patch.bounds[3]) / 2;
+                const spanLon = Math.max(0.5, patch.bounds[2] - patch.bounds[0]);
+                const targetZoom = Math.max(2.6, Math.min(8.5, 16 / spanLon));
+                mapRef.current?.flyTo(cLon, cLat, targetZoom);
+                setActiveTerrainPatchId(patch.id);
+              }}
+              onChangeBrush={(b) => setActiveTerrainBrush(b)}
+              onChangeBrushRadius={(r) => setTerrainBrushRadius(r)}
+              onTogglePaintMode={(active) => {
+                if (active) {
+                  if ((world.terrainPatches || []).length === 0) {
+                    notify('Scan an area first so there is a terrain patch to paint on');
+                    return;
+                  }
+                  if (!activeTerrainPatchId && world.terrainPatches?.[0]) {
+                    setActiveTerrainPatchId(world.terrainPatches[0].id);
+                  }
+                  setTool('paintTerrain');
+                } else if (tool === 'paintTerrain') {
+                  setTool('select');
+                }
+              }}
+            />
+
             {/* In-App Smart Right-Click Context Menu */}
             <MapContextMenu
               menu={contextMenu}
@@ -1822,6 +2797,18 @@ export default function App() {
               onClose={() => setContextMenu(null)}
               onScoutTerrain={(lat, lon, r) => void runTerrainIntel(lat, lon, r)}
               onInspectEarthScout={(lon, lat) => inspectOnEarthScout(lon, lat, 12)}
+              onScanTerrainPatchFromBox={(box) => {
+                void handleScanTerrainBounds([
+                  box.minLon,
+                  box.minLat,
+                  box.maxLon,
+                  box.maxLat,
+                ]);
+              }}
+              onScanTerrainPatchAroundPoint={(lon, lat) => {
+                void handleScanTerrainBounds([lon - 0.9, lat - 0.65, lon + 0.9, lat + 0.65]);
+              }}
+              onOpenTerrainPainter={() => setTerrainPainterOpen(true)}
               onTalkHere={(lon, lat) => {
                 setMapAnchor([lon, lat]);
                 setChatOpen(true);
@@ -1960,6 +2947,7 @@ export default function App() {
               }}
               onZoomToBox={handleZoomToBox}
               onGroupMultiSelection={handleGroupMultiSelection}
+              onSendSelectionToChat={handleSendMultiSelectionToChat}
               onBulkFactionMultiSelection={(side) => {
                 store.bulkUpdateSelection(multiSelection, { side });
                 setMultiSelection([]);
@@ -1990,11 +2978,67 @@ export default function App() {
               world={world}
               activeAgeId={activeAge.id}
               anchor={mapAnchor}
+              selectedEntity={chatSelectedEntity}
               onChangeAnchor={(pt) => setMapAnchor(pt)}
               onFlyTo={(lon, lat, zoom) => mapRef.current?.flyTo(lon, lat, zoom ?? 6.5)}
               onStageProposal={(author, summary, command) => {
                 store.proposeCommand(command, author, summary);
               }}
+              onSaveToLibrary={(doc) => {
+                store.addLibraryDoc(doc);
+              }}
+              onStampStoryNode={({ name, lon, lat, notes }) => {
+                ensureLayerOn('story');
+                const created = store.addNode({
+                  category: 'story',
+                  name,
+                  lon,
+                  lat,
+                  faction: 'other',
+                  tier: 2,
+                  pinned: true,
+                  persistent: true,
+                  notes,
+                  reviewStatus: 'canon',
+                });
+                setSelection({ kind: 'node', id: created.id });
+                notify(`Stamped story pin "${name}" on map`);
+              }}
+              onAddTimelineEvent={(ev) => {
+                store.addTimelineEvent({
+                  year: ev.year,
+                  season: ev.season,
+                  title: ev.title,
+                  category: 'lore',
+                  text: ev.description,
+                  anchor:
+                    typeof ev.lon === 'number' && typeof ev.lat === 'number'
+                      ? [ev.lon, ev.lat, 4.5]
+                      : undefined,
+                });
+              }}
+              chatThreads={world.chatThreads || []}
+              memoryEntries={world.memoryEntries || []}
+              onUpsertChatThread={store.upsertChatThread}
+              onDeleteChatThread={store.deleteChatThread}
+              onAddMemoryEntry={store.addMemoryEntry}
+              onUpdateMemoryEntry={store.updateMemoryEntry}
+              onDeleteMemoryEntry={store.deleteMemoryEntry}
+              onSweepExpiredMemories={store.sweepExpiredWorldMemories}
+              onImportKnowledgeBundle={store.importKnowledgeBundle}
+              resumeThreadId={pendingResumeThreadId}
+              onConsumedResumeThread={() => setPendingResumeThreadId(null)}
+              onApplyCommandBatch={handleApplyCommandBatch}
+              onForkWhatIf={handleForkWhatIf}
+              incomingPinBatch={incomingChatPinBatch}
+              onConsumedIncomingPinBatch={() => setIncomingChatPinBatch(null)}
+              onUndo={store.undo}
+              onPreviewGhosts={setManifestGhosts}
+              onWidthChange={setChatPanelWidth}
+              onUpdateChatCustomInstructions={store.updateChatCustomInstructions}
+              onUpdateChatStylePrefs={store.updateChatStylePrefs}
+              onUpsertCustomChatMode={store.upsertCustomChatMode}
+              onDeleteOrResetCustomChatMode={store.deleteOrResetCustomChatMode}
               onNotify={notify}
               onClose={() => setChatOpen(false)}
             />
@@ -2087,6 +3131,8 @@ export default function App() {
             <TransportStudio
               age={activeAge}
               onFocusOnMap={(lon, lat, zoom, sel) => jumpToMapLocation(lon, lat, zoom, sel)}
+              onHighlightPath={(waypoints, label) => handleHighlightLogisticsPath(waypoints, label)}
+              onOpenCanonGraph={() => handleOpenCanonWorkbench('graph')}
               onOpenTransportMapView={() => {
                 setScenarioPlayerOpen(false);
                 toggleLayerBatch(
@@ -2108,6 +3154,7 @@ export default function App() {
             <IndustryStudio
               age={activeAge}
               onFocusOnMap={(lon, lat, zoom, sel) => jumpToMapLocation(lon, lat, zoom, sel)}
+              onOpenPowersTech={() => setActiveTab('powers')}
               onOpenResourceMapView={() => {
                 setScenarioPlayerOpen(false);
                 setMapStyle('resource');
@@ -2117,6 +3164,13 @@ export default function App() {
                 notify('Resource & industry view active');
               }}
               onUpdateNode={(id, patch) => store.updateNode(id, patch, false)}
+              onAddBuildOrder={store.addStrategicBuildOrder}
+              onQuickPlaceNode={(node) => {
+                ensureLayerOn(NODE_TO_LAYER[node.category]);
+                const created = store.addNode(node);
+                jumpToMapLocation(created.lon, created.lat, 3.6, { kind: 'node', id: created.id });
+                notify(`Commissioned "${created.name}" on map`);
+              }}
             />
           </div>
         )}
@@ -2125,11 +3179,40 @@ export default function App() {
           <div className="h-full w-full">
             <PowersTechStudio
               powers={activeAge.powers}
+              age={activeAge}
+              localPlans={world.localPlans}
+              timeline={world.timeline}
+              worldVars={world.worldVars || {}}
+              rulebook={effectiveRulebook}
+              customTechs={world.customTechs || []}
+              progressionEvents={world.progressionEvents || []}
+              manifestRecipeOverrides={world.manifestRecipeOverrides || {}}
               onUpdatePower={store.updatePower}
               onAddPower={store.addPower}
               onDeletePower={store.deletePower}
               onLocateOnMap={(lon, lat, zoom) => jumpToMapLocation(lon, lat, zoom)}
               onOpenSpreadsheet={() => openSpreadsheet('powers')}
+              onUnlockTech={store.unlockTechForFaction}
+              onStartResearch={store.startResearchForFaction}
+              onAddCustomTech={store.addCustomTech}
+              onDeleteCustomTech={store.deleteCustomTech}
+              onResolveProgressionEvent={store.resolveProgressionEvent}
+              onAddProgressionEvent={store.addProgressionEvent}
+              onChangeRuleStrictness={handleChangeRuleStrictness}
+              onOpenUnderTheHood={(focusKey) => handleOpenUnderTheHood(focusKey)}
+              onAddBuildOrder={store.addStrategicBuildOrder}
+              onAdvanceStrategyTurn={store.advanceActiveAgeStrategyTurn}
+              onCommitBuildOrder={(orderId) => {
+                store.commitStrategicBuildOrder(orderId);
+                ensureLayerOn('units');
+                ensureLayerOn('forts');
+                ensureLayerOn('rail');
+              }}
+              onDeleteBuildOrder={store.deleteStrategicBuildOrder}
+              onOpenWargame={() => {
+                setActiveScenarioId(world.scenarios[0]?.id || null);
+                setScenarioPlayerOpen(true);
+              }}
             />
           </div>
         )}
@@ -2175,10 +3258,20 @@ export default function App() {
           <div className="h-full w-full">
             <LibraryStudio
               age={activeAge}
+              worldTitle={world.title}
               customDocs={world.libraryDocs || []}
+              chatThreads={world.chatThreads || []}
+              memoryEntries={world.memoryEntries || []}
               onAddDoc={store.addLibraryDoc}
               onUpdateDoc={store.updateLibraryDoc}
               onDeleteDoc={store.deleteLibraryDoc}
+              onDeleteChatThread={store.deleteChatThread}
+              onResumeChatThread={handleResumeChatThread}
+              onAddMemoryEntry={store.addMemoryEntry}
+              onUpdateMemoryEntry={store.updateMemoryEntry}
+              onDeleteMemoryEntry={store.deleteMemoryEntry}
+              onSweepExpiredMemories={store.sweepExpiredWorldMemories}
+              onImportKnowledgeBundle={store.importKnowledgeBundle}
               onFocusOnMap={(lon, lat, zoom, sel) => jumpToMapLocation(lon, lat, zoom, sel)}
               onOpenPowers={() => setActiveTab('powers')}
             />
@@ -2190,6 +3283,7 @@ export default function App() {
             <SettingsStudio
               key={settingsInitialSection}
               initialSection={settingsInitialSection}
+              world={world}
               age={activeAge}
               proposals={world.proposals || []}
               commandLog={store.commandLog}
@@ -2212,6 +3306,9 @@ export default function App() {
               }}
               onFlyToMap={(lon, lat, zoom) => jumpToMapLocation(lon, lat, zoom)}
               onRepairIntegrity={store.repairActiveAgeIntegrity}
+              onOpenCanonWorkbench={handleOpenCanonWorkbench}
+              onSaveDiskBackup={store.saveWorldToDisk}
+              onLoadDiskBackup={store.loadWorldFromDisk}
             />
           </div>
         )}
@@ -2245,6 +3342,48 @@ export default function App() {
         activeAgeId={world.activeAgeId}
         onClose={() => setCreateAgeOpen(false)}
         onCreate={store.createAge}
+      />
+
+      {/* Canon Identity, Deduplication, Relational Graph & Age Diff Workbench */}
+      <CanonGraphModal
+        open={canonModalOpen}
+        initialTab={canonInitialTab}
+        world={world}
+        activeAge={activeAge}
+        activeDiffPair={activeDiffPair}
+        onClose={() => setCanonModalOpen(false)}
+        onFlyTo={(lon, lat, zoom, sel) => {
+          setCanonModalOpen(false);
+          jumpToMapLocation(lon, lat, zoom, sel);
+        }}
+        onMergeCluster={store.mergeDuplicatesInActiveAge}
+        onLinkSamePlace={store.linkSamePlaceStack}
+        onAutoWireGraph={() => {
+          ensureLayerOn('links');
+          store.autoWireActiveAgeGraph();
+        }}
+        onRepairIntegrity={store.repairActiveAgeIntegrity}
+        onSetAgeDiff={handleSetAgeDiff}
+        onHighlightPath={handleHighlightLogisticsPath}
+        onHighlightChokepoints={(ids) => {
+          setChokepointIds(ids);
+          if (ids.length > 0) {
+            setActiveTab('map');
+            notify(`Highlighted ${ids.length} network choke point${ids.length === 1 ? '' : 's'}`);
+          }
+        }}
+      />
+
+      {/* Open No-Code Under-the-Hood Rulebook, Constants, Doctrines & Formula Workbench */}
+      <UnderTheHoodModal
+        open={underTheHoodOpen}
+        rulebook={effectiveRulebook}
+        initialTab={underTheHoodTab}
+        focusParamKey={underTheHoodFocusParam}
+        scopeLabel={scenarioPlayerOpen ? 'Active Wargame & World' : world.title}
+        onChangeRulebook={store.updateRulebook}
+        onResetDefaults={store.resetRulebook}
+        onClose={() => setUnderTheHoodOpen(false)}
       />
 
       {/* Selective Stage & JSON Merge Modal */}
@@ -2310,6 +3449,40 @@ export default function App() {
         onImportJson={store.importWorldJson}
         onOpenMerge={() => setMergeModalOpen(true)}
         onResetBaseline={store.resetToBaseline}
+      />
+
+      {/* Persistent Cross-Pane Atlas Voice Companion (works across all 9 panes even when Map Chat is closed) */}
+      <GlobalVoiceCompanion
+        open={voiceOpen}
+        world={world}
+        activeAge={activeAge}
+        activeTab={activeTab}
+        anchor={mapAnchor}
+        onClose={() => setVoiceOpen(false)}
+        onSwitchTab={(tab) => {
+          setScenarioPlayerOpen(false);
+          handleSwitchTab(tab);
+        }}
+        onOpenFullChat={(threadId) => {
+          setScenarioPlayerOpen(false);
+          if (threadId) setPendingResumeThreadId(threadId);
+          handleSwitchTab('map');
+          setChatOpen(true);
+        }}
+        onCloseChat={() => setChatOpen(false)}
+        onShowAllLayers={handleShowAllLayers}
+        onBaseLayers={handleResetBaseLayers}
+        onNextSeason={() => {
+          store.tickLivingWorld({ focus: getLivingViewFocus() });
+        }}
+        onSetDarkMode={(dark) => setDarkMode(dark)}
+        onUpsertChatThread={store.upsertChatThread}
+        onApplyCommandBatch={handleApplyCommandBatch}
+        onForkWhatIf={handleForkWhatIf}
+        onUndo={store.undo}
+        onNotify={notify}
+        onStatusChange={setVoiceStatus}
+        leftOffsetPx={activeTab === 'map' && !railCollapsed ? 328 : 16}
       />
 
       {/* Soft Quiet Toast */}

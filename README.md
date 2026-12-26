@@ -1,135 +1,106 @@
-# Thrace — Year 124 Situation Studio
+# Thrace — Year 124 Situation Studio & Atlas Hub
 
-An interactive worldbuilding, cartography, and turn-based wargaming studio built with **React 19**, **Vite**, **Tailwind CSS**, **TypeScript**, and an **Express** backend (`server.ts`).
-
-It combines a high-performance custom Canvas theater map engine with a metre-scale Local Plan Creation Studio (supporting real-world map backdrops & OpenStreetMap vector imports), a modular scenario wargame engine, relational supply/command graphs, Earth Scout integration, and separated world data files.
+An open, modular **worldbuilding, cartography, grand-strategy progression, and tabletop wargaming studio** built on an anti-bloat **Layer 0 Invariant Core + Headless Engines + Equippable UI Heads** architecture (**React 19**, **Vite 8**, **Tailwind CSS v4**, **TypeScript**, and **Express**).
 
 ---
 
-## Quick Start
+## One-Click Zero-Terminal Quick Start (Recommended)
 
-### Prerequisites
-- **Node.js 20+** (or Bun)
-- Optional API keys for enhanced features (see `.env.example`)
+You do **not** need to open a terminal or pre-install Node.js manually:
 
-### Install & Run
+- **Windows 10 / 11:** Double-click **`START_ATLAS_STUDIO.bat`**
+- **macOS:** Double-click **`START_ATLAS_STUDIO.command`** *(if macOS Gatekeeper asks on first run: Right-Click → Open)*
+- **Linux:** Double-click **`START_ATLAS_STUDIO.desktop`** or run `./START_ATLAS_STUDIO.sh`
 
-```bash
-npm install
-cp .env.example .env
-# Edit .env with your keys if you want AI Co-Pilot (/api/kernel) or Earth Scout
-npm run dev
-```
+### What the Auto-Launcher Does Automatically
+1. Checks for **Node.js 20+**. If missing, automatically downloads a self-contained portable **Node.js LTS** runtime into `.runtime/node/` *(no admin rights or system changes required)*.
+2. Copies `.env.example` → `.env` if not present and runs `npm install` on first launch.
+3. Picks a free local port (starting at `3000`) and builds `dist/` if needed.
+4. Runs a live **System Greenlight Readiness Check** across the backend Express server, compiled frontend JS/CSS bundle, cartography textures/banners/dossiers, `.local_worlds/` disk backup storage, and AI chat provider status — printing color-coded **`[GREEN]` / `[AMBER]` / `[RED]`** results with exact locations and fix hints if anything fails.
+5. Automatically opens your web browser straight to the **Atlas Studio Main Menu Hub** (`/#hub`), where you can inspect live backend + frontend Greenlight diagnostics at any time.
 
-The server starts on **`http://localhost:3000`** with Vite middlewares mounted automatically in development.
-
-### Scripts
+### Manual Developer Commands (Optional)
 
 | Command | Description |
 | --- | --- |
-| `npm run dev` | Start the full-stack dev server (`tsx server.ts`) on port 3000 |
-| `npm run build` | Build the production client bundle into `dist/` |
-| `npm run start` | Run the production Express server (`node server.ts`) |
-| `npm run lint` | Type-check the entire project (`tsc --noEmit`) |
-| `npm run clean` | Remove build artifacts (`dist`, `server.js`) |
+| `npm run launch` | Run the smart production launcher + Greenlight preflight checker + auto-open browser |
+| `npm run dev` | Start the live Vite + Express dev server (`tsx server.ts`) on port 3000 |
+| `npm run build` | Build the production frontend bundle into `dist/` |
+| `npm run start` | Run the production Express server (`tsx server.ts --prod`) |
+| `npm run lint` | Type-check the entire TypeScript codebase (`tsc --noEmit`) |
+| `npm test` | Run all **74** headless engine unit tests (`vitest run`) |
 
 ---
 
-## Environment Variables
+## Optional AI & Map Keys (`.env`)
 
-Copy `.env.example` to `.env` (never commit real secrets):
+Everything works **100% offline with zero API keys** (including the built-in Grounded Local Story Desk chat, procedural terrain relief fallback, full wargame simulation, and IndexedDB + local disk persistence).
 
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `GEMINI_API_KEY` | Optional | Enables the server-side AI Co-Pilot & adjudication endpoint (`POST /api/kernel`) |
-| `VITE_GOOGLE_MAPS_API_KEY` | Optional | Enables the live Google Maps **Earth Scout** view (`src/components/earth/EarthScoutStudio.tsx`) |
-| `APP_URL` | Optional | Hosted base URL for self-referential links |
+To enable live LLM chat or Google Maps Earth Scout, edit `.env` (or enter a browser-only **Session API Key** inside the **AI Chat Hub** / **Map Chat**):
 
-All core mapping, editing, local plan drafting, simulation, offline Atlas slicing, and IndexedDB persistence work without any API keys.
-
----
-
-## Core Features
-
-### 1. Theater Situation Map (`src/components/map/SituationMapCanvas.tsx`)
-- High-resolution custom Canvas renderer with adaptive vector coastlines, borders, rivers, lakes, relief shading, and zoom-scaled detail overlays (`src/engine/mapRenderer.ts`).
-- Multiple cartographic styles: **Tactical Slate**, **Admiralty Chart**, **Biomes & Weather**, **Resources & Trade**, and **Painted Folio**.
-- Full editing for units, nodes (cities, forts, bases, airfields, depots, crossings, industry, oil, mines, sites), polylines (roads, rail, fronts, rivers), zones, coupled fronts, groups, and typed relational edges.
-- **Supply & Command Visual Mode** highlighting logistics hubs, multi-hop supply paths, and command links.
-- Multi-age timeline support with turn snapshots and full undo/redo history.
-
-### 2. Verd-Bar Command & Tool Dock (`src/components/map/VerdBar.tsx`)
-- Auto-minimizing toolbar with a **Lock** toggle and a vertical **More Actions** menu next to Measure (`7`).
-- Instant deterministic commands (`src/engine/commands.ts`), optionally anchored to a clicked map point:
-  - Force deployment: `add turkish brigade`, `deploy compact corps`, `add greek battlegroup`, etc.
-  - Installations & units: `add depot`, `add fort`, `add airfield`, `place greek armor`, etc.
-  - Local Plan Studio shortcuts: `plan`, `plan fob`, `plan fort`, `plan port`, `plan airfield`, `plan coastal`, `plan blank`.
-  - Utility commands: `supply`, `repair`, `new turn`, `play`, `undo`, `redo`, `style maritime`.
-- Falls through cleanly to the AI Co-Pilot (`/api/kernel`) for open-ended instructions when `GEMINI_API_KEY` is configured.
-
-### 3. Local Plan Studio (`src/components/map/LocalPlanModal.tsx`)
-- Full metre-scale tactical drafting studio attached to forts, bases, airfields, depots, towns, industry, oil sites, crossings, mines, and custom sites.
-- **6 Starter Templates**: Forward Operating Base (FOB), Fortress / Citadel, Naval Port, Airfield / Strip, Coastal Headland Fort, and Blank Drafting Grid.
-- **3 Canvas Themes**: Parchment, Blueprint, and Night Ops.
-- **Categorized palettes** for defenses, buildings, maritime/air works, infrastructure lines, and terrain polygons with procedural symbols (HQ, barracks, warehouses, fuel berms, helipads, cranes, turrets, firing arcs, runways, rail ties, walls, trenches).
-- Direct manipulation: drag works, drag polygon/line vertex knobs, insert midpoints, drag firing-arc aim/range handles, rect drag previews, grid snapping, local undo/redo, live length/area readouts, and PNG export.
-- **Map Backdrop & Real-World Import (`Map / Bg` panel)**:
-  - Same-origin tile stitching for **Satellite** (Esri World Imagery), **Topo** (OpenTopoMap), and **Streets** (OpenStreetMap), aligned 1:1 to plan metres.
-  - **Atlas Slice**: captures an offline vector crop straight from the app's own geography and authored lines/zones.
-  - **Upload Image**: imports any PNG/JPG/WebP screenshot or sketch with opacity & visibility controls.
-  - **Scan Area (OSM + DEM)**: pulls real OpenStreetMap vector geometry (roads, rail, rivers, forests, piers, runways, forts, walls, buildings) as editable items plus a 5×5 Copernicus DEM elevation spot-height grid.
-
-### 4. Scenario Wargame Player (`src/components/scenario/ScenarioPlayer.tsx`)
-- Modular turn-based simulation engine (`src/engine/simulation.ts`) with movement/AP clamping, drag ghost previews, Click-to-Move toggle, supply resolution, combat resolution, and optional Auto-Play AI turns.
-
-### 5. Worldbuilding Studios (`src/components/studios/`)
-- **Powers & Tech** (`PowersTechStudio.tsx`): nation ledgers and technology tracks.
-- **Regions & OOB** (`RegionsOobStudio.tsx`, `WorldLedgerSheet.tsx`): regional economics, populations, and order of battle.
-- **Timeline** (`TimelineStudio.tsx`): chronological arcs, ages, and events.
-- **Settings** (`SettingsStudio.tsx`): growth model tuning, runtime map quality settings, graph integrity audit/repair, and proposal queue.
-- **Earth Scout** (`src/components/earth/EarthScoutStudio.tsx`): live real-world reconnaissance map synced with authored entities (requires `VITE_GOOGLE_MAPS_API_KEY`).
-
----
-
-## Backend API Routes (`server.ts`)
-
-| Method & Path | Description |
+| Variable | Purpose |
 | --- | --- |
-| `GET /api/health` | Basic server health check |
-| `GET /api/gazetteer/search` | Real-world place search proxy (Nominatim) |
-| `GET /api/terrain-intel` | 9-point Open-Meteo elevation profile + Overpass tactical feature summary |
-| `GET /api/local-map-tile` | Allowlisted CORS-safe map tile proxy (`satellite`, `topo`, `osm`) for Local Plan Studio |
-| `GET /api/local-map-features` | Overpass vector geometry (`out geom`) + 5×5 DEM elevation grid projected to plan metres |
-| `POST /api/kernel` | Server-side Gemini AI Co-Pilot & adjudication endpoint (requires `GEMINI_API_KEY`) |
+| `GEMINI_API_KEY` | Enables server-side Gemini AI Co-Pilot (`/api/kernel`) and default Map/Hub AI Chat |
+| `CHAT_PROVIDER` / `CHAT_API_KEY` / `CHAT_MODEL` | Optional dedicated provider for Hub & Map Chat (`gemini`, `claude`, or `openrouter`) |
+| `OPENROUTER_API_KEY` / `OPENROUTER_MODEL` | Shortcut to route chat via OpenRouter |
+| `CHAT_PASSCODE` | Optional server-side passcode gate for hosted instances |
+| `VITE_GOOGLE_MAPS_API_KEY` | Enables Google Maps **Earth Scout** view |
 
 ---
 
-## Project Layout
+## Core Modules & Studios
+
+### 1. Atlas Main Menu Hub (`src/components/hub/AtlasMainMenu.tsx`)
+Opens before entering a specific world (and reachable anytime via the top-left **Home** button):
+- **Worlds & Campaigns Gallery:** Resume active world, jump straight into Map / Wargame / Tech / Library, switch worlds, fork starter templates (*Thrace Year 124 Copy*, *Blank Mediterranean*, *Blank Custom Canvas*), or import/export `.json`.
+- **Standalone AI Chat Hub:** Chat casually, pull a frontline **War Report**, draft **Scene & Fiction**, write in-universe dispatches, or build canon **without opening the map first** — with full **Prompts & Modes** customization and message **Edit / Save & Re-Run / Regenerate / Branch / Delete**, synced seamlessly with Map Chat, Voice, Library, and the Memory Vault.
+- **System Health & Greenlight Monitor:** Real-time **Green / Amber / Red** checks for Express Backend, Frontend Bundle, Static Assets, `.local_worlds/` disk backups, AI providers, IndexedDB, Canvas 2D, and optional live web DEM/OSM probe.
+- **Knowledge & Universal Import Hub:** Manage Memory Vault lifecycles & expiry sweeps and import/export across **ChatGPT `conversations.json`**, **Claude exports**, **Obsidian Markdown (YAML frontmatter)**, **Atlas Knowledge Packs**, and raw transcripts.
+- **Global Studio Settings:** Startup behavior (`Hub first` vs `Resume active world`), Dark/Light theme, Global UI Text Scale, Map Quality, Shared Session AI Key, and Under-the-Hood Rulebook access.
+
+### 2. Zero-Lag Zoom-Sharp Cartography, Movable/Resizable/Minimizable Panels & Terrain Painter
+- **Zero-Lag High-Zoom Art Maps (`mapRenderer.ts`, `tileUnderlay.ts`, `SituationMapCanvas.tsx`):** 9 cartographic styles backed by a 1.45× overscanned native-DPI offscreen high-zoom detail cache (crisp borders, deep-zoom topo sub-contours, survey graticule, riverbanks, and coastal ripples blitted smoothly during pan/zoom), sharper tile pyramids up to `z=15` with interaction-deferred fetching, and zero-rerender DOM scale bars.
+- **Unified Floating Studio Windows (`useFloatingWindow.ts`, `FloatingWindowHandles.tsx`):** All floating studio panels (`Layers`, `Entity Inspector`, `Terrain Painter`, `Terrain Intel`, `Unfold Dock`, `Atlas Voice`, and `Atlas Chat`) can be dragged to move, resized from edges/corners, minimized to compact draggable pills, focused by z-index, and double-click-header reset with persistent layouts.
+- **Upgraded Layers Drawer (`MapLeftRail.tsx`):** One-click **`Show All`** and **`Base Only`** toggles, live per-layer entity counts, searchable groups with per-group `All`/`Off` toggles, dark-mode contrast polish, and persistent **Saved Custom Layer Sets** (`WorldState.customLayerPresets`) with 1-click Apply, Overwrite/Update, and Delete.
+- **Regional Terrain Scanner & Art Painter (`TerrainPainterPanel.tsx`, `terrainPainter.ts`):** Mark any box or viewport, scan real elevation & ground cover (live DEM+OSM with deterministic procedural fallback), and paint high-res forest, farmland, hills, alpine, marsh, urban, or water terrain directly onto art maps — feeding live combat & movement modifiers into the wargame engine.
+- **Identity, Deduplication & Relational Graph (`CanonGraphModal.tsx`, `identity.ts`, `graph.ts`):** Detect duplicate clusters, link co-located stacks, trace logistics routes, highlight network choke points, and compare Age Diffs across eras.
+
+### 3. Open Under-the-Hood Rulebook & Wargame Overhaul
+- **Under-the-Hood Workbench (`UnderTheHoodModal.tsx`, `registry.ts`, `requirements.ts`):** Inspect, tune, and extend every combat, movement, supply, strategy, and AI constant, unit doctrine table, terrain modifier, **4 combat algorithms** (`Operational Ratio`, `Lanchester`, `Tabletop CRT` with forced retreats, and zero-`eval` **`Custom Math Formula`** sandbox), and visual **IF-THEN Custom Rules** — zero programming required.
+- **Overhauled Wargame Table (`ScenarioPlayer.tsx`, `simulation.ts`):** Instant vs Plan Orders batch execution, Undo Step, collapsible bottom **Order-of-Battle (OOB)** dock, quick Rulepack switcher, and clickable **`CalcTrace` Battle Breakdown Drawer** linking straight to any rule constant.
+
+### 4. Grounded Tech Blueprints, Open Chat Studio & Cross-Pane Voice
+- **Powers & Tech Studio (`PowersTechStudio.tsx`, `strategy.ts`):** All 18 tech blueprints grounded in real map, corridor, industry, and Local Plan requirements with `Hybrid` / `Strict` / `Sandbox` modes, Proving Site anchoring bonuses, zero-code **Custom Tech Blueprint** creator, and reactive **World Progression Events** that update `worldVars`, Chronicle Timeline, and pinned Memory Vault canon.
+- **Visual Play & Create Studios (`TransportStudio.tsx`, `IndustryStudio.tsx`):** Visual corridor/hub and industrial theater boards alongside detailed spreadsheets and Local Plan metre-scale drafting (`LocalPlanModal.tsx`).
+- **Open Atlas Chat, Custom Instructions, Custom Modes & Branching (`MapChatPanel.tsx`, `ChatPromptsManagerView.tsx`, `ChatPatchApprovalCard.tsx`, `ChatJsonInjectorView.tsx`, `chatPatchEngine.ts`):** Move, resize, and minimize to a pill; pick from 5 distinct built-in modes (**`Casual`** relaxed brainstorming, **`War Report`** crisp military sitrep/rapport, **`Scene`** pure fiction prose, **`In-Universe`** 5 character voices, **`Co-Author`** map & rule patch builder) or inspect/edit custom instructions, style prefs, and create your own custom modes right in the **`Prompts`** tab; **Edit** any message (`Save Only` or `Save & Re-Run`), **Regenerate** replies, **Branch** conversations from any point into linked saved threads, and **Delete / Trim** messages; plus direct entity JSON inspection/injection, **Box-Select / Lasso → Send to Chat**, world-system AI authoring, **`+ Auto-Link (N)`**, and **`Fork What-If`** Age branching.
+- **Cross-Pane Persistent Voice Companion (`GlobalVoiceCompanion.tsx`, `voiceCompanion.ts`):** Movable, resizable, and minimizable (with clickable Mic even when minimized) across **all 9 studio panes** via the header **Mic** button or **`Alt+V`** — with inline chat mode switching (`Casual`, `War Report`, `Scene`, `Co-Author`, or custom modes), Web Speech API STT/TTS, hands-free commands, approval-gated AI patches, and shared chat thread syncing.
+
+### 5. Living World Manifestation Engine & Unfold Dock (`worldManifest.ts`, `LivingWorldDock.tsx`)
+- **Decisions Actually Appear on the Map:** Hover any dilemma choice in the **Unfold** dock to preview dashed amber ghosts directly on the map canvas; click to manifest real nodes, roads, rail spurs, garrisons, and agricultural belts with animated emerald bloom ripples, automatic layer reveal, and camera follow.
+- **Watch the World Grow Season by Season:** Hit **Next Season** or **Unfold ▶** autoplay to advance seasons, auto-materialize completed strategic builds, and fire 11 open, data-driven **Living Growth Laws** (roads linking towns, market hamlets, rail spurs, frontier bastions, coastal watches, harbours, farmland, airfields) — either across the whole realm or focused where you are currently looking.
+- **AI & Offline Spark Through the Engine:** Ask AI (or use the zero-key offline director) to turn a seasonal idea into open `ManifestRecipe[]` JSON; the deterministic terrain-aware siting engine places everything cleanly on land, coastlines, frontiers, or corridors with "why here" rationale text — never hallucinated coordinates.
+- **Fully Open Under the Hood:** Inspect/edit any choice's manifestation JSON, toggle/reweight/edit/author custom Growth Laws, or reroll the siting seed without writing code.
+
+---
+
+## Project Directory Map
 
 ```text
 .
-├── index.html                  # Vite HTML entry point
-├── metadata.json               # App name, description & capabilities
-├── package.json                # Dependencies and scripts
-├── server.ts                   # Express backend + Vite dev middleware + proxy routes
-├── tsconfig.json               # TypeScript configuration
-├── vite.config.ts              # Vite build config
-├── .env.example                # Environment variable template (no secrets)
-├── public/                     # Static relief texture & reference world files
-└── src/
-    ├── App.tsx                 # Top-level shell, tab routing, modal orchestration
-    ├── main.tsx                # React mount entry
-    ├── index.css               # Tailwind CSS v4 entry & theme utilities
-    ├── components/             # UI components (see src/components/README.md)
-    ├── data/                   # Separated JSON/TS world data (see src/data/README.md)
-    ├── engine/                 # Pure engine modules (see src/engine/README.md)
-    ├── hooks/useWorldStore.ts  # Client state, undo/redo, persistence & CRUD actions
-    ├── types/world.ts          # Barrel re-export of src/engine/types.ts
-    └── utils/geo.ts            # Projection, geometry & ID helpers
+├── START_ATLAS_STUDIO.bat      # Windows double-click auto-installer & launcher
+├── START_ATLAS_STUDIO.command  # macOS double-click auto-installer & launcher
+├── START_ATLAS_STUDIO.sh       # Linux auto-installer & launcher
+├── START_ATLAS_STUDIO.desktop  # Linux desktop entry launcher
+├── scripts/                    # Smart launcher, Windows bootstrapper & Greenlight checker (scripts/README.md)
+├── docs/                       # Technical roadmap & Invariant Core blueprint (docs/README.md)
+├── public/assets/              # Textures, studio banners, relief rasters & dossiers (public/assets/README.md)
+├── server.ts                   # Express backend, diagnostics API, proxies & static/Vite server
+├── src/
+│   ├── App.tsx                 # Top-level Hub & World Studio orchestrator
+│   ├── main.tsx                # React mount + StudioErrorBoundary recovery shell
+│   ├── components/             # UI Heads, LivingWorldDock, GlobalVoiceCompanion & Main Menu Hub (src/components/README.md)
+│   ├── data/                   # Canon world seed data & library index (src/data/README.md)
+│   ├── engine/                 # Layer 0 Core & Layer 1 pure headless engines + 74 unit tests (src/engine/README.md)
+│   └── hooks/                  # useWorldStore (IndexedDB + undo/redo) & useFloatingWindow (panel move/resize/minimize)
+└── .env.example                # Optional API keys template (never commit real secrets)
 ```
-
----
-
-## Data Persistence & Portability
-- Projects, ages, snapshots, catalog items, and local plans persist automatically in the browser via **IndexedDB** (`src/engine/storage.ts`).
-- Use the **World File** dialog (`WorldFileModal.tsx`) to switch between multiple worlds, save/restore named snapshots, upload a custom base map image, or export/import the entire world as JSON.

@@ -3,6 +3,7 @@ import type {
   LocalFeatureKind,
   LocalPlan,
   LocalPlanFeature,
+  LocalPlanReadiness,
   LocalPlanTemplateId,
   LocalPlanTheme,
   NodeCategory,
@@ -444,3 +445,440 @@ export function rectToPoly(x1: number, y1: number, x2: number, y2: number): [num
     [minX, maxY],
   ];
 }
+
+// ── GAUGE-INSPIRED HEADLESS BASE READINESS & MICRO-SIMULATION EVALUATOR ───
+
+const FIRING_ARC_KINDS = new Set<LocalFeatureKind>([
+  'battery',
+  'superbattery',
+  'artillery',
+  'bunker',
+  'tower',
+]);
+
+const CONDUIT_KINDS = new Set<LocalFeatureKind>([
+  'road',
+  'rail',
+  'pier',
+  'tunnel',
+  'runway',
+  'boom',
+]);
+
+/**
+ * Computes angular firing-sector coverage (0..100%) around a 360-degree compass
+ * using 72 five-degree buckets across all directional weapons and observation towers.
+ */
+function computeFiringArcCoveragePct(features: LocalPlanFeature[]): number {
+  const buckets = new Uint8Array(72);
+  let anyArc = false;
+
+  for (const feat of features) {
+    const meta = LOCAL_FEATURE_META[feat.k];
+    const hasExplicitArc =
+      typeof feat.face === 'number' ||
+      typeof feat.spread === 'number' ||
+      typeof feat.range === 'number';
+    if (!hasExplicitArc && !meta?.hasArc && !FIRING_ARC_KINDS.has(feat.k)) {
+      continue;
+    }
+
+    const spread = Math.max(
+      0,
+      Math.min(360, feat.spread ?? meta?.defaultSpread ?? (feat.k === 'tower' ? 360 : 90))
+    );
+    if (spread <= 0) continue;
+
+    anyArc = true;
+    if (spread >= 360) {
+      buckets.fill(1);
+      continue;
+    }
+
+    const face = (((feat.face ?? 0) % 360) + 360) % 360;
+    const half = spread / 2;
+    for (let i = 0; i < 72; i++) {
+      const deg = i * 5 + 2.5;
+      let diff = Math.abs(deg - face);
+      if (diff > 180) diff = 360 - diff;
+      if (diff <= half) {
+        buckets[i] = 1;
+      }
+    }
+  }
+
+  if (!anyArc) return 0;
+  let covered = 0;
+  for (let i = 0; i < 72; i++) {
+    if (buckets[i]) covered++;
+  }
+  return Math.round((covered / 72) * 100);
+}
+
+/**
+ * Headless tactical blueprint evaluator: inspects fortifications, logistics, command,
+ * firing sectors, and fuel/ammo balance to produce deterministic wargame modifiers
+ * (`defenseMultiplier` 1.0..1.65, `supplyRadiusBonusKm` 0..160, `reconRadiusKm` 0..220).
+ */
+export function evaluateLocalPlanReadiness(
+  plan: LocalPlan | null | undefined
+): LocalPlanReadiness {
+  const features = plan?.features || [];
+  if (!plan || features.length === 0) {
+    return {
+      defenseScore: 0,
+      defenseMultiplier: 1.0,
+      supplyCapacity: 0,
+      supplyRadiusBonusKm: 0,
+      reconRadiusKm: 0,
+      powerBalance: 0,
+      firingArcCoveragePct: 0,
+      garrisonCapacity: 0,
+      featureCount: 0,
+      bottlenecks: ['No tactical structures drafted yet'],
+      grade: 'D',
+    };
+  }
+
+  const counts: Partial<Record<LocalFeatureKind, number>> = {};
+  let defenseRaw = 0;
+  let supplyRaw = 0;
+  let reconKm = 0;
+  let powerSupply = 0;
+  let powerDemand = 0;
+  let garrisonCapacity = 0;
+
+  for (const feat of features) {
+    counts[feat.k] = (counts[feat.k] || 0) + 1;
+    const lineLenFactor =
+      feat.pts && feat.pts.length >= 2
+        ? Math.min(2.0, Math.max(0.6, polylineLengthM(feat.pts) / 500))
+        : 1;
+
+    switch (feat.k) {
+      // Defense works
+      case 'superbattery':
+        defenseRaw += 22;
+        powerDemand += 18;
+        garrisonCapacity += 180;
+        reconKm += 12;
+        break;
+      case 'battery':
+        defenseRaw += 14;
+        powerDemand += 10;
+        garrisonCapacity += 120;
+        break;
+      case 'artillery':
+        defenseRaw += 11;
+        powerDemand += 8;
+        garrisonCapacity += 90;
+        break;
+      case 'bunker':
+        defenseRaw += 8;
+        powerDemand += 4;
+        garrisonCapacity += 70;
+        break;
+      case 'tower':
+        defenseRaw += 6;
+        powerDemand += 4;
+        garrisonCapacity += 25;
+        reconKm += 55;
+        break;
+      case 'islandfort':
+        defenseRaw += 18;
+        powerDemand += 8;
+        garrisonCapacity += 350;
+        reconKm += 18;
+        break;
+      case 'wall':
+        defenseRaw += Math.round(7 * lineLenFactor);
+        powerDemand += 1;
+        break;
+      case 'trench':
+        defenseRaw += Math.round(6 * lineLenFactor);
+        powerDemand += 1;
+        garrisonCapacity += 40;
+        break;
+      case 'gate':
+        defenseRaw += 5;
+        powerDemand += 2;
+        garrisonCapacity += 40;
+        break;
+      case 'boom':
+        defenseRaw += 9;
+        powerDemand += 2;
+        break;
+      case 'fence':
+        defenseRaw += 3;
+        break;
+
+      // Logistics & Infrastructure
+      case 'warehouse':
+        supplyRaw += 18;
+        powerSupply += 14;
+        break;
+      case 'fuel':
+        supplyRaw += 22;
+        powerSupply += 28;
+        break;
+      case 'magazine':
+        supplyRaw += 14;
+        defenseRaw += 6;
+        powerSupply += 12;
+        break;
+      case 'pier':
+        supplyRaw += 16;
+        powerSupply += 16;
+        break;
+      case 'crane':
+        supplyRaw += 9;
+        powerSupply += 8;
+        powerDemand += 3;
+        break;
+      case 'rail':
+        supplyRaw += Math.round(16 * Math.min(1.6, lineLenFactor));
+        powerSupply += 18;
+        break;
+      case 'road':
+        supplyRaw += 8;
+        powerSupply += 6;
+        break;
+      case 'runway':
+        supplyRaw += 14;
+        powerDemand += 10;
+        reconKm += 75;
+        break;
+      case 'helipad':
+        supplyRaw += 9;
+        powerDemand += 6;
+        reconKm += 40;
+        break;
+      case 'anchor':
+        supplyRaw += 8;
+        powerSupply += 6;
+        break;
+      case 'tunnel':
+        defenseRaw += 5;
+        supplyRaw += 6;
+        powerSupply += 4;
+        break;
+
+      // Command & Special Facilities
+      case 'hq':
+        defenseRaw += 10;
+        supplyRaw += 12;
+        powerSupply += 6;
+        powerDemand += 8;
+        reconKm += 50;
+        garrisonCapacity += 150;
+        break;
+      case 'barracks':
+        defenseRaw += 6;
+        powerDemand += 6;
+        garrisonCapacity += 420;
+        break;
+      case 'subgallery':
+        defenseRaw += 12;
+        supplyRaw += 10;
+        powerDemand += 10;
+        garrisonCapacity += 220;
+        break;
+      case 'seaplanecave':
+        defenseRaw += 8;
+        supplyRaw += 8;
+        powerDemand += 8;
+        reconKm += 55;
+        garrisonCapacity += 120;
+        break;
+
+      default:
+        break;
+    }
+  }
+
+  const firingArcCoveragePct = computeFiringArcCoveragePct(features);
+  const heavyWeaponsCount =
+    (counts.battery || 0) + (counts.superbattery || 0) + (counts.artillery || 0);
+  const airOrPortCount =
+    (counts.runway || 0) +
+    (counts.helipad || 0) +
+    (counts.pier || 0) +
+    (counts.subgallery || 0) +
+    (counts.seaplanecave || 0);
+  const hasDefenseWorks =
+    heavyWeaponsCount > 0 ||
+    (counts.bunker || 0) > 0 ||
+    (counts.islandfort || 0) > 0 ||
+    (counts.wall || 0) > 0 ||
+    (counts.trench || 0) > 0 ||
+    (counts.tower || 0) > 0;
+
+  const powerBalance = Math.round(powerSupply - powerDemand);
+  const bottlenecks: string[] = [];
+
+  if (!(counts.hq || 0)) {
+    bottlenecks.push('No Command HQ/TOC');
+  }
+  if (heavyWeaponsCount > 0 && !(counts.magazine || 0)) {
+    bottlenecks.push('Heavy batteries lack Magazine/Ammo Vault');
+  }
+  if (airOrPortCount > 0 && !(counts.fuel || 0)) {
+    bottlenecks.push('No Fuel Farm for Airfield/Port');
+  }
+  if (hasDefenseWorks && firingArcCoveragePct < 50) {
+    bottlenecks.push('Unprotected rear firing sector (<180° arc coverage)');
+  }
+  if (powerBalance < 0) {
+    bottlenecks.push('Logistics & fuel deficit (add Fuel Farm, Warehouse, Pier, or Rail)');
+  }
+  if (
+    features.length >= 3 &&
+    !(counts.barracks || 0) &&
+    !(counts.bunker || 0) &&
+    !(counts.islandfort || 0)
+  ) {
+    bottlenecks.push('No Barracks or fortified Garrison quarters');
+  }
+
+  // Arc coverage reinforces static defenses; missing ammo vault penalizes heavy batteries
+  const arcBonus = Math.round(firingArcCoveragePct * 0.16);
+  const ammoPenalty = heavyWeaponsCount > 0 && !(counts.magazine || 0) ? 10 : 0;
+  const hqPenalty = !(counts.hq || 0) && features.length >= 2 ? 6 : 0;
+
+  const defenseScore = Math.max(0, Math.min(100, Math.round(defenseRaw + arcBonus - ammoPenalty - hqPenalty)));
+  const defenseMultiplier = Number((1.0 + (defenseScore / 100) * 0.65).toFixed(2));
+  const supplyCapacity = Math.max(0, Math.min(100, Math.round(supplyRaw)));
+  const supplyRadiusBonusKm = Math.round((supplyCapacity / 100) * 160);
+  const reconRadiusKm = Math.max(0, Math.min(220, Math.round(reconKm)));
+  const roundedGarrison = Math.round(garrisonCapacity / 10) * 10;
+
+  const reconNormalized = Math.min(100, (reconRadiusKm / 180) * 100);
+  const overall =
+    defenseScore * 0.45 +
+    supplyCapacity * 0.35 +
+    reconNormalized * 0.2 -
+    bottlenecks.length * 5.5;
+
+  const grade: 'A' | 'B' | 'C' | 'D' =
+    overall >= 68 && bottlenecks.length <= 1
+      ? 'A'
+      : overall >= 46
+        ? 'B'
+        : overall >= 24
+          ? 'C'
+          : 'D';
+
+  return {
+    defenseScore,
+    defenseMultiplier,
+    supplyCapacity,
+    supplyRadiusBonusKm,
+    reconRadiusKm,
+    powerBalance,
+    firingArcCoveragePct,
+    garrisonCapacity: roundedGarrison,
+    featureCount: features.length,
+    bottlenecks,
+    grade,
+  };
+}
+
+export interface LocalPlanMicroTick {
+  tick: number;
+  fuelFlowPerHr: number;
+  ammoReadinessPct: number;
+  powerLoadPct: number;
+  radarSweepDeg: number;
+  activeConduits: number;
+  status: 'NOMINAL' | 'STRAINED' | 'CRITICAL';
+}
+
+/**
+ * Lightweight deterministic fixed-tick base simulator inspired by GAUGE v0.1.
+ * Allows LocalPlanModal to run a live operational pulse over drafted fortifications & logistics.
+ */
+export function stepLocalPlanMicroTick(plan: LocalPlan, tick: number): LocalPlanMicroTick {
+  const safeTick = Math.max(0, Math.floor(tick));
+  const readiness = evaluateLocalPlanReadiness(plan);
+  const features = plan?.features || [];
+
+  let fuelNodes = 0;
+  let magazineNodes = 0;
+  let heavyWeapons = 0;
+  let logisticsHubs = 0;
+  let activeConduits = 0;
+
+  for (const feat of features) {
+    if (feat.k === 'fuel') fuelNodes++;
+    if (feat.k === 'magazine') magazineNodes++;
+    if (feat.k === 'battery' || feat.k === 'superbattery' || feat.k === 'artillery') heavyWeapons++;
+    if (feat.k === 'warehouse' || feat.k === 'pier' || feat.k === 'rail') logisticsHubs++;
+    if (CONDUIT_KINDS.has(feat.k)) activeConduits++;
+  }
+
+  // Deterministic harmonic wave for operational tempo shifts
+  const wave = Math.sin(safeTick * 0.55);
+  const minorWave = Math.cos(safeTick * 0.35);
+
+  const baseFuelFlow = fuelNodes * 42 + logisticsHubs * 14 + activeConduits * 6;
+  const fuelFlowPerHr =
+    features.length === 0
+      ? 0
+      : Math.max(0, Math.round(baseFuelFlow * (1 + wave * 0.08)));
+
+  // Ammo readiness stays near 95% with adequate magazines, drops steadily under sustained firing without them
+  let ammoBase = 96;
+  if (features.length === 0) {
+    ammoBase = 0;
+  } else if (heavyWeapons > 0 && magazineNodes === 0) {
+    ammoBase = Math.max(38, 66 - (safeTick % 12) * 2.2);
+  } else if (heavyWeapons > magazineNodes * 3) {
+    ammoBase = 80 + minorWave * 5;
+  } else {
+    ammoBase = 94 + minorWave * 4;
+  }
+  const ammoReadinessPct = Math.max(0, Math.min(100, Math.round(ammoBase)));
+
+  // Power / logistics load % (100% = fully saturated; >100% = overloaded)
+  const supplyBasis = Math.max(12, readiness.supplyCapacity + Math.max(0, readiness.powerBalance));
+  const demandBasis = Math.max(
+    0,
+    supplyBasis - readiness.powerBalance + heavyWeapons * 4
+  );
+  const rawLoad =
+    features.length === 0
+      ? 0
+      : (demandBasis / Math.max(10, supplyBasis)) * 78 + wave * 6;
+  const powerLoadPct = Math.max(0, Math.min(150, Math.round(rawLoad)));
+
+  const sweepSpeed = readiness.reconRadiusKm > 0 ? 24 : 12;
+  const radarSweepDeg = (safeTick * sweepSpeed) % 360;
+
+  let status: 'NOMINAL' | 'STRAINED' | 'CRITICAL' = 'NOMINAL';
+  if (
+    features.length === 0 ||
+    powerLoadPct > 110 ||
+    ammoReadinessPct < 55 ||
+    readiness.powerBalance < -20
+  ) {
+    status = 'CRITICAL';
+  } else if (
+    powerLoadPct > 85 ||
+    ammoReadinessPct < 78 ||
+    readiness.powerBalance < 0 ||
+    readiness.bottlenecks.length >= 3
+  ) {
+    status = 'STRAINED';
+  }
+
+  return {
+    tick: safeTick,
+    fuelFlowPerHr,
+    ammoReadinessPct,
+    powerLoadPct,
+    radarSweepDeg,
+    activeConduits,
+    status,
+  };
+}
+

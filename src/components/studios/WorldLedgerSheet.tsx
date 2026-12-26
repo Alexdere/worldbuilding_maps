@@ -156,12 +156,12 @@ function applyNumericOp(cur: number, op: 'set' | 'mul' | 'add', val: number): nu
 }
 
 const cellInputCls =
-  'w-full rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-xs text-[#24272b] hover:border-[#2c2f33]/14 focus:border-[#8c7042] focus:bg-[#fbf9f4]/90 focus:outline-none transition-colors';
+  'w-full rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-xs text-[#24272b] hover:border-[#2c2f33]/14 dark:hover:border-slate-300/25 focus:border-[#8c7042] focus:bg-[#fbf9f4]/90 dark:focus:bg-[#222c3a] focus:outline-none transition-colors';
 
 const cellNumCls = `${cellInputCls} font-mono-num text-right`;
 
 const cellSelectCls =
-  'w-full rounded-lg border border-transparent bg-transparent px-1 py-1 text-xs text-[#24272b] hover:border-[#2c2f33]/14 focus:border-[#8c7042] focus:outline-none cursor-pointer';
+  'w-full rounded-lg border border-transparent bg-transparent px-1 py-1 text-xs text-[#24272b] hover:border-[#2c2f33]/14 dark:hover:border-slate-300/25 focus:border-[#8c7042] focus:bg-[#fbf9f4]/90 dark:focus:bg-[#222c3a] focus:outline-none cursor-pointer';
 
 export const WorldLedgerSheet: React.FC<WorldLedgerSheetProps> = ({
   age,

@@ -27,6 +27,12 @@ export interface RuntimeConfig {
   uiScale: UiTextScale;
   /** Subtle live wind & ocean current flow animation in Biome/Water/Weather map */
   animateWeatherFlows: boolean;
+  /** Animated GAUGE-style logistics flow pulses along rail, oil, and supply corridors */
+  animateSupplyFlows: boolean;
+  /** Render miniature blueprint badges on nodes with attached Local Plans */
+  showPlanBadges: boolean;
+  /** Underlying real-world tile provider for High-Res Satellite style */
+  satelliteUnderlayLayer: 'satellite' | 'topo' | 'relief';
   /** Pointer picking hit radius in screen pixels for counters, nodes, and vertices */
   hitRadiusPx: number;
   /** Mouse-wheel zoom multiplier per tick */
@@ -61,7 +67,7 @@ export const QUALITY_WIDTH_PX: Record<BaseMapQuality, number> = {
 export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
   baseMapQuality: 'balanced',
   maxDpr: 2,
-  detailVectorZoom: 1.5,
+  detailVectorZoom: 1.35,
   labelDensity: 'balanced',
   textScale: 1.0,
   markerScale: 1.0,
@@ -69,6 +75,9 @@ export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
   overlayOpacity: 1.0,
   uiScale: 'normal',
   animateWeatherFlows: true,
+  animateSupplyFlows: true,
+  showPlanBadges: true,
+  satelliteUnderlayLayer: 'satellite',
   hitRadiusPx: 14,
   zoomSensitivity: 1.18,
   minZoom: 0.19,

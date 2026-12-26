@@ -35,6 +35,8 @@ export interface CoherentForceSpec {
   }>;
 }
 
+export type CanonWorkbenchTab = 'dedupe' | 'graph' | 'diff' | 'lint';
+
 export type ParsedDeterministicCommand =
   | { kind: 'createForce'; label: string; spec: CoherentForceSpec }
   | { kind: 'placeUnit'; label: string; unit: Omit<MilitaryUnit, 'id'> }
@@ -43,6 +45,11 @@ export type ParsedDeterministicCommand =
   | { kind: 'setLayers'; label: string; mode: 'show' | 'hide' | 'only'; keys: LayerKey[] }
   | { kind: 'repairIntegrity'; label: string }
   | { kind: 'openLocalPlan'; label: string; templateId?: LocalPlanTemplateId }
+  | { kind: 'openCanonWorkbench'; label: string; initialTab?: CanonWorkbenchTab }
+  | { kind: 'autoWireGraph'; label: string }
+  | { kind: 'toggleSupplyFlows'; label: string; forceState?: boolean }
+  | { kind: 'setAgeDiff'; label: string; fromYear?: number; toYear?: number; clear?: boolean }
+  | { kind: 'saveDiskBackup'; label: string }
   | { kind: 'uiAction'; label: string; action: KernelUiAction };
 
 const FACTION_KEYWORDS: Array<[RegExp, FactionId]> = [
@@ -55,12 +62,15 @@ const FACTION_KEYWORDS: Array<[RegExp, FactionId]> = [
 ];
 
 const STYLE_KEYWORDS: Array<[RegExp, MapStyleId, string]> = [
+  [/\b(imperial|strategy|grand\s+strategy|paradox|parchment|engraved)\b/i, 'imperial', 'Grand Strategy Folio'],
+  [/\b(warroom|war\s+room|command\s+table|night\s+ops|hoi)\b/i, 'warroom', 'War Room Command'],
+  [/\b(satellite_ops|satellite|sat|hd|high\s+res|real\s+map|imagery|aerial)\b/i, 'satellite_ops', 'High-Res Satellite'],
   [/\b(maritime|admiralty|nautical|sea)\b/i, 'maritime', 'Admiralty Chart'],
   [/\b(biome|biomes|weather|climate)\b/i, 'biome', 'Biomes & Weather'],
-  [/\b(resource|resources|trade|oil map)\b/i, 'resource', 'Resources & Trade'],
+  [/\b(resource|resources|trade|oil\s+map)\b/i, 'resource', 'Resources & Trade'],
   [/\b(gallery|folio|painted|art)\b/i, 'gallery', 'Painted Folio'],
   [/\b(tactical|classic|war)\b/i, 'tactical', 'Tactical Slate'],
-  [/\b(dusk|pastel|relief|height|mountain|topo)\b/i, 'pastel_relief', 'Dusk Relief'],
+  [/\b(pastel_relief|dusk|pastel|relief|height|mountain|topo)\b/i, 'pastel_relief', 'Dusk Relief'],
 ];
 
 export function detectFactionFromText(text: string, fallback: string): FactionId {
@@ -230,6 +240,69 @@ export function parseDeterministicCommand(
   const lower = input.toLowerCase();
 
   // 1. Utility commands (no anchor required)
+  // Living Supply Flows (checked before toggleSupplyMode & show/hide layers)
+  if (/^(show|enable|on|start)\s+(?:supply\s+|living\s+)?(flows?|pulses?)$/.test(lower) || /^(?:supply\s+|living\s+)?(flows?|pulses?)\s+on$/.test(lower)) {
+    return { kind: 'toggleSupplyFlows', label: 'Enable Living Supply Flows', forceState: true };
+  }
+  if (/^(hide|disable|off|stop)\s+(?:supply\s+|living\s+)?(flows?|pulses?)$/.test(lower) || /^(?:supply\s+|living\s+)?(flows?|pulses?)\s+off$/.test(lower)) {
+    return { kind: 'toggleSupplyFlows', label: 'Hide Living Supply Flows', forceState: false };
+  }
+  if (/^(?:toggle\s+)?(?:living\s+|supply\s+)?(flows?|pulses?)$/.test(lower) || /^animate\s+(?:supply|flows?|pulses?)$/.test(lower)) {
+    return { kind: 'toggleSupplyFlows', label: 'Toggle Living Supply Flows' };
+  }
+
+  // Canon Workbench & Identity/Dedupe/Lint/Graph modal
+  const canonWorkbenchMatch = lower.match(
+    /^(?:open\s+)?(dedupe|duplicates|deduplicate|identity|canon|lint|canon\s+lint|graph\s+workbench|graph\s+modal|chokepoints?\s+modal|bottlenecks?\s+modal|diff\s+workbench|diff\s+modal)(?:\s+(?:workbench|modal|panel))?$/
+  );
+  if (canonWorkbenchMatch) {
+    const key = canonWorkbenchMatch[1].replace(/\s+/g, ' ');
+    let initialTab: CanonWorkbenchTab | undefined;
+    let label = 'Open Canon Workbench';
+    if (key === 'dedupe' || key === 'duplicates' || key === 'deduplicate' || key === 'identity') {
+      initialTab = 'dedupe';
+      label = 'Open Canon Workbench (Dedupe & Identity)';
+    } else if (key === 'lint' || key === 'canon lint') {
+      initialTab = 'lint';
+      label = 'Open Canon Workbench (Health Lint)';
+    } else if (key.startsWith('graph') || key.startsWith('chokepoint') || key.startsWith('bottleneck')) {
+      initialTab = 'graph';
+      label = 'Open Canon Workbench (Graph & Choke Points)';
+    } else if (key.startsWith('diff')) {
+      initialTab = 'diff';
+      label = 'Open Canon Workbench (Cross-Age Diff)';
+    }
+    return { kind: 'openCanonWorkbench', label, initialTab };
+  }
+
+  // Smart Auto-Wire Graph Links
+  if (/^(?:auto[\s-]?(?:link|wire)(?:\s+(?:graph|supply|links|relations))?|wire\s+(?:supply|graph|links|relations))$/.test(lower)) {
+    return { kind: 'autoWireGraph', label: 'Auto-Wire Supply & Command Graph' };
+  }
+
+  // Cross-Age Diff overlay control
+  if (/^(?:diff\s+(?:off|clear|none|reset)|(?:clear|hide|close|stop|disable)\s+(?:age\s+)?diff)$/.test(lower)) {
+    return { kind: 'setAgeDiff', label: 'Clear Cross-Age Diff Overlay', clear: true };
+  }
+  const diffYearsMatch = lower.match(
+    /^(?:diff|compare)\s+(?:(?:year|yr|y)\s*)?(-?\d{1,4})(?:\s*(?:to|vs|and|->|→|-|,)\s*|\s+)(?:(?:year|yr|y)\s*)?(-?\d{1,4})$/
+  );
+  if (diffYearsMatch) {
+    const fromYear = Number(diffYearsMatch[1]);
+    const toYear = Number(diffYearsMatch[2]);
+    return {
+      kind: 'setAgeDiff',
+      label: `Compare Ages: Yr ${fromYear} → Yr ${toYear}`,
+      fromYear,
+      toYear,
+    };
+  }
+
+  // Local Disk Backup
+  if (/^(?:save(?:\s+to)?\s+(?:disk|local|backup)|backup(?:\s+to)?\s+(?:disk|local)|sync(?:\s+to)?\s+(?:disk|local)|disk\s+backup|local\s+backup)$/.test(lower)) {
+    return { kind: 'saveDiskBackup', label: 'Save Backup to Local Disk' };
+  }
+
   if (/^(toggle\s+)?(supply|logistics|supply\s*mode|supply\s*view|cmd\s*view)$/.test(lower)) {
     return { kind: 'toggleSupplyMode', label: 'Toggle Supply & Command View' };
   }
@@ -301,9 +374,11 @@ export function parseDeterministicCommand(
   }
 
   // Studio Tab switching
-  const tabMatch = lower.match(/^(?:tab|open|go\s+to)\s+(map|powers|tech|regions|oob|timeline|transport|logistics|industry|resources|library|docs|lore|earth|scout|settings)$/);
+  const tabMatch = lower.match(
+    /^(?:tab|open|go\s+to)\s+(map|powers|tech|doctrine|doctrines|build\s*queue|regions|oob|timeline|transport|logistics|industry|resources|library|docs|lore|earth|scout|settings)$/
+  );
   if (tabMatch) {
-    const rawTab = tabMatch[1];
+    const rawTab = tabMatch[1].replace(/\s+/g, ' ');
     const tabMap: Record<string, [WorkspaceTab, string]> = {
       map: ['map', 'Map Canvas'],
       transport: ['transport', 'Transport'],
@@ -312,6 +387,10 @@ export function parseDeterministicCommand(
       resources: ['industry', 'Industry'],
       powers: ['powers', 'Powers & Tech'],
       tech: ['powers', 'Powers & Tech'],
+      doctrine: ['powers', 'Powers & Tech'],
+      doctrines: ['powers', 'Powers & Tech'],
+      'build queue': ['powers', 'Powers & Tech'],
+      buildqueue: ['powers', 'Powers & Tech'],
       regions: ['regions', 'Regions & OOB'],
       oob: ['regions', 'Regions & OOB'],
       timeline: ['timeline', 'Timeline'],

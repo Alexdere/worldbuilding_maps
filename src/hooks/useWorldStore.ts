@@ -15,6 +15,41 @@ import {
   pruneDeletedScenarioRefs,
   repairAgeIntegrity,
 } from '../engine/invariants';
+import {
+  ensureCanonicalIds,
+  linkCoLocatedStack,
+  mergeDuplicateEntities,
+  propagateEntityAcrossAges,
+} from '../engine/identity';
+import { autoWireRelations } from '../engine/graph';
+import {
+  advanceStrategyTurn,
+  BUILTIN_PROGRESSION_EVENTS,
+  createBuildOrder,
+  ensureAgeStrategy,
+  getTechNode,
+  materializeBuildOrder,
+  startResearchProject,
+  unlockFactionTech,
+} from '../engine/strategy';
+import {
+  DEFAULT_RULEBOOK_CONFIG,
+  resolveEffectiveRulebook,
+} from '../engine/registry';
+import { sweepExpiredMemories } from '../engine/knowledgeIO';
+import {
+  applyManifestPlan,
+  choiceManifestSeed,
+  getEffectiveGrowthLaws,
+  hashSeed,
+  nextSeason,
+  planLivingWorldPulse,
+  planManifestation,
+  resolveChoiceManifest,
+  resolveLivingWorld,
+  summarizeSeason,
+  type ManifestFocus,
+} from '../engine/worldManifest';
 import { DEFAULT_GROWTH_CONFIG, projectAgeAtTurn } from '../engine/math';
 import {
   buildLocalPlanFromTemplate,
@@ -36,6 +71,10 @@ import {
   saveWorldToDb,
   setActiveProjectId,
 } from '../engine/storage';
+import {
+  applyTerrainBrushToPatch,
+  type TerrainBrushKind,
+} from '../engine/terrainPainter';
 import { buildCoupledFrontFromArc } from '../engine/topology';
 import type {
   AgeEra,
@@ -43,17 +82,28 @@ import type {
   AgeTurnDelta,
   AtlasCommand,
   CatalogItem,
+  ChatModeDefinition,
+  ChatStylePrefs,
+  ChatThreadRecord,
   CommandLogEntry,
   CoupledFront,
+  CustomLayerPreset,
+  CustomTechBlueprint,
   EntityGroup,
   EntityRef,
   FactionId,
   GraphEdge,
   GroupKind,
+  LayerKey,
   LibraryDocument,
+  LivingGrowthLaw,
+  LivingWorldSettings,
   LocalPlan,
   LocalPlanFeature,
   LonLat,
+  ManifestLogEntry,
+  ManifestLogItem,
+  ManifestRecipe,
   MapLine,
   MapNode,
   MapZone,
@@ -63,10 +113,15 @@ import type {
   PowerEntry,
   RegionEntry,
   RelationType,
+  StrategicBuildOrder,
+  TerrainArtPatch,
   TimelineEvent,
   WargameScenario,
+  WorldMemoryEntry,
   WorldMeta,
+  WorldProgressionEvent,
   WorldProjectSummary,
+  WorldRulebookConfig,
   WorldSnapshot,
   WorldState,
 } from '../types/world';
@@ -213,6 +268,42 @@ function normalizeWorld(raw: Partial<WorldState>): WorldState {
     proposals: Array.isArray(raw.proposals) ? raw.proposals : [],
     scenarios: mergedScenarios,
     libraryDocs: Array.isArray(raw.libraryDocs) ? raw.libraryDocs : [],
+    terrainPatches: Array.isArray(raw.terrainPatches) ? raw.terrainPatches : [],
+    rulebook: raw.rulebook ? resolveEffectiveRulebook(raw.rulebook) : undefined,
+    customTechs: Array.isArray(raw.customTechs) ? raw.customTechs : [],
+    progressionEvents: Array.isArray(raw.progressionEvents) ? raw.progressionEvents : [],
+    worldVars:
+      raw.worldVars && typeof raw.worldVars === 'object' && !Array.isArray(raw.worldVars)
+        ? raw.worldVars
+        : {},
+    chatThreads: Array.isArray(raw.chatThreads) ? raw.chatThreads : [],
+    chatCustomInstructions:
+      typeof raw.chatCustomInstructions === 'string' ? raw.chatCustomInstructions : '',
+    chatStylePrefs:
+      raw.chatStylePrefs && typeof raw.chatStylePrefs === 'object'
+        ? {
+            freeform: Boolean(raw.chatStylePrefs.freeform),
+            verbosity:
+              raw.chatStylePrefs.verbosity === 'concise' ||
+              raw.chatStylePrefs.verbosity === 'deep'
+                ? raw.chatStylePrefs.verbosity
+                : 'balanced',
+            includeGroundRules:
+              typeof raw.chatStylePrefs.includeGroundRules === 'boolean'
+                ? raw.chatStylePrefs.includeGroundRules
+                : true,
+          }
+        : undefined,
+    customChatModes: Array.isArray(raw.customChatModes) ? raw.customChatModes : [],
+    memoryEntries: Array.isArray(raw.memoryEntries) ? raw.memoryEntries : [],
+    manifestLog: Array.isArray(raw.manifestLog) ? raw.manifestLog : [],
+    manifestRecipeOverrides:
+      raw.manifestRecipeOverrides && typeof raw.manifestRecipeOverrides === 'object'
+        ? raw.manifestRecipeOverrides
+        : {},
+    growthLaws: Array.isArray(raw.growthLaws) ? raw.growthLaws : [],
+    livingWorld: resolveLivingWorld(raw.livingWorld),
+    customLayerPresets: Array.isArray(raw.customLayerPresets) ? raw.customLayerPresets : [],
     appliedAddonIds,
     dismissedSeedIds: dismissed,
   };
@@ -1384,6 +1475,259 @@ export function useWorldStore(
     [commit, appendLog, onApiFlyTo, onNotify]
   );
 
+  /** Atomically apply a batch of AtlasCommands & ManifestRecipes (e.g. approved AI chat patch or JSON injection) */
+  const applyBatchToWorldState = useCallback(
+    (
+      startWorld: WorldState,
+      items: Array<{ command?: AtlasCommand; recipes?: ManifestRecipe[] }>,
+      sourceLabel: string,
+      opts?: { source?: ManifestLogEntry['source']; faction?: FactionId }
+    ): { world: WorldState; count: number } => {
+      let nextWorld = startWorld;
+      let appliedCount = 0;
+      const lw = resolveLivingWorld(startWorld.livingWorld);
+      const faction = opts?.faction || lw.faction;
+      const logItems: ManifestLogItem[] = [];
+      const createdByLabel = new Map<string, { kind: 'unit' | 'node'; id: string }>();
+
+      for (let idx = 0; idx < items.length; idx++) {
+        const item = items[idx];
+        if (item.recipes && item.recipes.length > 0) {
+          const age = nextWorld.ages.find((a) => a.id === nextWorld.activeAgeId);
+          if (!age) continue;
+          const plan = planManifestation(
+            age,
+            faction,
+            item.recipes,
+            hashSeed(lw.seed, sourceLabel, lw.tickCount, idx)
+          );
+          if (plan.items.length > 0) {
+            const res = applyManifestPlan(age, plan, {
+              source: opts?.source || 'ai',
+              sourceLabel,
+              faction,
+            });
+            nextWorld = {
+              ...nextWorld,
+              updatedAt: new Date().toISOString(),
+              ages: nextWorld.ages.map((a) => (a.id === age.id ? res.age : a)),
+            };
+            for (const it of res.entry.items) {
+              if (it.kind === 'unit' || it.kind === 'node') {
+                createdByLabel.set(it.label.trim().toLowerCase(), { kind: it.kind, id: it.id });
+              }
+            }
+            logItems.push(...res.entry.items);
+            appliedCount += res.entry.items.length;
+          }
+          continue;
+        }
+
+        if (!item.command) continue;
+        let cmd = item.command;
+        if (cmd.type === 'FLY_TO') {
+          onApiFlyTo?.(cmd.payload.lon, cmd.payload.lat, cmd.payload.zoom);
+          continue;
+        }
+        // Resolve ADD_EDGE endpoints that reference entities created earlier in the same batch by label/name
+        if (cmd.type === 'ADD_EDGE') {
+          const fromHit = createdByLabel.get(cmd.payload.fromId.trim().toLowerCase());
+          const toHit = createdByLabel.get(cmd.payload.toId.trim().toLowerCase());
+          if (fromHit || toHit) {
+            cmd = {
+              type: 'ADD_EDGE',
+              payload: {
+                ...cmd.payload,
+                fromKind: fromHit ? fromHit.kind : cmd.payload.fromKind,
+                fromId: fromHit ? fromHit.id : cmd.payload.fromId,
+                toKind: toHit ? toHit.kind : cmd.payload.toKind,
+                toId: toHit ? toHit.id : cmd.payload.toId,
+              },
+            };
+          }
+        }
+
+        const res = applyAtlasCommand(nextWorld, cmd);
+        nextWorld = res.world;
+        appliedCount++;
+
+        const age = nextWorld.ages.find((a) => a.id === nextWorld.activeAgeId);
+        if (!age) continue;
+        if (cmd.type === 'PLACE_UNIT' && res.createdId) {
+          const u = age.units.find((x) => x.id === res.createdId);
+          if (u) {
+            createdByLabel.set(u.label.trim().toLowerCase(), { kind: 'unit', id: u.id });
+            logItems.push({ kind: 'unit', id: u.id, label: u.label, lon: u.lon, lat: u.lat, why: sourceLabel });
+          }
+        } else if (cmd.type === 'UPDATE_UNIT' || cmd.type === 'MOVE_UNIT') {
+          const u = age.units.find((x) => x.id === cmd.payload.id);
+          if (u) logItems.push({ kind: 'unit', id: u.id, label: u.label, lon: u.lon, lat: u.lat, why: describeCommand(cmd) });
+        } else if (cmd.type === 'PLACE_NODE' && res.createdId) {
+          const n = age.nodes.find((x) => x.id === res.createdId);
+          if (n) {
+            createdByLabel.set(n.name.trim().toLowerCase(), { kind: 'node', id: n.id });
+            logItems.push({ kind: 'node', id: n.id, label: n.name, lon: n.lon, lat: n.lat, why: sourceLabel });
+          }
+        } else if (cmd.type === 'UPDATE_NODE' || cmd.type === 'MOVE_NODE') {
+          const n = age.nodes.find((x) => x.id === cmd.payload.id);
+          if (n) logItems.push({ kind: 'node', id: n.id, label: n.name, lon: n.lon, lat: n.lat, why: describeCommand(cmd) });
+        } else if (cmd.type === 'ADD_LINE' && res.createdId) {
+          const l = age.lines.find((x) => x.id === res.createdId);
+          if (l && l.pts.length) {
+            const mid = l.pts[Math.floor(l.pts.length / 2)];
+            logItems.push({ kind: 'line', id: l.id, label: l.label, lon: mid[0], lat: mid[1], pts: l.pts, why: sourceLabel });
+          }
+        } else if (cmd.type === 'UPDATE_LINE') {
+          const l = age.lines.find((x) => x.id === cmd.payload.id);
+          if (l && l.pts.length) {
+            const mid = l.pts[Math.floor(l.pts.length / 2)];
+            logItems.push({ kind: 'line', id: l.id, label: l.label, lon: mid[0], lat: mid[1], pts: l.pts, why: describeCommand(cmd) });
+          }
+        } else if (cmd.type === 'ADD_ZONE' && res.createdId) {
+          const z = age.zones.find((x) => x.id === res.createdId);
+          const zPts = z?.pts || [];
+          if (z && zPts.length) {
+            const lon = zPts.reduce((s, p) => s + p[0], 0) / zPts.length;
+            const lat = zPts.reduce((s, p) => s + p[1], 0) / zPts.length;
+            logItems.push({ kind: 'zone', id: z.id, label: z.label, lon, lat, pts: zPts, why: sourceLabel });
+          }
+        }
+      }
+
+      if (logItems.length > 0) {
+        const curAge = nextWorld.ages.find((a) => a.id === nextWorld.activeAgeId);
+        const entry: ManifestLogEntry = {
+          id: makeId('mf'),
+          at: new Date().toISOString(),
+          year: curAge?.meta.year ?? 124,
+          season: curAge?.meta.season || 'spring',
+          ageId: curAge?.id || nextWorld.activeAgeId,
+          source: opts?.source || 'ai',
+          sourceLabel,
+          faction,
+          items: logItems,
+        };
+        nextWorld = {
+          ...nextWorld,
+          manifestLog: [entry, ...(nextWorld.manifestLog || [])].slice(0, 240),
+        };
+      }
+      return { world: nextWorld, count: appliedCount || items.length };
+    },
+    [onApiFlyTo]
+  );
+
+  const dispatchCommandBatch = useCallback(
+    (
+      items: Array<{ command?: AtlasCommand; recipes?: ManifestRecipe[] }>,
+      sourceLabel: string,
+      opts?: { source?: ManifestLogEntry['source']; faction?: FactionId }
+    ) => {
+      if (!items.length) return { count: 0 };
+      let count = 0;
+      commit((w) => {
+        const res = applyBatchToWorldState(w, items, sourceLabel, opts);
+        count = res.count;
+        return res.world;
+      }, true);
+
+      appendLog('proposal', 'BATCH_PATCH', `${sourceLabel} (${count || items.length} ops)`);
+      onNotify?.(`Injected ${count || items.length} change${(count || items.length) === 1 ? '' : 's'} — ${sourceLabel}`);
+      return { count: count || items.length };
+    },
+    [commit, applyBatchToWorldState, appendLog, onNotify]
+  );
+
+  /** Fork the active Age into a fresh What-If branch Age and apply a batch of approved patches onto it */
+  const forkAgeWithBatch = useCallback(
+    (
+      items: Array<{ command?: AtlasCommand; recipes?: ManifestRecipe[] }>,
+      branchTitle: string,
+      opts?: { source?: ManifestLogEntry['source']; faction?: FactionId }
+    ): { originalAgeId: string; forkedAgeId: string; count: number } => {
+      const originalAgeId = worldRef.current.activeAgeId;
+      const forkedAgeId = makeId('age');
+      let count = 0;
+
+      commit((w) => {
+        const sourceRaw = w.ages.find((a) => a.id === w.activeAgeId) || w.ages[0];
+        if (!sourceRaw) return w;
+        const source = projectAgeAtTurn(sourceRaw);
+        const forkedAge: AgeEra = {
+          id: forkedAgeId,
+          name: `What-If: ${branchTitle.slice(0, 36)}`,
+          eraLabel: `Y${source.meta.year} · What-If`,
+          summary: `Branched from ${sourceRaw.name} via AI Chat patch.`,
+          meta: { ...deepClone(source.meta), title: `What-If: ${branchTitle.slice(0, 42)}` },
+          growth: deepClone(source.growth || DEFAULT_GROWTH_CONFIG),
+          units: deepClone(source.units),
+          nodes: deepClone(source.nodes),
+          lines: deepClone(source.lines),
+          zones: deepClone(source.zones),
+          groups: deepClone(source.groups || []),
+          edges: deepClone(source.edges || []),
+          coupledFronts: deepClone(source.coupledFronts || []),
+          powers: deepClone(source.powers),
+          regions: deepClone(source.regions),
+          strategy: source.strategy ? deepClone(source.strategy) : undefined,
+          turns: [],
+          activeTurnIndex: 0,
+        };
+        const withFork: WorldState = {
+          ...w,
+          updatedAt: new Date().toISOString(),
+          activeAgeId: forkedAgeId,
+          ages: [...w.ages, forkedAge],
+        };
+        const res = applyBatchToWorldState(withFork, items, `What-If Fork: ${branchTitle}`, opts);
+        count = res.count;
+        return res.world;
+      }, true);
+
+      appendLog('proposal', 'FORK_WHAT_IF', `Forked What-If Age "${branchTitle}" (${count || items.length} ops)`);
+      onNotify?.(`Forked What-If Age "${branchTitle}" with Age Diff active`);
+      return { originalAgeId, forkedAgeId, count: count || items.length };
+    },
+    [commit, applyBatchToWorldState, appendLog, onNotify]
+  );
+
+  // --- Custom Saved Layer Views (persisted inside WorldState) ---
+  const saveCustomLayerPreset = useCallback(
+    (name: string, layers: Record<LayerKey, boolean>, overwriteId?: string): CustomLayerPreset => {
+      const cleanName = name.trim() || 'Custom Layers';
+      const preset: CustomLayerPreset = {
+        id: overwriteId || makeId('lyr'),
+        name: cleanName,
+        layers: { ...layers },
+        updatedAt: new Date().toISOString(),
+      };
+      commit((w) => {
+        const list = w.customLayerPresets || [];
+        const exists = list.some((p) => p.id === preset.id);
+        return {
+          ...w,
+          customLayerPresets: exists
+            ? list.map((p) => (p.id === preset.id ? preset : p))
+            : [...list, preset],
+        };
+      }, false);
+      onNotify?.(`Saved layer set "${cleanName}"`);
+      return preset;
+    },
+    [commit, onNotify]
+  );
+
+  const deleteCustomLayerPreset = useCallback(
+    (presetId: string) => {
+      commit((w) => ({
+        ...w,
+        customLayerPresets: (w.customLayerPresets || []).filter((p) => p.id !== presetId),
+      }), false);
+      onNotify?.('Removed saved layer set');
+    },
+    [commit, onNotify]
+  );
+
   const proposeCommand = useCallback(
     (cmd: AtlasCommand, author = 'External / AI API', summary?: string): string => {
       if (cmd.type === 'FLY_TO') {
@@ -1966,6 +2310,927 @@ export function useWorldStore(
     [commit, onNotify]
   );
 
+  const mergeDuplicatesInActiveAge = useCallback(
+    (kind: 'node' | 'unit', primaryId: string, absorbedIds: string[]) => {
+      if (!absorbedIds.length) return;
+      let summary = '';
+      updateActiveAge((a) => {
+        const res = mergeDuplicateEntities(a, kind, primaryId, absorbedIds);
+        summary = `Merged ${res.mergedCount} duplicate ${kind}${res.mergedCount === 1 ? '' : 's'} (rewired ${res.rewiredEdges} link${res.rewiredEdges === 1 ? '' : 's'}, ${res.rewiredGroups} group${res.rewiredGroups === 1 ? '' : 's'})`;
+        return res.age;
+      }, true);
+      if (summary) onNotify?.(summary);
+    },
+    [updateActiveAge, onNotify]
+  );
+
+  const linkSamePlaceStack = useCallback(
+    (primaryNodeId: string, stackedNodeIds: string[]) => {
+      let added = 0;
+      updateActiveAge((a) => {
+        const res = linkCoLocatedStack(a, primaryNodeId, stackedNodeIds);
+        added = res.addedEdges;
+        return res.age;
+      }, true);
+      onNotify?.(
+        added > 0
+          ? `Linked ${added} co-located stack aspect${added === 1 ? '' : 's'} as same_place`
+          : 'Stack already linked'
+      );
+    },
+    [updateActiveAge, onNotify]
+  );
+
+  const ensureActiveAgeCanonicalIds = useCallback(() => {
+    let assigned = 0;
+    updateActiveAge((a) => {
+      const res = ensureCanonicalIds(a);
+      assigned = res.assignedCount;
+      return res.age;
+    }, true);
+    onNotify?.(
+      assigned > 0
+        ? `Assigned canonical IDs to ${assigned} entities`
+        : 'All entities already have canonical IDs'
+    );
+  }, [updateActiveAge, onNotify]);
+
+  const propagateEntityToOtherAges = useCallback(
+    (
+      kind: 'node' | 'unit',
+      entityId: string,
+      fields: ('coords' | 'name' | 'faction' | 'notes' | 'canonicalId')[] = [
+        'coords',
+        'name',
+        'faction',
+        'notes',
+        'canonicalId',
+      ]
+    ) => {
+      let msg = '';
+      commit((w) => {
+        const res = propagateEntityAcrossAges(w.ages, w.activeAgeId, kind, entityId, { fields });
+        msg =
+          res.updatedEntities > 0
+            ? `Propagated changes to ${res.updatedEntities} matching record${res.updatedEntities === 1 ? '' : 's'} across ${res.updatedAges} other Age${res.updatedAges === 1 ? '' : 's'}`
+            : 'No matching lineage entities found in other Ages';
+        return { ...w, ages: res.ages };
+      });
+      if (msg) onNotify?.(msg);
+    },
+    [commit, onNotify]
+  );
+
+  const autoWireActiveAgeGraph = useCallback(() => {
+    let summary = '';
+    updateActiveAge((a) => {
+      const res = autoWireRelations(a);
+      summary = res.summary;
+      return res.age;
+    }, true);
+    if (summary) onNotify?.(summary);
+  }, [updateActiveAge, onNotify]);
+
+  // --- Grand Strategy Tech & Build Queue Actions ---
+  const unlockTechForFaction = useCallback(
+    (faction: FactionId, techId: string) => {
+      let label = techId;
+      commit((w) => {
+        const node = getTechNode(techId, w.customTechs);
+        if (node) label = node.name;
+        return {
+          ...w,
+          ages: w.ages.map((a) =>
+            a.id === w.activeAgeId
+              ? {
+                  ...a,
+                  strategy: unlockFactionTech(ensureAgeStrategy(a), faction, techId, w.customTechs),
+                }
+              : a
+          ),
+        };
+      }, true);
+      onNotify?.(`Unlocked doctrine "${label}" for ${faction}`);
+    },
+    [commit, onNotify]
+  );
+
+  const startResearchForFaction = useCallback(
+    (faction: FactionId, techId: string, provingNodeId?: string) => {
+      let label = techId;
+      let started = false;
+      commit((w) => {
+        const node = getTechNode(techId, w.customTechs);
+        if (node) label = node.name;
+        return {
+          ...w,
+          ages: w.ages.map((a) => {
+            if (a.id !== w.activeAgeId) return a;
+            const prevStrat = ensureAgeStrategy(a);
+            const nextStrat = startResearchProject(a, faction, techId, {
+              provingNodeId,
+              localPlans: w.localPlans,
+              timeline: w.timeline,
+              worldVars: w.worldVars,
+              rulebook: w.rulebook,
+              customTechs: w.customTechs,
+            });
+            started = nextStrat !== prevStrat;
+            return {
+              ...a,
+              strategy: nextStrat,
+            };
+          }),
+        };
+      }, true);
+      onNotify?.(
+        started
+          ? `Researching "${label}" (${faction})${provingNodeId ? ' · Proving site anchored' : ''}`
+          : `Requirements not met for "${label}" under current rulebook strictness`
+      );
+    },
+    [commit, onNotify]
+  );
+
+  const addStrategicBuildOrder = useCallback(
+    (
+      order: Omit<StrategicBuildOrder, 'id' | 'createdAt' | 'turnsDone' | 'status'>
+    ) => {
+      const created = createBuildOrder({
+        faction: order.faction,
+        kind: order.kind,
+        title: order.title,
+        targetLon: order.targetLon,
+        targetLat: order.targetLat,
+        endLon: order.endLon,
+        endLat: order.endLat,
+        notes: order.notes,
+      });
+      updateActiveAge((a) => {
+        const strat = ensureAgeStrategy(a);
+        return {
+          ...a,
+          strategy: {
+            ...strat,
+            buildQueue: [created, ...strat.buildQueue],
+          },
+        };
+      }, true);
+      onNotify?.(`Queued strategic build: ${created.title}`);
+    },
+    [updateActiveAge, onNotify]
+  );
+
+  const advanceActiveAgeStrategyTurn = useCallback(() => {
+    let msg = '';
+    commit((w) => {
+      return {
+        ...w,
+        ages: w.ages.map((a) => {
+          if (a.id !== w.activeAgeId) return a;
+          const res = advanceStrategyTurn(a, {
+            localPlans: w.localPlans,
+            timeline: w.timeline,
+            worldVars: w.worldVars,
+            rulebook: w.rulebook,
+            customTechs: w.customTechs,
+          });
+          const parts: string[] = [];
+          if (res.completedTechs.length > 0) {
+            parts.push(
+              `${res.completedTechs.length} tech${res.completedTechs.length === 1 ? '' : 's'} unlocked`
+            );
+          }
+          if (res.completedBuilds.length > 0) {
+            parts.push(
+              `${res.completedBuilds.length} build${res.completedBuilds.length === 1 ? '' : 's'} ready to deploy`
+            );
+          }
+          msg =
+            parts.length > 0
+              ? `Strategic turn advanced — ${parts.join(', ')}`
+              : 'Strategic turn advanced (+1 progress)';
+          return {
+            ...a,
+            strategy: res.strategy,
+          };
+        }),
+      };
+    }, true);
+    if (msg) onNotify?.(msg);
+  }, [commit, onNotify]);
+
+  const commitStrategicBuildOrder = useCallback(
+    (orderId: string) => {
+      let summary = '';
+      updateActiveAge((a) => {
+        const res = materializeBuildOrder(a, orderId);
+        if (!res) return a;
+        summary = res.summary;
+        return res.age;
+      }, true);
+      if (summary) onNotify?.(summary);
+    },
+    [updateActiveAge, onNotify]
+  );
+
+  const deleteStrategicBuildOrder = useCallback(
+    (orderId: string) => {
+      updateActiveAge((a) => {
+        const strat = ensureAgeStrategy(a);
+        return {
+          ...a,
+          strategy: {
+            ...strat,
+            buildQueue: strat.buildQueue.filter((o) => o.id !== orderId),
+          },
+        };
+      }, true);
+    },
+    [updateActiveAge]
+  );
+
+  // --- Optional Local Disk Backup / Restore (/api/local-worlds) ---
+  const saveWorldToDisk = useCallback(async () => {
+    try {
+      const current = worldRef.current;
+      const resp = await fetch(`/api/local-worlds/${encodeURIComponent(current.id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(current),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = (await resp.json()) as { path?: string; bytes?: number };
+      const kb = Math.round((data.bytes || 0) / 1024);
+      onNotify?.(`Saved local disk backup (${kb} KB → ${data.path || '.local_worlds/'})`);
+    } catch {
+      onNotify?.('Could not reach local server for disk backup (IndexedDB still active)');
+    }
+  }, [onNotify]);
+
+  const loadWorldFromDisk = useCallback(
+    async (worldId: string) => {
+      try {
+        const resp = await fetch(`/api/local-worlds/${encodeURIComponent(worldId)}`);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const parsed = (await resp.json()) as Partial<WorldState>;
+        const normalized = normalizeWorld(parsed);
+        await saveWorldToDb(normalized);
+        setActiveProjectId(normalized.id);
+        setWorld(normalized);
+        setUndoStack([]);
+        setRedoStack([]);
+        refreshProjectList();
+        onNotify?.(`Restored "${normalized.title}" from local disk`);
+      } catch {
+        onNotify?.('Failed to restore world backup from disk');
+      }
+    },
+    [refreshProjectList, onNotify]
+  );
+
+  const addTerrainPatch = useCallback(
+    (patch: TerrainArtPatch) => {
+      commit((w) => ({
+        ...w,
+        terrainPatches: [patch, ...(w.terrainPatches || []).filter((p) => p.id !== patch.id)],
+      }));
+      onNotify?.(`Painted terrain patch: ${patch.name}`);
+      return patch;
+    },
+    [commit, onNotify]
+  );
+
+  const updateTerrainPatch = useCallback(
+    (id: string, patchUpdate: Partial<TerrainArtPatch>) => {
+      setWorld((w) => ({
+        ...w,
+        updatedAt: new Date().toISOString(),
+        terrainPatches: (w.terrainPatches || []).map((p) =>
+          p.id === id ? { ...p, ...patchUpdate } : p
+        ),
+      }));
+    },
+    []
+  );
+
+  const deleteTerrainPatch = useCallback(
+    (id: string) => {
+      commit((w) => ({
+        ...w,
+        terrainPatches: (w.terrainPatches || []).filter((p) => p.id !== id),
+      }));
+      onNotify?.('Removed terrain art patch');
+    },
+    [commit, onNotify]
+  );
+
+  const paintTerrainPatchAt = useCallback(
+    (
+      id: string | null,
+      lon: number,
+      lat: number,
+      brush: TerrainBrushKind,
+      radiusCells = 1.2
+    ): boolean => {
+      let painted = false;
+      setWorld((w) => {
+        const list = w.terrainPatches || [];
+        if (list.length === 0) return w;
+        const target =
+          (id ? list.find((p) => p.id === id && p.visible) : null) ||
+          list.find(
+            (p) =>
+              p.visible &&
+              lon >= p.bounds[0] &&
+              lon <= p.bounds[2] &&
+              lat >= p.bounds[1] &&
+              lat <= p.bounds[3]
+          );
+        if (!target) return w;
+        const nextPatch = applyTerrainBrushToPatch(target, lon, lat, brush, radiusCells);
+        if (!nextPatch) return w;
+        painted = true;
+        return {
+          ...w,
+          updatedAt: new Date().toISOString(),
+          terrainPatches: list.map((p) => (p.id === target.id ? nextPatch : p)),
+        };
+      });
+      return painted;
+    },
+    []
+  );
+
+  // --- Open Rulebook, Custom Tech Blueprints & World Progression Events ---
+  const updateRulebook = useCallback(
+    (next: WorldRulebookConfig) => {
+      const resolved = resolveEffectiveRulebook(next);
+      commit((w) => ({
+        ...w,
+        rulebook: resolved,
+      }));
+      onNotify?.(`Updated rulebook (${resolved.combatAlgorithm} · ${resolved.strictness})`);
+    },
+    [commit, onNotify]
+  );
+
+  const resetRulebook = useCallback(() => {
+    commit((w) => ({
+      ...w,
+      rulebook: resolveEffectiveRulebook(DEFAULT_RULEBOOK_CONFIG),
+    }));
+    onNotify?.('Restored default rulebook & constants');
+  }, [commit, onNotify]);
+
+  const addCustomTech = useCallback(
+    (tech: CustomTechBlueprint) => {
+      commit((w) => ({
+        ...w,
+        customTechs: [tech, ...(w.customTechs || []).filter((t) => t.id !== tech.id)],
+      }));
+      onNotify?.(`Added custom tech blueprint: ${tech.name}`);
+      return tech;
+    },
+    [commit, onNotify]
+  );
+
+  const deleteCustomTech = useCallback(
+    (techId: string) => {
+      commit((w) => ({
+        ...w,
+        customTechs: (w.customTechs || []).filter((t) => t.id !== techId),
+      }));
+      onNotify?.('Removed custom tech blueprint');
+    },
+    [commit, onNotify]
+  );
+
+  const addProgressionEvent = useCallback(
+    (ev: WorldProgressionEvent) => {
+      commit((w) => ({
+        ...w,
+        progressionEvents: [
+          ev,
+          ...(w.progressionEvents || []).filter((e) => e.id !== ev.id),
+        ],
+      }));
+      onNotify?.(`Authored world event: ${ev.title}`);
+      return ev;
+    },
+    [commit, onNotify]
+  );
+
+  const resolveProgressionEvent = useCallback(
+    (eventId: string, choiceId: string, opts?: { focus?: ManifestFocus | null; faction?: FactionId }) => {
+      let summary = '';
+      commit((w) => {
+        const stored = w.progressionEvents || [];
+        const baseEvent =
+          stored.find((e) => e.id === eventId) ||
+          BUILTIN_PROGRESSION_EVENTS.find((e) => e.id === eventId);
+        if (!baseEvent) return w;
+        const choice = baseEvent.choices.find((c) => c.id === choiceId);
+        if (!choice) return w;
+
+        const curAge = w.ages.find((a) => a.id === w.activeAgeId) || w.ages[0];
+        const curYear = curAge?.meta.year ?? 124;
+        const curSeason = curAge?.meta.season || 'spring';
+        const nowIso = new Date().toISOString();
+
+        const updatedEvent: WorldProgressionEvent = {
+          ...baseEvent,
+          resolvedChoiceId: choice.id,
+          triggeredYear: curYear,
+        };
+        const existsInStored = stored.some((e) => e.id === eventId);
+        const nextEvents = existsInStored
+          ? stored.map((e) => (e.id === eventId ? updatedEvent : e))
+          : [...stored, updatedEvent];
+
+        const nextVars = choice.varUpdates
+          ? { ...(w.worldVars || {}), ...choice.varUpdates }
+          : w.worldVars || {};
+
+        let nextTimeline = w.timeline;
+        if (choice.timelineTitle) {
+          const tlCategory: TimelineEvent['category'] =
+            baseEvent.category === 'tech' ? 'economic' : baseEvent.category;
+          const tlEvent: TimelineEvent = {
+            id: makeId('tl'),
+            year: curYear,
+            season: curSeason,
+            title: choice.timelineTitle,
+            category: tlCategory,
+            text: choice.timelineText || choice.description,
+          };
+          nextTimeline = [...w.timeline, tlEvent].sort((a, b) => a.year - b.year);
+        }
+
+        let nextMemories = w.memoryEntries || [];
+        if (choice.memoryNote) {
+          const mem: WorldMemoryEntry = {
+            id: makeId('mem'),
+            title: `${baseEvent.title}: ${choice.label}`,
+            body: choice.memoryNote,
+            kind: 'canon_fact',
+            lifecycle: 'pinned',
+            scope: 'world',
+            tags: ['event', baseEvent.category, `Y${curYear}`],
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          };
+          nextMemories = [mem, ...nextMemories];
+        }
+
+        // Living World: make the decision physically appear on the map
+        const lw = resolveLivingWorld(w.livingWorld);
+        let nextAges = w.ages;
+        let nextLog = w.manifestLog || [];
+        if (lw.autoManifest && curAge) {
+          const faction = opts?.faction || lw.faction;
+          const recipes = resolveChoiceManifest(baseEvent, choice, w.manifestRecipeOverrides);
+          const plan = planManifestation(
+            curAge,
+            faction,
+            recipes,
+            choiceManifestSeed(lw, eventId, choiceId),
+            opts?.focus
+          );
+          if (plan.items.length) {
+            const applied = applyManifestPlan(curAge, plan, {
+              source: 'choice',
+              sourceLabel: `${baseEvent.title} → ${choice.label}`,
+              faction,
+            });
+            nextAges = w.ages.map((a) => (a.id === curAge.id ? applied.age : a));
+            nextLog = [applied.entry, ...nextLog].slice(0, 240);
+          }
+        }
+
+        summary = `Resolved "${baseEvent.title}" → ${choice.label}`;
+        return {
+          ...w,
+          ages: nextAges,
+          manifestLog: nextLog,
+          progressionEvents: nextEvents,
+          worldVars: nextVars,
+          timeline: nextTimeline,
+          memoryEntries: nextMemories,
+        };
+      }, true);
+      if (summary) onNotify?.(summary);
+    },
+    [commit, onNotify]
+  );
+
+  // --- Living World: season ticks, organic growth, recipe & law editing ---
+  const updateLivingWorld = useCallback(
+    (patch: Partial<LivingWorldSettings>) => {
+      setWorld((w) => ({
+        ...w,
+        updatedAt: new Date().toISOString(),
+        livingWorld: { ...resolveLivingWorld(w.livingWorld), ...patch },
+      }));
+    },
+    []
+  );
+
+  const manifestRecipesNow = useCallback(
+    (
+      recipes: ManifestRecipe[],
+      sourceLabel: string,
+      opts?: { source?: ManifestLogEntry['source']; focus?: ManifestFocus | null; faction?: FactionId; seed?: number }
+    ) => {
+      commit((w) => {
+        const lw = resolveLivingWorld(w.livingWorld);
+        const age = w.ages.find((a) => a.id === w.activeAgeId);
+        if (!age) return w;
+        const faction = opts?.faction || lw.faction;
+        const plan = planManifestation(
+          age,
+          faction,
+          recipes,
+          opts?.seed ?? hashSeed(lw.seed, sourceLabel, lw.tickCount, (w.manifestLog || []).length),
+          opts?.focus
+        );
+        if (!plan.items.length) return w;
+        const applied = applyManifestPlan(age, plan, {
+          source: opts?.source || 'manual',
+          sourceLabel,
+          faction,
+        });
+        return {
+          ...w,
+          ages: w.ages.map((a) => (a.id === age.id ? applied.age : a)),
+          manifestLog: [applied.entry, ...(w.manifestLog || [])].slice(0, 240),
+        };
+      }, true);
+    },
+    [commit]
+  );
+
+  const tickLivingWorld = useCallback(
+    (opts?: { focus?: ManifestFocus | null; faction?: FactionId }) => {
+      let note = '';
+      commit((w) => {
+        const lw = resolveLivingWorld(w.livingWorld);
+        const tick = lw.tickCount + 1;
+        const faction = opts?.faction || lw.faction;
+        const entries: ManifestLogEntry[] = [];
+        let seasonLabel = '';
+        let seasonYear = 0;
+        let seasonName = '';
+
+        const ages = w.ages.map((a) => {
+          if (a.id !== w.activeAgeId) return a;
+          const ns = nextSeason(a.meta.season, a.meta.year);
+          seasonYear = ns.year;
+          seasonName = ns.season;
+          seasonLabel = `${ns.season} Y${ns.year}`;
+          let age: AgeEra = { ...a, meta: { ...a.meta, season: ns.season, year: ns.year } };
+
+          // 1. Long-term research & construction progress
+          const sres = advanceStrategyTurn(age, {
+            localPlans: w.localPlans,
+            timeline: w.timeline,
+            worldVars: w.worldVars,
+            rulebook: w.rulebook,
+            customTechs: w.customTechs,
+          });
+          age = { ...age, strategy: sres.strategy };
+
+          // 2. Finished builds rise onto the map by themselves
+          if (lw.autoCommitBuilds) {
+            const ready = (age.strategy?.buildQueue || []).filter((b) => b.status === 'completed');
+            for (const order of ready) {
+              const m = materializeBuildOrder(age, order.id);
+              if (!m) continue;
+              age = m.age;
+              const items: ManifestLogItem[] = [];
+              if (m.createdKind === 'node') {
+                const n = age.nodes.find((x) => x.id === m.createdId);
+                if (n) items.push({ kind: 'node', id: n.id, label: n.name, lon: n.lon, lat: n.lat, why: 'Strategic build completed' });
+              } else if (m.createdKind === 'unit') {
+                const u = age.units.find((x) => x.id === m.createdId);
+                if (u) items.push({ kind: 'unit', id: u.id, label: u.label, lon: u.lon, lat: u.lat, why: 'Mobilization completed' });
+              } else {
+                const l = age.lines.find((x) => x.id === m.createdId);
+                if (l && l.pts.length) {
+                  const mid = l.pts[Math.floor(l.pts.length / 2)];
+                  items.push({ kind: 'line', id: l.id, label: l.label, lon: mid[0], lat: mid[1], pts: l.pts, why: 'Corridor construction completed' });
+                }
+              }
+              if (items.length) {
+                entries.push({
+                  id: makeId('mf'),
+                  at: new Date().toISOString(),
+                  year: ns.year,
+                  season: ns.season,
+                  ageId: a.id,
+                  source: 'build',
+                  sourceLabel: `Build finished: ${order.title}`,
+                  faction: order.faction,
+                  items,
+                });
+              }
+            }
+          }
+
+          // 3. Organic growth from open, data-driven growth laws
+          if (lw.pulseIntensity > 0) {
+            const pulse = planLivingWorldPulse({
+              age,
+              faction,
+              laws: getEffectiveGrowthLaws(w.growthLaws),
+              intensity: lw.pulseIntensity,
+              seed: hashSeed(lw.seed, tick, a.id),
+              focus: opts?.focus,
+              worldVars: w.worldVars,
+              localPlans: w.localPlans,
+              timeline: w.timeline,
+            });
+            if (pulse.plan.items.length) {
+              const applied = applyManifestPlan(age, pulse.plan, {
+                source: 'pulse',
+                sourceLabel: `${seasonLabel} growth · ${pulse.fired.map((f) => f.label).join(', ')}`,
+                faction,
+              });
+              age = applied.age;
+              entries.push(applied.entry);
+            }
+          }
+          return age;
+        });
+
+        const itemCount = entries.reduce((s, e) => s + e.items.length, 0);
+        let timeline = w.timeline;
+        if (itemCount > 0 && seasonYear) {
+          timeline = [
+            ...w.timeline,
+            {
+              id: makeId('tl'),
+              year: seasonYear,
+              season: seasonName.toLowerCase(),
+              title: `${seasonLabel} — The World Unfolds`,
+              category: 'economic' as const,
+              text: summarizeSeason(entries, seasonLabel),
+              anchor: entries[0]?.items[0]
+                ? ([entries[0].items[0].lon, entries[0].items[0].lat, 6] as [number, number, number])
+                : undefined,
+            },
+          ].sort((x, y) => x.year - y.year);
+        }
+        note = itemCount
+          ? `${seasonLabel}: ${itemCount} new thing${itemCount === 1 ? '' : 's'} appeared on the map`
+          : `${seasonLabel}: a quiet season`;
+        return {
+          ...w,
+          ages,
+          timeline,
+          manifestLog: [...entries, ...(w.manifestLog || [])].slice(0, 240),
+          livingWorld: { ...lw, tickCount: tick },
+        };
+      }, true);
+      if (note) onNotify?.(note);
+    },
+    [commit, onNotify]
+  );
+
+  const setChoiceManifestOverride = useCallback(
+    (choiceId: string, recipes: ManifestRecipe[] | null) => {
+      commit((w) => {
+        const next = { ...(w.manifestRecipeOverrides || {}) };
+        if (recipes) next[choiceId] = recipes;
+        else delete next[choiceId];
+        return { ...w, manifestRecipeOverrides: next };
+      }, true);
+    },
+    [commit]
+  );
+
+  const upsertGrowthLaw = useCallback(
+    (law: LivingGrowthLaw) => {
+      commit((w) => ({
+        ...w,
+        growthLaws: [law, ...(w.growthLaws || []).filter((l) => l.id !== law.id)],
+      }), true);
+    },
+    [commit]
+  );
+
+  const resetGrowthLaw = useCallback(
+    (lawId: string) => {
+      commit((w) => ({
+        ...w,
+        growthLaws: (w.growthLaws || []).filter((l) => l.id !== lawId),
+      }), true);
+    },
+    [commit]
+  );
+
+  // --- Unified Chat Threads, Memory Vault & Knowledge Interchange ---
+  const upsertChatThread = useCallback((thread: ChatThreadRecord) => {
+    setWorld((w) => {
+      const list = w.chatThreads || [];
+      const next = [thread, ...list.filter((t) => t.id !== thread.id)];
+      return {
+        ...w,
+        updatedAt: new Date().toISOString(),
+        chatThreads: next,
+      };
+    });
+  }, []);
+
+  const deleteChatThread = useCallback(
+    (id: string) => {
+      commit((w) => ({
+        ...w,
+        chatThreads: (w.chatThreads || []).filter((t) => t.id !== id),
+      }));
+      onNotify?.('Deleted chat thread');
+    },
+    [commit, onNotify]
+  );
+
+  const updateChatCustomInstructions = useCallback(
+    (instructions: string) => {
+      setWorld((w) => ({
+        ...w,
+        updatedAt: new Date().toISOString(),
+        chatCustomInstructions: instructions,
+      }));
+    },
+    []
+  );
+
+  const updateChatStylePrefs = useCallback(
+    (patch: Partial<ChatStylePrefs>) => {
+      setWorld((w) => ({
+        ...w,
+        updatedAt: new Date().toISOString(),
+        chatStylePrefs: {
+          freeform: false,
+          verbosity: 'balanced',
+          includeGroundRules: true,
+          ...(w.chatStylePrefs || {}),
+          ...patch,
+        },
+      }));
+    },
+    []
+  );
+
+  const upsertCustomChatMode = useCallback(
+    (mode: ChatModeDefinition) => {
+      const cleanId =
+        mode.id.trim() ||
+        `mode_${mode.label
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '_')
+          .replace(/^_|_$/g, '')}_${Date.now().toString(36).slice(-4)}`;
+      const saved: ChatModeDefinition = {
+        ...mode,
+        id: cleanId,
+        label: mode.label.trim() || 'Custom Mode',
+        shortLabel: (mode.shortLabel || mode.label).trim().slice(0, 18) || 'Custom',
+      };
+      commit((w) => {
+        const list = w.customChatModes || [];
+        const exists = list.some((m) => m.id === saved.id);
+        return {
+          ...w,
+          customChatModes: exists
+            ? list.map((m) => (m.id === saved.id ? saved : m))
+            : [...list, saved],
+        };
+      }, false);
+      onNotify?.(`Saved chat mode "${saved.label}"`);
+      return saved;
+    },
+    [commit, onNotify]
+  );
+
+  const deleteOrResetCustomChatMode = useCallback(
+    (modeId: string) => {
+      commit((w) => ({
+        ...w,
+        customChatModes: (w.customChatModes || []).filter((m) => m.id !== modeId),
+      }), false);
+      onNotify?.('Reset / removed chat mode override');
+    },
+    [commit, onNotify]
+  );
+
+  const addMemoryEntry = useCallback(
+    (entry: Omit<WorldMemoryEntry, 'id' | 'createdAt' | 'updatedAt'>) => {
+      const nowIso = new Date().toISOString();
+      const created: WorldMemoryEntry = {
+        ...entry,
+        id: makeId('mem'),
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      commit((w) => ({
+        ...w,
+        memoryEntries: [created, ...(w.memoryEntries || [])],
+      }));
+      onNotify?.(`Saved to Memory Vault: ${created.title}`);
+      return created;
+    },
+    [commit, onNotify]
+  );
+
+  const updateMemoryEntry = useCallback(
+    (id: string, patch: Partial<WorldMemoryEntry>) => {
+      const nowIso = new Date().toISOString();
+      commit((w) => ({
+        ...w,
+        memoryEntries: (w.memoryEntries || []).map((m) =>
+          m.id === id ? { ...m, ...patch, updatedAt: nowIso } : m
+        ),
+      }));
+    },
+    [commit]
+  );
+
+  const deleteMemoryEntry = useCallback(
+    (id: string) => {
+      commit((w) => ({
+        ...w,
+        memoryEntries: (w.memoryEntries || []).filter((m) => m.id !== id),
+      }));
+      onNotify?.('Removed memory entry');
+    },
+    [commit, onNotify]
+  );
+
+  const sweepExpiredWorldMemories = useCallback(() => {
+    let archivedCount = 0;
+    commit((w) => {
+      const res = sweepExpiredMemories(w.memoryEntries || []);
+      archivedCount = res.archivedCount;
+      if (archivedCount === 0) return w;
+      return {
+        ...w,
+        memoryEntries: res.entries,
+      };
+    }, true);
+    onNotify?.(
+      archivedCount > 0
+        ? `Archived ${archivedCount} expired working note${archivedCount === 1 ? '' : 's'}`
+        : 'No expired memories to archive'
+    );
+  }, [commit, onNotify]);
+
+  const importKnowledgeBundle = useCallback(
+    (bundle: {
+      docs: Omit<LibraryDocument, 'id' | 'updatedAt'>[];
+      threads: ChatThreadRecord[];
+      memories: Omit<WorldMemoryEntry, 'id' | 'createdAt' | 'updatedAt'>[];
+    }) => {
+      const nowIso = new Date().toISOString();
+      const createdDocs: LibraryDocument[] = (bundle.docs || []).map((d) => ({
+        ...d,
+        id: makeId('doc'),
+        updatedAt: nowIso,
+      }));
+      const createdMems: WorldMemoryEntry[] = (bundle.memories || []).map((m) => ({
+        ...m,
+        id: makeId('mem'),
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      }));
+      const importedThreads: ChatThreadRecord[] = (bundle.threads || []).map((t) => ({
+        ...t,
+        id: t.id || makeId('talk'),
+      }));
+
+      commit((w) => {
+        const existingThreads = w.chatThreads || [];
+        const importedThreadIds = new Set(importedThreads.map((t) => t.id));
+        return {
+          ...w,
+          libraryDocs: [...createdDocs, ...(w.libraryDocs || [])],
+          chatThreads: [
+            ...importedThreads,
+            ...existingThreads.filter((t) => !importedThreadIds.has(t.id)),
+          ],
+          memoryEntries: [...createdMems, ...(w.memoryEntries || [])],
+        };
+      }, true);
+
+      const parts: string[] = [];
+      if (importedThreads.length) parts.push(`${importedThreads.length} chat${importedThreads.length === 1 ? '' : 's'}`);
+      if (createdMems.length) parts.push(`${createdMems.length} memor${createdMems.length === 1 ? 'y' : 'ies'}`);
+      if (createdDocs.length) parts.push(`${createdDocs.length} doc${createdDocs.length === 1 ? '' : 's'}`);
+      onNotify?.(
+        parts.length > 0 ? `Imported ${parts.join(', ')} into Library` : 'Nothing imported'
+      );
+    },
+    [commit, onNotify]
+  );
+
   return {
     world,
     activeAge,
@@ -2026,7 +3291,47 @@ export function useWorldStore(
     batchUpdateActiveAge,
     batchCreateForce,
     repairActiveAgeIntegrity,
+    mergeDuplicatesInActiveAge,
+    linkSamePlaceStack,
+    ensureActiveAgeCanonicalIds,
+    propagateEntityToOtherAges,
+    autoWireActiveAgeGraph,
+    unlockTechForFaction,
+    startResearchForFaction,
+    addStrategicBuildOrder,
+    advanceActiveAgeStrategyTurn,
+    commitStrategicBuildOrder,
+    deleteStrategicBuildOrder,
+    updateRulebook,
+    resetRulebook,
+    addCustomTech,
+    deleteCustomTech,
+    addProgressionEvent,
+    resolveProgressionEvent,
+    updateLivingWorld,
+    manifestRecipesNow,
+    tickLivingWorld,
+    setChoiceManifestOverride,
+    upsertGrowthLaw,
+    resetGrowthLaw,
+    upsertChatThread,
+    deleteChatThread,
+    updateChatCustomInstructions,
+    updateChatStylePrefs,
+    upsertCustomChatMode,
+    deleteOrResetCustomChatMode,
+    addMemoryEntry,
+    updateMemoryEntry,
+    deleteMemoryEntry,
+    sweepExpiredWorldMemories,
+    importKnowledgeBundle,
+    saveWorldToDisk,
+    loadWorldFromDisk,
     dispatchCommand,
+    dispatchCommandBatch,
+    forkAgeWithBatch,
+    saveCustomLayerPreset,
+    deleteCustomLayerPreset,
     proposeCommand,
     acceptProposal,
     acceptAllProposals,
@@ -2046,6 +3351,10 @@ export function useWorldStore(
     addLibraryDoc,
     updateLibraryDoc,
     deleteLibraryDoc,
+    addTerrainPatch,
+    updateTerrainPatch,
+    deleteTerrainPatch,
+    paintTerrainPatchAt,
     addScenario,
     updateScenario,
     deleteScenario,

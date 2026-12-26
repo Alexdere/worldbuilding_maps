@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,9 +8,24 @@ import { GoogleGenAI } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const LOCAL_WORLDS_DIR = path.resolve(__dirname, '.local_worlds');
+
+interface CachedTile {
+  buf: Buffer;
+  contentType: string;
+  cachedAt: number;
+}
+const tileMemoryCache = new Map<string, CachedTile>();
+const MAX_TILE_CACHE = 450;
+
+function safeWorldFilename(id: string): string | null {
+  const cleaned = id.replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!cleaned || cleaned.length > 96) return null;
+  return `${cleaned}.json`;
+}
 
 const PORT = Number(process.env.PORT || 3000);
-const isProd = process.env.NODE_ENV === 'production';
+const isProd = process.env.NODE_ENV === 'production' || process.argv.includes('--prod');
 
 const KERNEL_RESPONSE_SCHEMA = {
   type: 'object',
@@ -34,7 +50,17 @@ const KERNEL_RESPONSE_SCHEMA = {
           zoom: { type: 'number' },
           mapStyle: {
             type: 'string',
-            enum: ['maritime', 'biome', 'resource', 'gallery', 'tactical', 'pastel_relief'],
+            enum: [
+              'maritime',
+              'biome',
+              'resource',
+              'gallery',
+              'imperial',
+              'warroom',
+              'satellite_ops',
+              'tactical',
+              'pastel_relief',
+            ],
           },
           lens: {
             type: 'string',
@@ -526,7 +552,7 @@ out center 90;
     });
   });
 
-  // Safe allowlisted tile proxy for Local Plan Studio real-world backdrops (prevents CORS taint on PNG export)
+  // Safe allowlisted tile proxy for theater high-res underlay & Local Plan Studio backdrops (LRU cached, CORS-safe)
   app.get('/api/local-map-tile', async (req, res) => {
     const style = String(req.query.style || 'satellite');
     const z = Number(req.query.z);
@@ -537,7 +563,7 @@ out center 90;
       !Number.isInteger(z) ||
       !Number.isInteger(x) ||
       !Number.isInteger(y) ||
-      z < 4 ||
+      z < 2 ||
       z > 18
     ) {
       res.status(400).json({ error: 'Invalid tile coordinates.' });
@@ -549,6 +575,16 @@ out center 90;
       return;
     }
 
+    const cacheKey = `${style}/${z}/${x}/${y}`;
+    const hit = tileMemoryCache.get(cacheKey);
+    if (hit) {
+      res.setHeader('Content-Type', hit.contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('X-Tile-Cache', 'HIT');
+      res.status(200).send(hit.buf);
+      return;
+    }
+
     let targetUrl: string;
     if (style === 'topo') {
       targetUrl = `https://tile.opentopomap.org/${z}/${x}/${y}.png`;
@@ -556,6 +592,8 @@ out center 90;
       targetUrl = `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
     } else if (style === 'satellite') {
       targetUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+    } else if (style === 'relief') {
+      targetUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/${z}/${y}/${x}`;
     } else {
       res.status(400).json({ error: 'Unsupported tile style.' });
       return;
@@ -578,11 +616,79 @@ out center 90;
       }
       const contentType = resp.headers.get('content-type') || 'image/png';
       const buf = Buffer.from(await resp.arrayBuffer());
+      if (tileMemoryCache.size >= MAX_TILE_CACHE) {
+        const oldest = tileMemoryCache.keys().next().value;
+        if (oldest) tileMemoryCache.delete(oldest);
+      }
+      tileMemoryCache.set(cacheKey, { buf, contentType, cachedAt: Date.now() });
       res.setHeader('Content-Type', contentType);
       res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('X-Tile-Cache', 'MISS');
       res.status(200).send(buf);
     } catch {
       res.status(502).json({ error: 'Failed to load map tile.' });
+    }
+  });
+
+  // Optional local-disk world backup/sync (stores clean JSON files in .local_worlds/)
+  app.get('/api/local-worlds', async (_req, res) => {
+    try {
+      await fs.mkdir(LOCAL_WORLDS_DIR, { recursive: true });
+      const entries = await fs.readdir(LOCAL_WORLDS_DIR);
+      const worlds: Array<{ id: string; title: string; updatedAt: string; sizeBytes: number }> = [];
+      for (const file of entries) {
+        if (!file.endsWith('.json')) continue;
+        try {
+          const full = path.join(LOCAL_WORLDS_DIR, file);
+          const stat = await fs.stat(full);
+          const raw = await fs.readFile(full, 'utf8');
+          const parsed = JSON.parse(raw) as { id?: string; title?: string; updatedAt?: string };
+          worlds.push({
+            id: parsed.id || file.replace(/\.json$/, ''),
+            title: parsed.title || file.replace(/\.json$/, ''),
+            updatedAt: parsed.updatedAt || stat.mtime.toISOString(),
+            sizeBytes: stat.size,
+          });
+        } catch {
+          // skip unreadable files
+        }
+      }
+      worlds.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      res.json({ worlds });
+    } catch (err) {
+      res.status(500).json({ error: 'Could not list local worlds.', detail: String(err) });
+    }
+  });
+
+  app.get('/api/local-worlds/:id', async (req, res) => {
+    const filename = safeWorldFilename(String(req.params.id || ''));
+    if (!filename) {
+      res.status(400).json({ error: 'Invalid world id.' });
+      return;
+    }
+    try {
+      const raw = await fs.readFile(path.join(LOCAL_WORLDS_DIR, filename), 'utf8');
+      res.setHeader('Content-Type', 'application/json');
+      res.status(200).send(raw);
+    } catch {
+      res.status(404).json({ error: 'World backup not found on disk.' });
+    }
+  });
+
+  app.put('/api/local-worlds/:id', express.json({ limit: '25mb' }), async (req, res) => {
+    const filename = safeWorldFilename(String(req.params.id || ''));
+    if (!filename) {
+      res.status(400).json({ error: 'Invalid world id.' });
+      return;
+    }
+    try {
+      await fs.mkdir(LOCAL_WORLDS_DIR, { recursive: true });
+      const payload = JSON.stringify(req.body, null, 2);
+      const fullPath = path.join(LOCAL_WORLDS_DIR, filename);
+      await fs.writeFile(fullPath, payload, 'utf8');
+      res.json({ ok: true, id: req.params.id, bytes: Buffer.byteLength(payload, 'utf8'), path: `.local_worlds/${filename}` });
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to save world to disk.', detail: String(err) });
     }
   });
 
@@ -958,6 +1064,202 @@ out geom 260;
     });
   });
 
+  // High-resolution regional DEM + OSM ground-cover grid scanner for art-map terrain painting
+  app.post('/api/regional-terrain-grid', async (req, res) => {
+    const body = (req.body || {}) as {
+      minLon?: number;
+      minLat?: number;
+      maxLon?: number;
+      maxLat?: number;
+      cols?: number;
+      rows?: number;
+    };
+    const minLon = Number(body.minLon);
+    const minLat = Number(body.minLat);
+    const maxLon = Number(body.maxLon);
+    const maxLat = Number(body.maxLat);
+    if (
+      !Number.isFinite(minLon) ||
+      !Number.isFinite(minLat) ||
+      !Number.isFinite(maxLon) ||
+      !Number.isFinite(maxLat) ||
+      maxLon <= minLon ||
+      maxLat <= minLat
+    ) {
+      res.status(400).json({ error: 'Valid bounding box [minLon, minLat, maxLon, maxLat] is required.' });
+      return;
+    }
+
+    const cols = Math.max(8, Math.min(28, Math.round(Number(body.cols) || 20)));
+    const rows = Math.max(8, Math.min(28, Math.round(Number(body.rows) || 20)));
+    const totalCells = cols * rows;
+
+    // Build cell-center sample coordinates (row 0 = north -> row N-1 = south)
+    const sampleLats: number[] = [];
+    const sampleLons: number[] = [];
+    for (let r = 0; r < rows; r++) {
+      const lat = maxLat - ((r + 0.5) / rows) * (maxLat - minLat);
+      for (let c = 0; c < cols; c++) {
+        const lon = minLon + ((c + 0.5) / cols) * (maxLon - minLon);
+        sampleLats.push(lat);
+        sampleLons.push(lon);
+      }
+    }
+
+    // 1. Batched Open-Meteo Copernicus DEM elevation lookup (<= 96 points per batch)
+    const fetchElevations = async (): Promise<number[] | null> => {
+      try {
+        const chunkSize = 96;
+        const out: number[] = new Array(totalCells).fill(0);
+        for (let offset = 0; offset < totalCells; offset += chunkSize) {
+          const sliceLats = sampleLats.slice(offset, offset + chunkSize).map((v) => v.toFixed(4)).join(',');
+          const sliceLons = sampleLons.slice(offset, offset + chunkSize).map((v) => v.toFixed(4)).join(',');
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 5000);
+          const resp = await fetch(
+            `https://api.open-meteo.com/v1/elevation?latitude=${sliceLats}&longitude=${sliceLons}`,
+            { signal: ctrl.signal }
+          );
+          clearTimeout(timer);
+          if (!resp.ok) return null;
+          const json = (await resp.json()) as { elevation?: number[] };
+          if (!Array.isArray(json.elevation) || json.elevation.length === 0) return null;
+          for (let i = 0; i < json.elevation.length && offset + i < totalCells; i++) {
+            out[offset + i] = Math.round(Number(json.elevation[i]) || 0);
+          }
+        }
+        return out;
+      } catch {
+        return null;
+      }
+    };
+
+    // 2. Overpass OSM land-cover sampling (for bounding boxes up to ~8 deg span)
+    type GroundKind =
+      | 'water'
+      | 'plain'
+      | 'farmland'
+      | 'forest'
+      | 'hills'
+      | 'mountain'
+      | 'alpine'
+      | 'marsh'
+      | 'desert'
+      | 'urban';
+
+    interface OsmCenterEl {
+      lat?: number;
+      lon?: number;
+      center?: { lat: number; lon: number };
+      tags?: Record<string, string>;
+    }
+
+    const fetchOsmLandCover = async (): Promise<OsmCenterEl[]> => {
+      const span = Math.max(maxLon - minLon, maxLat - minLat);
+      if (span > 12) return [];
+      const bbox = `${minLat.toFixed(4)},${minLon.toFixed(4)},${maxLat.toFixed(4)},${maxLon.toFixed(4)}`;
+      const query = `
+[out:json][timeout:7];
+(
+  way["natural"~"^(wood|wetland|water|sand|scree|bare_rock|heath|scrub)$"](${bbox});
+  way["landuse"~"^(forest|farmland|orchard|vineyard|residential|industrial|meadow)$"](${bbox});
+  node["natural"="peak"](${bbox});
+  node["place"~"^(city|town)$"](${bbox});
+);
+out center 220;
+`.trim();
+
+      const endpoints = [
+        'https://overpass-api.de/api/interpreter',
+        'https://overpass.kumi.systems/api/interpreter',
+      ];
+      for (const ep of endpoints) {
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 6500);
+          const resp = await fetch(ep, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              'User-Agent': 'ThraceWorldAtlasStudio/1.0 (regional-terrain-painter)',
+            },
+            body: `data=${encodeURIComponent(query)}`,
+            signal: ctrl.signal,
+          });
+          clearTimeout(timer);
+          if (!resp.ok) continue;
+          const json = (await resp.json()) as { elements?: OsmCenterEl[] };
+          if (Array.isArray(json.elements)) return json.elements;
+        } catch {
+          // try fallback
+        }
+      }
+      return [];
+    };
+
+    const [elevations, osmEls] = await Promise.all([fetchElevations(), fetchOsmLandCover()]);
+
+    if (!elevations) {
+      // Return HTTP 200 cleanly so client seamlessly runs the deterministic procedural atlas synthesizer
+      res.json({
+        source: 'offline_fallback',
+        degraded: true,
+        cols,
+        rows,
+        elevations: [],
+        groundCover: [],
+      });
+      return;
+    }
+
+    // Classify initial ground cover from elevation & latitude
+    const groundCover: GroundKind[] = elevations.map((elev, idx) => {
+      const lat = sampleLats[idx];
+      if (elev <= 1) return 'water';
+      if (elev >= 1950) return 'alpine';
+      if (elev >= 1050) return 'mountain';
+      if (elev >= 440) return 'hills';
+      if (lat < 31.5 && elev < 700) return 'desert';
+      return 'plain';
+    });
+
+    // Stamp OSM land-cover features into nearest cells
+    for (const el of osmEls) {
+      const tags = el.tags || {};
+      const elLat = el.lat ?? el.center?.lat;
+      const elLon = el.lon ?? el.center?.lon;
+      if (typeof elLat !== 'number' || typeof elLon !== 'number') continue;
+      const c = Math.floor(((elLon - minLon) / (maxLon - minLon)) * cols);
+      const r = Math.floor(((maxLat - elLat) / (maxLat - minLat)) * rows);
+      if (c < 0 || c >= cols || r < 0 || r >= rows) continue;
+      const idx = r * cols + c;
+      if (groundCover[idx] === 'water') continue;
+
+      let kind: GroundKind | null = null;
+      if (tags.natural === 'wood' || tags.landuse === 'forest') kind = 'forest';
+      else if (tags.natural === 'wetland') kind = 'marsh';
+      else if (tags.natural === 'sand') kind = 'desert';
+      else if (tags.natural === 'peak') kind = elevations[idx] > 1700 ? 'alpine' : 'mountain';
+      else if (tags.landuse === 'farmland' || tags.landuse === 'orchard' || tags.landuse === 'vineyard') kind = 'farmland';
+      else if (tags.landuse === 'residential' || tags.landuse === 'industrial' || tags.place === 'city' || tags.place === 'town') kind = 'urban';
+      else if (tags.natural === 'water') kind = 'water';
+
+      if (kind) {
+        groundCover[idx] = kind;
+      }
+    }
+
+    res.json({
+      source: 'live_dem_osm',
+      degraded: osmEls.length === 0,
+      cols,
+      rows,
+      elevations,
+      groundCover,
+      osmFeatureCount: osmEls.length,
+    });
+  });
+
   app.post('/api/kernel', async (req, res) => {
     const body = (req.body || {}) as KernelRequestBody;
     const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
@@ -1167,7 +1469,7 @@ out geom 260;
         },
         body: JSON.stringify({
           model,
-          max_tokens: 2048,
+          max_tokens: 3200,
           system: systemBlocks,
           messages: messages.map((m) => ({
             role: m.role,
@@ -1206,7 +1508,7 @@ out geom 260;
         const payload: Record<string, unknown> = {
           model,
           messages: openAiMessages,
-          max_tokens: 2048,
+          max_tokens: 3200,
         };
         if (withJsonFormat) {
           payload.response_format = { type: 'json_object' };
@@ -1256,8 +1558,283 @@ out geom 260;
     });
   });
 
+  app.get('/api/system/diagnostics', async (req, res) => {
+    const startedAt = Date.now();
+    const probeExternal = req.query.probeExternal === '1' || req.query.probeExternal === 'true';
+
+    interface BackendCheck {
+      id: string;
+      layer: 'backend' | 'assets' | 'ai' | 'external';
+      label: string;
+      status: 'green' | 'amber' | 'red';
+      summary: string;
+      detail?: string;
+      location?: string;
+      fixHint?: string;
+      latencyMs?: number;
+    }
+
+    const checks: BackendCheck[] = [];
+
+    // 1. Express Backend API
+    checks.push({
+      id: 'backend_api',
+      layer: 'backend',
+      label: 'Express Studio Server',
+      status: 'green',
+      summary: `Online on port ${PORT} (${isProd ? 'production bundle' : 'dev middleware'})`,
+      detail: `Node ${process.version} · Uptime ${Math.round(process.uptime())}s`,
+      location: 'server.ts',
+      latencyMs: Date.now() - startedAt,
+    });
+
+    // 2. Frontend Bundle / Entrypoint
+    const bundleT0 = Date.now();
+    try {
+      if (isProd) {
+        const distIndex = path.resolve(__dirname, 'dist', 'index.html');
+        const distAssetsDir = path.resolve(__dirname, 'dist', 'assets');
+        await fs.access(distIndex);
+        const assetFiles = await fs.readdir(distAssetsDir);
+        const jsCount = assetFiles.filter((f) => f.endsWith('.js')).length;
+        const cssCount = assetFiles.filter((f) => f.endsWith('.css')).length;
+        if (jsCount > 0 && cssCount > 0) {
+          checks.push({
+            id: 'frontend_bundle',
+            layer: 'assets',
+            label: 'Compiled Frontend Bundle (dist/)',
+            status: 'green',
+            summary: `dist/index.html ready (${jsCount} JS, ${cssCount} CSS)`,
+            location: 'dist/index.html',
+            latencyMs: Date.now() - bundleT0,
+          });
+        } else {
+          checks.push({
+            id: 'frontend_bundle',
+            layer: 'assets',
+            label: 'Compiled Frontend Bundle (dist/)',
+            status: 'red',
+            summary: 'Missing compiled JS/CSS chunks in dist/assets/',
+            location: 'dist/assets/',
+            fixHint: 'Run "npm run build" (or re-run the auto-launcher) to rebuild dist/.',
+            latencyMs: Date.now() - bundleT0,
+          });
+        }
+      } else {
+        await fs.access(path.resolve(__dirname, 'index.html'));
+        await fs.access(path.resolve(__dirname, 'src', 'main.tsx'));
+        checks.push({
+          id: 'frontend_bundle',
+          layer: 'assets',
+          label: 'Vite Dev Entry (src/main.tsx)',
+          status: 'green',
+          summary: 'index.html and src/main.tsx verified',
+          location: 'src/main.tsx',
+          latencyMs: Date.now() - bundleT0,
+        });
+      }
+    } catch (err) {
+      checks.push({
+        id: 'frontend_bundle',
+        layer: 'assets',
+        label: 'Frontend Bundle',
+        status: 'red',
+        summary: 'Frontend entry files missing or unreadable',
+        detail: err instanceof Error ? err.message : String(err),
+        location: isProd ? 'dist/index.html' : 'index.html',
+        fixHint: 'Run "npm run build" to generate dist/index.html.',
+        latencyMs: Date.now() - bundleT0,
+      });
+    }
+
+    // 3. Cartography Textures, Studio Banners & Library Dossiers
+    const assetsT0 = Date.now();
+    try {
+      const assetsRoot = isProd
+        ? path.resolve(__dirname, 'dist', 'assets')
+        : path.resolve(__dirname, 'public', 'assets');
+      const [textures, images, docs] = await Promise.all([
+        fs.readdir(path.join(assetsRoot, 'textures')).catch(() => [] as string[]),
+        fs.readdir(path.join(assetsRoot, 'images')).catch(() => [] as string[]),
+        fs.readdir(path.join(assetsRoot, 'aistudio')).catch(() => [] as string[]),
+      ]);
+      const mdCount = docs.filter((f) => f.endsWith('.md')).length;
+      if (textures.length >= 3 && images.length >= 3 && mdCount >= 1) {
+        checks.push({
+          id: 'static_assets',
+          layer: 'assets',
+          label: 'Cartography Textures, Banners & Library Docs',
+          status: 'green',
+          summary: `${textures.length} textures · ${images.length} studio banners · ${mdCount} dossiers`,
+          location: isProd ? 'dist/assets/' : 'public/assets/',
+          latencyMs: Date.now() - assetsT0,
+        });
+      } else {
+        checks.push({
+          id: 'static_assets',
+          layer: 'assets',
+          label: 'Cartography Textures, Banners & Library Docs',
+          status: 'amber',
+          summary: `Partial assets (${textures.length} textures, ${images.length} banners, ${mdCount} dossiers)`,
+          location: isProd ? 'dist/assets/' : 'public/assets/',
+          fixHint: 'Ensure public/assets/{textures,images,aistudio} are present and rebuild dist/.',
+          latencyMs: Date.now() - assetsT0,
+        });
+      }
+    } catch (err) {
+      checks.push({
+        id: 'static_assets',
+        layer: 'assets',
+        label: 'Cartography Assets',
+        status: 'red',
+        summary: 'Asset directory unreadable',
+        detail: err instanceof Error ? err.message : String(err),
+        location: 'public/assets/',
+        fixHint: 'Verify public/assets/ exists and has read permissions.',
+        latencyMs: Date.now() - assetsT0,
+      });
+    }
+
+    // 4. Local Disk Backup Directory (.local_worlds/)
+    const diskT0 = Date.now();
+    const diskBackups: Array<{ id: string; bytes: number; updatedAt: string }> = [];
+    try {
+      await fs.mkdir(LOCAL_WORLDS_DIR, { recursive: true });
+      const probeFile = path.join(LOCAL_WORLDS_DIR, '.diag_probe');
+      await fs.writeFile(probeFile, 'ok', 'utf8');
+      await fs.unlink(probeFile);
+      const files = await fs.readdir(LOCAL_WORLDS_DIR);
+      for (const f of files) {
+        if (!f.endsWith('.json')) continue;
+        const st = await fs.stat(path.join(LOCAL_WORLDS_DIR, f));
+        diskBackups.push({
+          id: f.replace(/\.json$/i, ''),
+          bytes: st.size,
+          updatedAt: st.mtime.toISOString(),
+        });
+      }
+      diskBackups.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      checks.push({
+        id: 'disk_backup_store',
+        layer: 'backend',
+        label: 'Local Disk World Backups (.local_worlds/)',
+        status: 'green',
+        summary: `Read/Write verified · ${diskBackups.length} backup${diskBackups.length === 1 ? '' : 's'} on disk`,
+        location: '.local_worlds/',
+        latencyMs: Date.now() - diskT0,
+      });
+    } catch (err) {
+      checks.push({
+        id: 'disk_backup_store',
+        layer: 'backend',
+        label: 'Local Disk World Backups (.local_worlds/)',
+        status: 'red',
+        summary: 'Cannot write to .local_worlds/ folder',
+        detail: err instanceof Error ? err.message : String(err),
+        location: LOCAL_WORLDS_DIR,
+        fixHint: 'Check folder write permissions; browser IndexedDB saves will still work.',
+        latencyMs: Date.now() - diskT0,
+      });
+    }
+
+    // 5. AI Chat Provider Configuration (never exposes secret values)
+    const chatCfg = resolveChatConfig();
+    if (chatCfg.apiKey) {
+      checks.push({
+        id: 'ai_chat_backend',
+        layer: 'ai',
+        label: 'AI Chat & Co-Pilot Provider',
+        status: 'green',
+        summary: `Connected (${chatCfg.provider} · ${chatCfg.model})${chatCfg.passcodeRequired ? ' · Passcode protected' : ''}`,
+        location: '/api/chat',
+      });
+    } else {
+      checks.push({
+        id: 'ai_chat_backend',
+        layer: 'ai',
+        label: 'AI Chat & Co-Pilot Provider',
+        status: 'amber',
+        summary: 'Offline Local Story Desk active (optional AI key not set in .env)',
+        detail: 'Built-in Grounded Story Desk works with zero keys. Add GEMINI_API_KEY / CHAT_API_KEY in .env or paste a session key in AI Chat Hub for live LLM replies.',
+        location: '.env / Session Key',
+      });
+    }
+
+    // 6. Optional Live External Geo / DEM Connectivity Probe
+    if (probeExternal) {
+      const geoT0 = Date.now();
+      try {
+        const resp = await fetch(
+          'https://api.open-meteo.com/v1/elevation?latitude=41.67&longitude=26.56',
+          { signal: AbortSignal.timeout(2500) }
+        );
+        if (resp.ok) {
+          checks.push({
+            id: 'external_geo',
+            layer: 'external',
+            label: 'External DEM & Terrain Scan APIs',
+            status: 'green',
+            summary: 'Live Open-Meteo elevation API reachable',
+            location: '/api/regional-terrain-grid',
+            latencyMs: Date.now() - geoT0,
+          });
+        } else {
+          checks.push({
+            id: 'external_geo',
+            layer: 'external',
+            label: 'External DEM & Terrain Scan APIs',
+            status: 'amber',
+            summary: `Upstream returned HTTP ${resp.status} — procedural atlas fallback active`,
+            location: '/api/regional-terrain-grid',
+            latencyMs: Date.now() - geoT0,
+          });
+        }
+      } catch (err) {
+        checks.push({
+          id: 'external_geo',
+          layer: 'external',
+          label: 'External DEM & Terrain Scan APIs',
+          status: 'amber',
+          summary: 'Offline or blocked — built-in procedural relief fallback active',
+          detail: err instanceof Error ? err.message : String(err),
+          location: '/api/regional-terrain-grid',
+          latencyMs: Date.now() - geoT0,
+        });
+      }
+    } else {
+      checks.push({
+        id: 'external_geo',
+        layer: 'external',
+        label: 'External DEM & OSM Terrain Proxy',
+        status: 'green',
+        summary: 'Proxy endpoints mounted (click "Probe Live Web APIs" to test internet reachability)',
+        location: '/api/terrain-intel & /api/regional-terrain-grid',
+      });
+    }
+
+    const hasRed = checks.some((c) => c.status === 'red');
+    const hasAmber = checks.some((c) => c.status === 'amber');
+    const overallStatus: 'green' | 'amber' | 'red' = hasRed
+      ? 'red'
+      : hasAmber
+        ? 'amber'
+        : 'green';
+
+    res.json({
+      ok: !hasRed,
+      overallStatus,
+      checkedAt: new Date().toISOString(),
+      nodeVersion: process.version,
+      mode: isProd ? 'production' : 'development',
+      port: PORT,
+      uptimeSec: Math.round(process.uptime()),
+      checks,
+      diskBackups,
+    });
+  });
+
   app.post('/api/chat', async (req, res) => {
-    const cfg = resolveChatConfig();
+    const baseCfg = resolveChatConfig();
     const providedPass = typeof req.headers['x-chat-passcode'] === 'string'
       ? req.headers['x-chat-passcode']
       : undefined;
@@ -1268,9 +1845,46 @@ out geom 260;
       });
       return;
     }
+
+    // Optional session-only key override from client (never stored server-side)
+    const headerKey =
+      typeof req.headers['x-chat-api-key'] === 'string' ? req.headers['x-chat-api-key'].trim() : '';
+    const headerProv =
+      typeof req.headers['x-chat-provider'] === 'string'
+        ? req.headers['x-chat-provider'].trim().toLowerCase()
+        : '';
+    const headerModel =
+      typeof req.headers['x-chat-model'] === 'string' ? req.headers['x-chat-model'].trim() : '';
+
+    let effectiveProvider: ChatProviderName = baseCfg.provider;
+    if (headerKey && (headerProv === 'gemini' || headerProv === 'claude' || headerProv === 'openrouter')) {
+      effectiveProvider = headerProv;
+    } else if (headerKey && headerKey.startsWith('sk-or-')) {
+      effectiveProvider = 'openrouter';
+    } else if (headerKey && headerKey.startsWith('sk-ant-')) {
+      effectiveProvider = 'claude';
+    }
+
+    const effectiveApiKey = headerKey || baseCfg.apiKey;
+    const effectiveModel =
+      headerModel ||
+      (headerKey
+        ? effectiveProvider === 'openrouter'
+          ? 'openrouter/auto'
+          : effectiveProvider === 'claude'
+            ? 'claude-sonnet-4-20250514'
+            : 'gemini-helium'
+        : baseCfg.model);
+
+    const cfg = {
+      provider: effectiveProvider,
+      apiKey: effectiveApiKey,
+      model: effectiveModel,
+    };
+
     if (!cfg.apiKey) {
       res.status(503).json({
-        error: `Chat API key is not configured for provider "${cfg.provider}". Set CHAT_API_KEY (or GEMINI_API_KEY for Gemini) in Settings -> Secrets.`,
+        error: `Chat API key is not configured for provider "${cfg.provider}". Set CHAT_API_KEY (or GEMINI_API_KEY) on the server, add a session key in Chat Settings, or use the offline Story Desk generator.`,
       });
       return;
     }
@@ -1363,9 +1977,11 @@ out geom 260;
   });
 
   if (!isProd) {
+    app.use('/assets', express.static(path.resolve(__dirname, 'public/assets')));
+    app.use('/src/assets', express.static(path.resolve(__dirname, 'src/assets')));
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
+      server: { middlewareMode: true, hmr: false, allowedHosts: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);

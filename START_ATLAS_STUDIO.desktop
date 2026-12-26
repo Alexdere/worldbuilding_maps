@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Thrace Situation Studio
+Comment=Launch Thrace Situation Studio (Auto-installs prerequisites, runs Greenlight check & opens browser)
+Exec=bash -c 'cd "$(dirname "%k")" && ./START_ATLAS_STUDIO.sh; echo ""; read -p "Press Enter to close..."'
+Terminal=true
+Categories=Game;Utility;Graphics;

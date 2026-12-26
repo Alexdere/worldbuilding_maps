@@ -4,11 +4,15 @@ import {
   Compass,
   Copy,
   FilePlus2,
+  GripHorizontal,
   Landmark,
   Loader2,
   MapPin,
+  Maximize2,
+  Minimize2,
   Mountain,
   Plus,
+  RotateCcw,
   Route as RouteIcon,
   Shield,
   Waves,
@@ -19,6 +23,8 @@ import {
   type TerrainCategoryKey,
   type TerrainIntelReport,
 } from '../../engine/terrainIntel';
+import { useFloatingWindow } from '../../hooks/useFloatingWindow';
+import { FloatingWindowHandles } from '../ui/FloatingWindowHandles';
 
 interface TerrainIntelCardProps {
   open: boolean;
@@ -70,6 +76,19 @@ export const TerrainIntelCard: React.FC<TerrainIntelCardProps> = ({
   const [filter, setFilter] = useState<'all' | TerrainCategoryKey>('all');
   const [copied, setCopied] = useState(false);
 
+  const win = useFloatingWindow({
+    id: 'terrain-intel',
+    defaultAnchor: 'top-left',
+    defaultWidth: 356,
+    defaultHeight: 540,
+    minWidth: 280,
+    maxWidth: 620,
+    minHeight: 220,
+    topOffset: 64,
+    leftOffset: 12,
+    baseZIndex: 31,
+  });
+
   const filteredFeatures = useMemo(() => {
     if (!report) return [];
     if (filter === 'all') return report.features;
@@ -92,9 +111,18 @@ export const TerrainIntelCard: React.FC<TerrainIntelCardProps> = ({
   };
 
   return (
-    <aside className="glass-panel absolute top-16 left-3 z-30 flex max-h-[calc(100vh-185px)] w-[355px] max-w-[92vw] flex-col overflow-hidden rounded-3xl shadow-2xl text-xs">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-2 border-b border-[#2c2f33]/10 px-4 py-3">
+    <aside
+      {...win.focusProps}
+      style={win.containerStyle}
+      className="glass-panel dark-adapt-ui flex max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-3xl shadow-2xl text-xs"
+    >
+      <FloatingWindowHandles onResizeStart={win.startResize} disabled={win.minimized} />
+      {/* Draggable Header */}
+      <div
+        {...win.dragHandleProps}
+        title="Drag to move · Double-click to reset position"
+        className="flex items-start justify-between gap-2 border-b border-[#2c2f33]/10 px-4 py-3 cursor-grab active:cursor-grabbing select-none"
+      >
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-[#7b6137]">
             <Mountain className="h-3.5 w-3.5" />
@@ -106,15 +134,38 @@ export const TerrainIntelCard: React.FC<TerrainIntelCardProps> = ({
             </div>
           )}
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-lg p-1 text-[#7b7f82] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33]"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-0.5 shrink-0">
+          <GripHorizontal className="h-3.5 w-3.5 mr-0.5 text-[#7b7f82] opacity-60" />
+          {win.isCustomized && (
+            <button
+              type="button"
+              onClick={win.resetWindow}
+              title="Reset position & size"
+              className="rounded-lg p-1 text-[#7b7f82] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={win.toggleMinimized}
+            title={win.minimized ? 'Restore panel' : 'Minimize panel'}
+            className="rounded-lg p-1 text-[#7b7f82] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33]"
+          >
+            {win.minimized ? <Maximize2 className="h-3.5 w-3.5" /> : <Minimize2 className="h-3.5 w-3.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1 text-[#7b7f82] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
+      {!win.minimized && (
+      <>
       {/* Radius Selector */}
       <div className="flex items-center justify-between gap-2 border-b border-[#2c2f33]/8 px-4 py-2 text-[11px]">
         <span className="text-[#6c7074]">Scan Radius</span>
@@ -326,6 +377,8 @@ export const TerrainIntelCard: React.FC<TerrainIntelCardProps> = ({
             </button>
           )}
         </div>
+      )}
+      </>
       )}
     </aside>
   );

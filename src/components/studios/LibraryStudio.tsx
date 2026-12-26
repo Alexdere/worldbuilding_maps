@@ -1,18 +1,29 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Archive,
   BookOpen,
+  Brain,
+  Check,
+  Clock,
   Copy,
   Crosshair,
   Download,
   Edit3,
   Eye,
+  FileJson,
   FilePlus2,
   FileText,
   MapPin,
+  MessageSquare,
+  Pin,
+  Play,
+  Plus,
   Search,
   Shield,
+  Sparkles,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   BUILTIN_LIBRARY_DOCS,
@@ -24,26 +35,55 @@ import {
   FACTION_LABELS,
   isNonAlignedFaction,
 } from '../../data/seedWorld';
+import {
+  createMemoryExpiryIso,
+  distillMemoriesFromThread,
+  exportKnowledgeBundleJson,
+  exportMemoryVaultToMarkdown,
+  exportThreadToMarkdown,
+  importExternalKnowledge,
+  isMemoryExpired,
+  MEMORY_KIND_META,
+  MEMORY_LIFECYCLE_META,
+} from '../../engine/knowledgeIO';
 import type {
   AgeEra,
+  ChatThreadRecord,
   FactionId,
   LibraryDocCategory,
   LibraryDocument,
+  MemoryKind,
+  MemoryLifecycle,
   SelectionTarget,
+  WorldMemoryEntry,
 } from '../../types/world';
 import { MarkdownArticle } from './MarkdownArticle';
 
 interface LibraryStudioProps {
   age: AgeEra;
+  worldTitle?: string;
   customDocs: LibraryDocument[];
+  chatThreads?: ChatThreadRecord[];
+  memoryEntries?: WorldMemoryEntry[];
   onAddDoc: (doc: Omit<LibraryDocument, 'id' | 'updatedAt'> & { id?: string }) => LibraryDocument;
   onUpdateDoc: (id: string, patch: Partial<LibraryDocument>) => void;
   onDeleteDoc: (id: string) => void;
+  onDeleteChatThread?: (id: string) => void;
+  onResumeChatThread?: (thread: ChatThreadRecord) => void;
+  onAddMemoryEntry?: (entry: Omit<WorldMemoryEntry, 'id' | 'createdAt' | 'updatedAt'>) => void;
+  onUpdateMemoryEntry?: (id: string, patch: Partial<WorldMemoryEntry>) => void;
+  onDeleteMemoryEntry?: (id: string) => void;
+  onSweepExpiredMemories?: () => void;
+  onImportKnowledgeBundle?: (bundle: {
+    docs: Omit<LibraryDocument, 'id' | 'updatedAt'>[];
+    threads: ChatThreadRecord[];
+    memories: Omit<WorldMemoryEntry, 'id' | 'createdAt' | 'updatedAt'>[];
+  }) => void;
   onFocusOnMap: (lon: number, lat: number, zoom: number, sel?: SelectionTarget) => void;
   onOpenPowers: () => void;
 }
 
-type LibraryMode = 'docs' | 'factions' | 'markers';
+type LibraryMode = 'docs' | 'chats' | 'memory' | 'factions' | 'markers';
 type MarkerFilter = 'all' | 'lore' | 'infra' | 'elara' | 'claude' | 'unsure';
 
 interface MarkerEntry {
@@ -70,26 +110,40 @@ function avgLonLat(pts: Array<[number, number]>): [number, number] {
   return [slon / pts.length, slat / pts.length];
 }
 
-function downloadMarkdown(filename: string, content: string) {
-  const safeName = filename.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'note';
-  const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+function downloadFile(filename: string, content: string, mime = 'text/markdown;charset=utf-8') {
+  const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${safeName}.md`;
+  a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
 }
 
+function downloadMarkdown(filename: string, content: string) {
+  const safeName = filename.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'note';
+  downloadFile(`${safeName}.md`, content, 'text/markdown;charset=utf-8');
+}
+
 const inputCls =
-  'w-full rounded-xl border border-[#2c2f33]/16 bg-[#fbf9f4]/90 px-2.5 py-1.5 text-xs text-[#2c2f33] focus:border-[#8c7042] focus:outline-none';
+  'w-full rounded-xl border border-[#2c2f33]/16 bg-[#fbf9f4]/90 px-2.5 py-1.5 text-xs text-[#2c2f33] focus:border-[#8c7042] focus:outline-none dark:border-slate-600/70 dark:bg-slate-900/80 dark:text-slate-100';
 
 export const LibraryStudio: React.FC<LibraryStudioProps> = ({
   age,
+  worldTitle = 'World Atlas',
   customDocs,
+  chatThreads = [],
+  memoryEntries = [],
   onAddDoc,
   onUpdateDoc,
   onDeleteDoc,
+  onDeleteChatThread,
+  onResumeChatThread,
+  onAddMemoryEntry,
+  onUpdateMemoryEntry,
+  onDeleteMemoryEntry,
+  onSweepExpiredMemories,
+  onImportKnowledgeBundle,
   onFocusOnMap,
   onOpenPowers,
 }) => {
@@ -108,6 +162,29 @@ export const LibraryStudio: React.FC<LibraryStudioProps> = ({
   const [markerSearch, setMarkerSearch] = useState('');
   const [markerFilter, setMarkerFilter] = useState<MarkerFilter>('all');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const universalFileRef = useRef<HTMLInputElement | null>(null);
+
+  // Previous Chats tab state
+  const [chatSearch, setChatSearch] = useState('');
+  const [selectedChatId, setSelectedChatId] = useState<string | null>(chatThreads[0]?.id || null);
+
+  // Memory Vault tab state
+  const [memSearch, setMemSearch] = useState('');
+  const [memLifecycleFilter, setMemLifecycleFilter] = useState<'active_all' | MemoryLifecycle>('active_all');
+  const [memKindFilter, setMemKindFilter] = useState<'all' | MemoryKind>('all');
+  const [newMemOpen, setNewMemOpen] = useState(false);
+  const [newMemTitle, setNewMemTitle] = useState('');
+  const [newMemBody, setNewMemBody] = useState('');
+  const [newMemKind, setNewMemKind] = useState<MemoryKind>('canon_fact');
+  const [newMemLifecycle, setNewMemLifecycle] = useState<MemoryLifecycle>('pinned');
+  const [newMemExpiryDays, setNewMemExpiryDays] = useState<number>(30);
+  const [newMemTags, setNewMemTags] = useState('');
+
+  // Universal Import / Export Hub modal state
+  const [ioModalOpen, setIoModalOpen] = useState(false);
+  const [ioPasteText, setIoPasteText] = useState('');
+  const [ioFileName, setIoFileName] = useState<string | undefined>(undefined);
+  const [ioFlash, setIoFlash] = useState<string | null>(null);
 
   const activeBuiltin: BuiltinLibraryDoc | null =
     selectedDocRef.kind === 'builtin'
@@ -349,6 +426,105 @@ export const LibraryStudio: React.FC<LibraryStudioProps> = ({
     }
   };
 
+  const filteredChats = useMemo(() => {
+    const q = chatSearch.trim().toLowerCase();
+    return [...chatThreads]
+      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
+      .filter((t) => {
+        if (!q) return true;
+        return (
+          t.title.toLowerCase().includes(q) ||
+          (t.placeName || '').toLowerCase().includes(q) ||
+          (t.tags || []).some((tg) => tg.toLowerCase().includes(q)) ||
+          t.messages.some((m) => m.text.toLowerCase().includes(q))
+        );
+      });
+  }, [chatThreads, chatSearch]);
+
+  const activeChatThread: ChatThreadRecord | null =
+    filteredChats.find((c) => c.id === selectedChatId) || filteredChats[0] || null;
+
+  const expiredMemoryCount = useMemo(
+    () => memoryEntries.filter((e) => isMemoryExpired(e)).length,
+    [memoryEntries]
+  );
+
+  const activeMemoryCount = useMemo(
+    () => memoryEntries.filter((e) => e.lifecycle !== 'archived').length,
+    [memoryEntries]
+  );
+
+  const filteredMemories = useMemo(() => {
+    const q = memSearch.trim().toLowerCase();
+    return [...memoryEntries]
+      .sort((a, b) => {
+        const rank = (l: MemoryLifecycle) => (l === 'pinned' ? 0 : l === 'active' ? 1 : l === 'expiring' ? 2 : 3);
+        return rank(a.lifecycle) - rank(b.lifecycle) || (b.updatedAt || '').localeCompare(a.updatedAt || '');
+      })
+      .filter((m) => {
+        if (memLifecycleFilter === 'active_all' && m.lifecycle === 'archived') return false;
+        if (memLifecycleFilter !== 'active_all' && m.lifecycle !== memLifecycleFilter) return false;
+        if (memKindFilter !== 'all' && m.kind !== memKindFilter) return false;
+        if (!q) return true;
+        return (
+          m.title.toLowerCase().includes(q) ||
+          m.body.toLowerCase().includes(q) ||
+          (m.tags || []).some((tg) => tg.toLowerCase().includes(q))
+        );
+      });
+  }, [memoryEntries, memSearch, memLifecycleFilter, memKindFilter]);
+
+  const ioPreview = useMemo(() => {
+    if (!ioPasteText.trim()) return null;
+    return importExternalKnowledge(ioPasteText, ioFileName);
+  }, [ioPasteText, ioFileName]);
+
+  const handleConfirmExternalImport = () => {
+    if (!ioPreview) return;
+    if (onImportKnowledgeBundle) {
+      onImportKnowledgeBundle({
+        docs: ioPreview.docs,
+        threads: ioPreview.threads,
+        memories: ioPreview.memories,
+      });
+    } else {
+      for (const d of ioPreview.docs) onAddDoc(d);
+      if (onAddMemoryEntry) {
+        for (const m of ioPreview.memories) onAddMemoryEntry(m);
+      }
+    }
+    setIoFlash(ioPreview.summary.replace(/^Detected:\s*/i, 'Imported: '));
+    setIoPasteText('');
+    setIoFileName(undefined);
+    if (ioPreview.threads.length > 0) setMode('chats');
+    else if (ioPreview.memories.length > 0 && ioPreview.docs.length === 0) setMode('memory');
+    else setMode('docs');
+    window.setTimeout(() => setIoFlash(null), 4000);
+  };
+
+  const handleCreateMemory = () => {
+    if (!newMemTitle.trim() || !newMemBody.trim() || !onAddMemoryEntry) return;
+    const tags = newMemTags
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+    onAddMemoryEntry({
+      title: newMemTitle.trim(),
+      body: newMemBody.trim(),
+      kind: newMemKind,
+      lifecycle: newMemLifecycle,
+      scope: 'world',
+      ageId: age.id,
+      tags: tags.length > 0 ? tags : undefined,
+      expiresAt:
+        newMemLifecycle === 'expiring' ? createMemoryExpiryIso(Math.max(1, newMemExpiryDays)) : undefined,
+    });
+    setNewMemTitle('');
+    setNewMemBody('');
+    setNewMemTags('');
+    setNewMemOpen(false);
+  };
+
   const activeDocText = activeBuiltin
     ? builtinCache[activeBuiltin.id] || ''
     : activeCustom
@@ -359,15 +535,17 @@ export const LibraryStudio: React.FC<LibraryStudioProps> = ({
     <div className="dark-adapt-ui flex h-full w-full flex-col bg-[#f4efe4] text-[#2c2f33]">
       {/* Slim Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2c2f33]/12 bg-[#faf7f0]/95 px-4 py-2.5">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
             <BookOpen className="h-4 w-4 text-[#8c7042]" />
-            <h1 className="font-display text-base font-semibold text-[#1f2226]">Library</h1>
+            <h1 className="font-display text-base font-semibold text-[#1f2226]">Library &amp; Memory</h1>
           </div>
-          <div className="flex items-center gap-1 rounded-xl border border-[#2c2f33]/12 bg-[#f1ebde] p-0.5">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[#2c2f33]/12 bg-[#f1ebde] p-0.5">
             {(
               [
                 { id: 'docs', label: 'Documents', icon: FileText, count: BUILTIN_LIBRARY_DOCS.length + customDocs.length },
+                { id: 'chats', label: 'Previous Chats', icon: MessageSquare, count: chatThreads.length },
+                { id: 'memory', label: 'Memory Vault', icon: Brain, count: activeMemoryCount },
                 { id: 'factions', label: 'Factions', icon: Shield, count: factionStats.length },
                 { id: 'markers', label: 'Markers & Notes', icon: MapPin, count: annotatedMarkers.length },
               ] as const
@@ -407,11 +585,12 @@ export const LibraryStudio: React.FC<LibraryStudioProps> = ({
           />
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-1.5 rounded-xl border border-[#2c2f33]/16 bg-[#fbf9f4] px-2.5 py-1.5 text-xs font-medium text-[#2c2f33] hover:bg-[#ece3d1]"
+            onClick={() => setIoModalOpen(true)}
+            className="flex items-center gap-1.5 rounded-xl border border-[#8c7042]/35 bg-[#8c7042]/12 px-2.5 py-1.5 text-xs font-semibold text-[#6e542a] hover:bg-[#8c7042]/20 dark:border-[#c99f57]/40 dark:bg-[#c99f57]/15 dark:text-[#e8c47a]"
+            title="Import ChatGPT, Claude, Obsidian/Markdown, or Export Portable Knowledge Pack"
           >
             <Upload className="h-3.5 w-3.5" />
-            Import .md
+            Import / Export Hub
           </button>
           <button
             type="button"
@@ -915,6 +1094,621 @@ export const LibraryStudio: React.FC<LibraryStudioProps> = ({
                 Showing first 240 of {filteredMarkers.length} matching markers — narrow your search to view more.
               </p>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* MODE: PREVIOUS CHATS ARCHIVE */}
+      {mode === 'chats' && (
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          <aside className="flex w-80 shrink-0 flex-col border-r border-[#2c2f33]/12 bg-[#faf7f0]/80">
+            <div className="border-b border-[#2c2f33]/10 p-3 space-y-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#787c80]" />
+                <input
+                  type="text"
+                  value={chatSearch}
+                  onChange={(e) => setChatSearch(e.target.value)}
+                  placeholder="Search previous chats…"
+                  className={`${inputCls} pl-8`}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-[#64686c]">
+                <span>{filteredChats.length} archived conversation{filteredChats.length === 1 ? '' : 's'}</span>
+                <button
+                  type="button"
+                  onClick={() => setIoModalOpen(true)}
+                  className="font-semibold text-[#7b6137] hover:underline dark:text-[#e8c47a]"
+                >
+                  + Import Chats
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+              {filteredChats.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[#2c2f33]/18 p-5 text-center text-xs text-[#64686c]">
+                  No archived chats yet. Start a conversation in Map Chat or import ChatGPT / Claude / Markdown transcripts via the Import Hub!
+                </div>
+              ) : (
+                filteredChats.map((thread) => {
+                  const selected = activeChatThread?.id === thread.id;
+                  return (
+                    <button
+                      key={thread.id}
+                      type="button"
+                      onClick={() => setSelectedChatId(thread.id)}
+                      className={`w-full text-left rounded-xl border p-2.5 transition ${
+                        selected
+                          ? 'border-[#8c7042] bg-[#8c7042]/14 dark:border-[#c99f57] dark:bg-[#c99f57]/16'
+                          : 'border-[#2c2f33]/10 bg-white/60 hover:bg-[#ece3d1]/50 dark:border-slate-700/60 dark:bg-slate-800/40 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-xs font-semibold text-[#1f2226] dark:text-slate-100">
+                          {thread.title}
+                        </span>
+                        <span className="shrink-0 font-mono text-[10px] text-[#64686c] dark:text-slate-400">
+                          {thread.messages.length} msgs
+                        </span>
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-[#5e6266] dark:text-slate-400">
+                        <span>{thread.placeName || 'Atlas'}</span>
+                        <span>·</span>
+                        <span>Y{thread.targetYear}</span>
+                        {thread.mode && (
+                          <span className="rounded bg-[#2c2f33]/10 px-1.5 py-0.5 uppercase font-semibold dark:bg-slate-700">
+                            {thread.mode}
+                          </span>
+                        )}
+                        {thread.importedFrom && (
+                          <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-700 dark:text-sky-300">
+                            {thread.importedFrom}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </aside>
+
+          <section className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#f7f4ed] dark:bg-[#111821]">
+            {activeChatThread ? (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2c2f33]/12 bg-[#faf7f0] px-5 py-3 dark:border-slate-700/60 dark:bg-[#16202c]">
+                  <div className="min-w-0">
+                    <h2 className="truncate font-display text-base font-semibold text-[#1f2226] dark:text-slate-100">
+                      {activeChatThread.title}
+                    </h2>
+                    <p className="text-[11px] text-[#64686c] dark:text-slate-400">
+                      {activeChatThread.placeName} · Year {activeChatThread.targetYear} · Updated{' '}
+                      {new Date(activeChatThread.updatedAt).toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {onResumeChatThread && (
+                      <button
+                        type="button"
+                        onClick={() => onResumeChatThread(activeChatThread)}
+                        className="inline-flex items-center gap-1 rounded-xl bg-[#2c2f33] px-3 py-1.5 text-xs font-semibold text-[#faf7f0] hover:opacity-90 dark:bg-[#c99f57] dark:text-[#141210]"
+                      >
+                        <Play className="h-3.5 w-3.5" />
+                        Resume on Map
+                      </button>
+                    )}
+                    {onAddMemoryEntry && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const distilled = distillMemoriesFromThread(activeChatThread, age.id);
+                          for (const m of distilled) onAddMemoryEntry(m);
+                          setMode('memory');
+                        }}
+                        className="inline-flex items-center gap-1 rounded-xl border border-[#8c7042]/35 bg-[#8c7042]/12 px-2.5 py-1.5 text-xs font-semibold text-[#6e542a] hover:bg-[#8c7042]/20 dark:text-[#e8c47a]"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        Distill to Memory
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const created = onAddDoc({
+                          title: activeChatThread.title,
+                          category: 'lore',
+                          yearTag: `Y${activeChatThread.targetYear}`,
+                          body: exportThreadToMarkdown(activeChatThread),
+                          summary: `Promoted from archived chat (${activeChatThread.messages.length} turns).`,
+                        });
+                        setSelectedDocRef({ kind: 'custom', id: created.id });
+                        setMode('docs');
+                      }}
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#2c2f33]/16 bg-white/80 px-2.5 py-1.5 text-xs font-medium text-[#2c2f33] hover:bg-[#ece3d1] dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+                    >
+                      <FilePlus2 className="h-3.5 w-3.5" />
+                      Save as Doc
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadMarkdown(
+                          activeChatThread.title,
+                          exportThreadToMarkdown(activeChatThread)
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#2c2f33]/16 bg-white/80 px-2.5 py-1.5 text-xs font-medium text-[#2c2f33] hover:bg-[#ece3d1] dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      .md
+                    </button>
+                    {onDeleteChatThread && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteChatThread(activeChatThread.id)}
+                        className="rounded-xl p-1.5 text-rose-700 hover:bg-rose-500/15 dark:text-rose-300"
+                        title="Delete Archived Thread"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+                  <div className="mx-auto max-w-3xl space-y-4">
+                    {activeChatThread.messages.map((m) => (
+                      <div
+                        key={m.id}
+                        className={`rounded-2xl border p-4 ${
+                          m.role === 'user'
+                            ? 'ml-8 border-[#8c7042]/30 bg-[#f2ebdc] dark:border-[#c99f57]/35 dark:bg-[#1b2736]'
+                            : 'mr-4 border-[#2c2f33]/12 bg-white/85 dark:border-slate-700/60 dark:bg-[#151e29]'
+                        }`}
+                      >
+                        <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[#64686c] dark:text-slate-400">
+                          <span>{m.role === 'user' ? 'Creator Prompt' : m.modelLabel || 'Story Desk / Co-Author'}</span>
+                          <span>{new Date(m.at).toLocaleString()}</span>
+                        </div>
+                        <MarkdownArticle content={m.text} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-xs text-[#64686c] dark:text-slate-400">
+                <MessageSquare className="mb-2 h-7 w-7 opacity-40" />
+                <p>Select a previous chat from the left or import external transcripts from ChatGPT, Claude, or Obsidian.</p>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* MODE: STRUCTURED MEMORY VAULT (LIFECYCLE & EXPIRATION) */}
+      {mode === 'memory' && (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2c2f33]/12 bg-[#faf7f0] px-5 py-3 dark:border-slate-700/60 dark:bg-[#16202c]">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-56">
+                <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#787c80]" />
+                <input
+                  type="text"
+                  value={memSearch}
+                  onChange={(e) => setMemSearch(e.target.value)}
+                  placeholder="Search memories…"
+                  className={`${inputCls} pl-8`}
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                {(
+                  [
+                    { id: 'active_all', label: 'All Active' },
+                    { id: 'pinned', label: 'Pinned Canon' },
+                    { id: 'active', label: 'Active' },
+                    { id: 'expiring', label: 'Expiring' },
+                    { id: 'archived', label: 'Archived' },
+                  ] as const
+                ).map((lf) => (
+                  <button
+                    key={lf.id}
+                    type="button"
+                    onClick={() => setMemLifecycleFilter(lf.id)}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                      memLifecycleFilter === lf.id
+                        ? 'bg-[#2c2f33] text-[#f6f3ec] dark:bg-[#c99f57] dark:text-[#141210]'
+                        : 'border border-[#2c2f33]/14 bg-white/75 text-[#4a4e53] hover:bg-[#ece3d1] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                    }`}
+                  >
+                    {lf.label}
+                  </button>
+                ))}
+              </div>
+              <select
+                value={memKindFilter}
+                onChange={(e) => setMemKindFilter(e.target.value as 'all' | MemoryKind)}
+                className="rounded-xl border border-[#2c2f33]/16 bg-white/85 px-2.5 py-1 text-xs dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+              >
+                <option value="all">All Memory Kinds</option>
+                {(Object.keys(MEMORY_KIND_META) as MemoryKind[]).map((k) => (
+                  <option key={k} value={k}>
+                    {MEMORY_KIND_META[k].label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {onSweepExpiredMemories && (
+                <button
+                  type="button"
+                  onClick={onSweepExpiredMemories}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium ${
+                    expiredMemoryCount > 0
+                      ? 'border-amber-500/45 bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                      : 'border-[#2c2f33]/15 bg-white/75 text-[#52575b] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                  }`}
+                >
+                  <Clock className="h-3.5 w-3.5" />
+                  Sweep Expired ({expiredMemoryCount})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  downloadMarkdown(
+                    `${worldTitle}-memory-vault`,
+                    exportMemoryVaultToMarkdown(memoryEntries, worldTitle)
+                  )
+                }
+                className="inline-flex items-center gap-1 rounded-xl border border-[#2c2f33]/15 bg-white/75 px-2.5 py-1.5 text-xs font-medium text-[#2c2f33] hover:bg-[#ece3d1] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export .md
+              </button>
+              {onAddMemoryEntry && (
+                <button
+                  type="button"
+                  onClick={() => setNewMemOpen((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#2c2f33] px-3 py-1.5 text-xs font-semibold text-[#faf7f0] dark:bg-[#c99f57] dark:text-[#141210]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  New Memory
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-5 space-y-4">
+            {newMemOpen && (
+              <div className="mx-auto max-w-4xl rounded-2xl border border-[#8c7042]/35 bg-[#faf7f0] p-4 space-y-3 dark:border-[#c99f57]/40 dark:bg-[#16202c]">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#7b6137] dark:text-[#e8c47a]">
+                    Record New World Memory Entry
+                  </span>
+                  <button type="button" onClick={() => setNewMemOpen(false)}>
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                  <input
+                    type="text"
+                    value={newMemTitle}
+                    onChange={(e) => setNewMemTitle(e.target.value)}
+                    placeholder="Memory title (e.g. Dardanelles Treaty Clause)…"
+                    className={inputCls}
+                  />
+                  <select
+                    value={newMemKind}
+                    onChange={(e) => setNewMemKind(e.target.value as MemoryKind)}
+                    className={inputCls}
+                  >
+                    {(Object.keys(MEMORY_KIND_META) as MemoryKind[]).map((k) => (
+                      <option key={k} value={k}>
+                        {MEMORY_KIND_META[k].label}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex gap-2">
+                    <select
+                      value={newMemLifecycle}
+                      onChange={(e) => setNewMemLifecycle(e.target.value as MemoryLifecycle)}
+                      className={inputCls}
+                    >
+                      <option value="pinned">Pinned Canon (Permanent)</option>
+                      <option value="active">Active Memory</option>
+                      <option value="expiring">Expiring Scratchpad</option>
+                    </select>
+                    {newMemLifecycle === 'expiring' && (
+                      <input
+                        type="number"
+                        min={1}
+                        max={365}
+                        value={newMemExpiryDays}
+                        onChange={(e) => setNewMemExpiryDays(Number(e.target.value))}
+                        className="w-20 rounded-xl border border-[#2c2f33]/16 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+                        title="Days until auto-archive"
+                      />
+                    )}
+                  </div>
+                </div>
+                <textarea
+                  rows={3}
+                  value={newMemBody}
+                  onChange={(e) => setNewMemBody(e.target.value)}
+                  placeholder="Write concise canon facts, character arcs, treaties, or unresolved questions injected into Map Chat…"
+                  className={inputCls}
+                />
+                <div className="flex items-center justify-between gap-2">
+                  <input
+                    type="text"
+                    value={newMemTags}
+                    onChange={(e) => setNewMemTags(e.target.value)}
+                    placeholder="Optional comma-separated tags (e.g. thrace, navy, y124)…"
+                    className={`${inputCls} max-w-md`}
+                  />
+                  <button
+                    type="button"
+                    disabled={!newMemTitle.trim() || !newMemBody.trim()}
+                    onClick={handleCreateMemory}
+                    className="rounded-xl bg-[#2c2f33] px-4 py-1.5 text-xs font-semibold text-[#faf7f0] disabled:opacity-40 dark:bg-[#c99f57] dark:text-[#141210]"
+                  >
+                    Save Memory
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="mx-auto grid max-w-5xl grid-cols-1 md:grid-cols-2 gap-3">
+              {filteredMemories.length === 0 ? (
+                <div className="col-span-full rounded-2xl border border-dashed border-[#2c2f33]/18 p-8 text-center text-xs text-[#64686c] dark:border-slate-700 dark:text-slate-400">
+                  No memories match this filter yet. Pin memories directly from Map Chat replies, distill previous chats, or click <strong>+ New Memory</strong>!
+                </div>
+              ) : (
+                filteredMemories.map((entry) => {
+                  const kMeta = MEMORY_KIND_META[entry.kind];
+                  const expired = isMemoryExpired(entry);
+                  return (
+                    <div
+                      key={entry.id}
+                      className={`flex flex-col justify-between rounded-2xl border p-4 ${
+                        entry.lifecycle === 'pinned'
+                          ? 'border-[#8c7042]/45 bg-[#faf7f0] dark:border-[#c99f57]/45 dark:bg-[#192433]'
+                          : entry.lifecycle === 'archived'
+                            ? 'border-[#2c2f33]/10 bg-[#f1ebde]/60 opacity-75 dark:border-slate-800 dark:bg-[#121923]'
+                            : 'border-[#2c2f33]/14 bg-white/85 dark:border-slate-700/60 dark:bg-[#16202c]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white"
+                              style={{ backgroundColor: kMeta.color }}
+                            >
+                              {kMeta.short}
+                            </span>
+                            <span className="rounded-full bg-[#2c2f33]/10 px-2 py-0.5 text-[10px] font-semibold text-[#4a4e53] dark:bg-slate-700 dark:text-slate-200">
+                              {MEMORY_LIFECYCLE_META[entry.lifecycle].label}
+                            </span>
+                            {expired && (
+                              <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                                Expired
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {onUpdateMemoryEntry && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdateMemoryEntry(entry.id, {
+                                      lifecycle: entry.lifecycle === 'pinned' ? 'active' : 'pinned',
+                                      expiresAt: undefined,
+                                    })
+                                  }
+                                  title={entry.lifecycle === 'pinned' ? 'Unpin to Active' : 'Pin as Permanent Canon'}
+                                  className={`rounded-lg p-1 ${
+                                    entry.lifecycle === 'pinned'
+                                      ? 'text-[#8c7042] dark:text-[#e8c47a]'
+                                      : 'text-[#64686c] hover:bg-black/10 dark:text-slate-400'
+                                  }`}
+                                >
+                                  <Pin className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdateMemoryEntry(entry.id, {
+                                      lifecycle: entry.lifecycle === 'archived' ? 'active' : 'archived',
+                                    })
+                                  }
+                                  title={entry.lifecycle === 'archived' ? 'Restore to Active' : 'Archive (exclude from live chat context)'}
+                                  className="rounded-lg p-1 text-[#64686c] hover:bg-black/10 dark:text-slate-400"
+                                >
+                                  <Archive className="h-3.5 w-3.5" />
+                                </button>
+                              </>
+                            )}
+                            {onDeleteMemoryEntry && (
+                              <button
+                                type="button"
+                                onClick={() => onDeleteMemoryEntry(entry.id)}
+                                className="rounded-lg p-1 text-rose-700 hover:bg-rose-500/15 dark:text-rose-300"
+                                title="Delete Memory"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <h3 className="mt-2 text-xs font-semibold text-[#1f2226] dark:text-slate-100">
+                          {entry.title}
+                        </h3>
+                        <p className="mt-1 text-xs leading-relaxed text-[#4a4e53] dark:text-slate-300 whitespace-pre-wrap">
+                          {entry.body}
+                        </p>
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#2c2f33]/10 pt-2 text-[10px] text-[#64686c] dark:border-slate-700/50 dark:text-slate-400">
+                        <div className="flex flex-wrap gap-1">
+                          {(entry.tags || []).map((tg) => (
+                            <span
+                              key={tg}
+                              className="rounded bg-[#2c2f33]/8 px-1.5 py-0.5 font-mono dark:bg-slate-800"
+                            >
+                              #{tg}
+                            </span>
+                          ))}
+                        </div>
+                        {entry.expiresAt && (
+                          <span>Expires {new Date(entry.expiresAt).toLocaleDateString()}</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* UNIVERSAL IMPORT / EXPORT HUB MODAL */}
+      {ioModalOpen && (
+        <div
+          className="fixed inset-0 z-[75] flex items-center justify-center bg-black/55 backdrop-blur-sm p-4"
+          onClick={() => setIoModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-2xl rounded-2xl border border-[#2c2f33]/18 bg-[#faf7f0] text-[#232629] shadow-2xl overflow-hidden dark:border-slate-700 dark:bg-[#131b26] dark:text-slate-100"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#2c2f33]/12 bg-[#efeae0] px-5 py-3.5 dark:border-slate-700/60 dark:bg-[#182330]">
+              <div>
+                <h3 className="font-display text-sm font-semibold">
+                  Universal Knowledge Import &amp; Export Hub
+                </h3>
+                <p className="text-[11px] text-[#5e6266] dark:text-slate-400">
+                  Import ChatGPT or Claude JSON exports, Obsidian Markdown notes, raw transcripts, or export a full portable World Knowledge Pack.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIoModalOpen(false)}
+                className="rounded-xl p-1.5 hover:bg-black/10 dark:hover:bg-white/10"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {ioFlash && (
+                <div className="flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/12 px-3 py-2 text-xs font-medium text-emerald-800 dark:text-emerald-200">
+                  <Check className="h-4 w-4" />
+                  {ioFlash}
+                </div>
+              )}
+
+              {/* Export Row */}
+              <div className="rounded-xl border border-[#2c2f33]/12 bg-white/75 p-3.5 dark:border-slate-700/60 dark:bg-[#17212e]">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#7b6137] dark:text-[#e8c47a] mb-2">
+                  Export Portable Archives
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const json = exportKnowledgeBundleJson({
+                        worldTitle,
+                        docs: customDocs,
+                        threads: chatThreads,
+                        memories: memoryEntries,
+                      });
+                      downloadFile(
+                        `${worldTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-knowledge-pack.json`,
+                        json,
+                        'application/json'
+                      );
+                      setIoFlash('Exported full Atlas Knowledge Pack (.json)');
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#2c2f33] px-3 py-1.5 text-xs font-semibold text-[#faf7f0] dark:bg-[#c99f57] dark:text-[#141210]"
+                  >
+                    <FileJson className="h-3.5 w-3.5" />
+                    Full Knowledge Pack (.json)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      downloadMarkdown(
+                        `${worldTitle}-memory-vault`,
+                        exportMemoryVaultToMarkdown(memoryEntries, worldTitle)
+                      );
+                      setIoFlash('Exported Obsidian-ready Memory Vault (.md)');
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#2c2f33]/16 bg-white px-3 py-1.5 text-xs font-medium text-[#2c2f33] hover:bg-[#ece3d1] dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Memory Vault (.md)
+                  </button>
+                </div>
+              </div>
+
+              {/* Import Area */}
+              <div className="rounded-xl border border-[#2c2f33]/12 bg-white/75 p-3.5 space-y-2.5 dark:border-slate-700/60 dark:bg-[#17212e]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#7b6137] dark:text-[#e8c47a]">
+                    Import From External Tools
+                  </span>
+                  <input
+                    ref={universalFileRef}
+                    type="file"
+                    accept=".json,.md,.markdown,.txt"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!f) return;
+                      setIoFileName(f.name);
+                      f.text().then((txt) => setIoPasteText(txt));
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => universalFileRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#8c7042]/40 bg-[#8c7042]/12 px-3 py-1 text-xs font-semibold text-[#6e542a] hover:bg-[#8c7042]/20 dark:text-[#e8c47a]"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    Choose .json / .md / .txt File
+                  </button>
+                </div>
+
+                <textarea
+                  rows={6}
+                  value={ioPasteText}
+                  onChange={(e) => setIoPasteText(e.target.value)}
+                  placeholder="Paste ChatGPT conversations.json, Claude export JSON, Obsidian Markdown (with --- frontmatter), Atlas Knowledge Pack JSON, or a raw User: / Assistant: transcript…"
+                  className={`${inputCls} font-mono text-[11px]`}
+                />
+
+                {ioPreview && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#8c7042]/30 bg-[#8c7042]/10 px-3 py-2 text-xs dark:border-[#c99f57]/35 dark:bg-[#c99f57]/12">
+                    <div>
+                      <span className="font-semibold">Detected:</span>{' '}
+                      {ioPreview.summary.replace(/^Detected:\s*/i, '')}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleConfirmExternalImport}
+                      className="rounded-xl bg-[#2c2f33] px-3.5 py-1.5 text-xs font-semibold text-[#faf7f0] dark:bg-[#c99f57] dark:text-[#141210]"
+                    >
+                      Import Into World
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}

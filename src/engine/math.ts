@@ -104,13 +104,39 @@ export function parseNumericStrength(u: MilitaryUnit): number {
     return u.numericStrength;
   }
   const raw = (u.strength || '').trim();
-  const match = raw.match(/(\d+(?:\.\d+)?)\s*(k|m)?/i);
-  if (!match) return 10; // default nominal 10k division equivalent
-  const val = parseFloat(match[1]);
-  const unit = (match[2] || '').toLowerCase();
-  if (unit === 'm') return val * 1000;
-  if (unit === 'k') return val;
-  return val > 500 ? val / 1000 : val;
+  if (!raw) return 10;
+
+  // Prefer explicit personnel counts with k/m suffixes anywhere in the label (e.g. "HQ · 155k theatre" or "12.5k")
+  const kmMatch = raw.match(/(\d+(?:,\d{3})*(?:\.\d+)?)\s*(k|m)\b/i);
+  if (kmMatch) {
+    const val = parseFloat(kmMatch[1].replace(/,/g, ''));
+    const suffix = kmMatch[2].toLowerCase();
+    return suffix === 'm' ? val * 1000 : val;
+  }
+
+  // Naval/air hull tallies (e.g., "3 CV · 4 CA · 12 DD" or "45 fast hulls" or "6-10 fast craft")
+  if (/\b(cv|bb|ca|cl|dd|ss|ff|corvette|hull|hulls|craft|ship|ships|vessel|vessels|sub|subs|sqn|wing|wings|airframe|plane|planes)\b/i.test(raw)) {
+    const hullNums = Array.from(raw.matchAll(/(\d+(?:\.\d+)?)\s*(?:[–-]\s*(\d+(?:\.\d+)?))?\s*(cv|bb|ca|cl|dd|ss|ff|hull|hulls|craft|ship|ships|vessel|vessels|sub|subs|plane|planes|airframe)?/gi));
+    let score = 0;
+    for (const m of hullNums) {
+      const n = m[2] ? (parseFloat(m[1]) + parseFloat(m[2])) / 2 : parseFloat(m[1]);
+      const cls = (m[3] || '').toLowerCase();
+      if (cls === 'cv' || cls === 'bb') score += n * 2.4;
+      else if (cls === 'ca' || cls === 'cl') score += n * 1.1;
+      else if (cls === 'dd' || cls === 'ss' || cls === 'ff' || cls === 'sub' || cls === 'subs') score += n * 0.45;
+      else if (cls === 'plane' || cls === 'planes' || cls === 'airframe') score += n * 0.06;
+      else score += n * 0.25;
+    }
+    if (score > 0) return Math.max(0.5, Number(score.toFixed(1)));
+  }
+
+  // Comma-formatted or range personnel numbers (e.g. "8,500", "600–1,500", "14,500 fighters")
+  const numMatch = raw.match(/(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(?:\s*[–-]\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?))?/);
+  if (!numMatch) return 10; // default nominal 10k division equivalent
+  const a = parseFloat(numMatch[1].replace(/,/g, ''));
+  const b = numMatch[2] ? parseFloat(numMatch[2].replace(/,/g, '')) : a;
+  const val = (a + b) / 2;
+  return val >= 200 ? Number((val / 1000).toFixed(2)) : val;
 }
 
 export interface GroupSummary {

@@ -3,13 +3,16 @@ import {
   ArrowLeft,
   Bot,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   Circle,
   Compass,
   Crosshair,
   Eye,
   EyeOff,
   Flag,
+  ListChecks,
   Loader2,
   PanelRightClose,
   PanelRightOpen,
@@ -22,8 +25,10 @@ import {
   Sparkles,
   Swords,
   Trash2,
+  Undo2,
   Upload,
   Users,
+  Wrench,
 } from 'lucide-react';
 import {
   createInitialLayers,
@@ -33,6 +38,11 @@ import {
 } from '../../data/seedWorld';
 import type { RuntimeConfig } from '../../engine/config';
 import { buildCompactWorldContext, queryAiKernel } from '../../engine/kernel';
+import {
+  BUILTIN_RULEPACK_PRESETS,
+  COMBAT_ALGORITHM_META,
+  resolveEffectiveRulebook,
+} from '../../engine/registry';
 import { buildScenarioAgeSlice } from '../../engine/scenarios';
 import {
   buildDeterministicAdjudication,
@@ -58,7 +68,9 @@ import type {
   ScenarioPhase,
   ScenarioPlayMode,
   SelectionTarget,
+  TerrainArtPatch,
   WargameScenario,
+  WorldRulebookConfig,
   WorldState,
 } from '../../types/world';
 import { makeId } from '../../utils/geo';
@@ -69,6 +81,9 @@ import {
 } from '../map/SituationMapCanvas';
 
 const SCENARIO_STYLE_ORDER: MapStyleId[] = [
+  'imperial',
+  'warroom',
+  'satellite_ops',
   'maritime',
   'pastel_relief',
   'biome',
@@ -85,9 +100,12 @@ interface ScenarioPlayerProps {
   darkMode?: boolean;
   runtimeConfig?: RuntimeConfig;
   cacheEpoch?: number;
+  rulebook?: WorldRulebookConfig;
+  terrainPatches?: TerrainArtPatch[];
   onChangeMapStyle: (style: MapStyleId) => void;
   onExit: () => void;
   onOpenOmnibar: () => void;
+  onOpenUnderTheHood?: (focusParamKey?: string) => void;
   onAddScenario: (scenario: Omit<WargameScenario, 'id' | 'updatedAt'>) => WargameScenario;
   onUpdateScenario: (id: string, patch: Partial<WargameScenario>) => void;
   onDeleteScenario: (id: string) => void;
@@ -145,6 +163,13 @@ const THEATER_PRESETS: {
 
 const ALL_FACTIONS: FactionId[] = ['compact', 'turkey', 'greece', 'spain', 'france', 'other'];
 
+interface PlannedMoveOrder {
+  unitId: string;
+  label: string;
+  from: LonLat;
+  to: LonLat;
+}
+
 export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
   world,
   activeAge,
@@ -153,9 +178,12 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
   darkMode = false,
   runtimeConfig,
   cacheEpoch,
+  rulebook,
+  terrainPatches,
   onChangeMapStyle,
   onExit,
   onOpenOmnibar,
+  onOpenUnderTheHood,
   onAddScenario,
   onUpdateScenario,
   onDeleteScenario,
@@ -182,6 +210,13 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
   const [refereeError, setRefereeError] = useState<string | null>(null);
   const [clickToMove, setClickToMove] = useState(false);
   const [autoPlayAi, setAutoPlayAi] = useState(true);
+
+  // Tabletop Overhaul state: Undo history, Orders Planning mode, OOB Dock & CalcTrace Inspector
+  const [historyStack, setHistoryStack] = useState<ScenarioGameState[]>([]);
+  const [planningMode, setPlanningMode] = useState(false);
+  const [plannedMoves, setPlannedMoves] = useState<PlannedMoveOrder[]>([]);
+  const [oobOpen, setOobOpen] = useState(true);
+  const [showCalcTrace, setShowCalcTrace] = useState(true);
 
   // Composer state
   const [newName, setNewName] = useState('');
@@ -235,12 +270,29 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
     return projectSliceWithGameState(baseSliceResult.slicedAge, gameState);
   }, [baseSliceResult.slicedAge, gameState]);
 
+  const effectiveRulebook = useMemo(
+    () =>
+      resolveEffectiveRulebook(
+        rulebook || world.rulebook,
+        scenario?.ruleOverrides,
+        scenario?.scriptedTriggers
+      ),
+    [rulebook, world.rulebook, scenario?.ruleOverrides, scenario?.scriptedTriggers]
+  );
+
+  const effectiveTerrainPatches = useMemo(
+    () => terrainPatches ?? world.terrainPatches ?? [],
+    [terrainPatches, world.terrainPatches]
+  );
+
   // Auto-frame the theater whenever the active scenario switches
   useEffect(() => {
     if (!scenario) return;
     setSelection(null);
     setAttackTargetId(null);
     setMatchBanner(null);
+    setHistoryStack([]);
+    setPlannedMoves([]);
     const timer = window.setTimeout(() => {
       mapRef.current?.flyTo(
         scenario.defaultView.lon,
@@ -271,8 +323,16 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
     aiLoopGuardRef.current = turnKey;
     const timer = window.setTimeout(() => {
       const aiFaction = gameState.activeFaction;
-      const res = runAiFactionTurn(gameState, scenario, targetAge, aiFaction);
-      updateGameState(res.state);
+      const res = runAiFactionTurn(
+        gameState,
+        scenario,
+        targetAge,
+        aiFaction,
+        world.localPlans,
+        effectiveRulebook,
+        effectiveTerrainPatches
+      );
+      updateGameState(res.state, true);
       setAttackTargetId(null);
       flashBanner(
         `AI (${FACTION_LABELS[aiFaction] || aiFaction}) took ${res.actionsTaken.length} action${res.actionsTaken.length === 1 ? '' : 's'}. Now ${FACTION_LABELS[res.state.activeFaction] || res.state.activeFaction}'s turn.`
@@ -281,8 +341,11 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
     return () => window.clearTimeout(timer);
   }, [autoPlayAi, isAiTurn, scenario?.id, gameState?.roundNumber, gameState?.activeFaction, gameState?.winner]);
 
-  const updateGameState = (next: ScenarioGameState) => {
+  const updateGameState = (next: ScenarioGameState, recordUndo = false) => {
     if (!scenario) return;
+    if (recordUndo && gameState) {
+      setHistoryStack((prev) => [...prev.slice(-24), gameState]);
+    }
     onUpdateScenario(scenario.id, {
       gameState: next,
       turnNumber: next.roundNumber,
@@ -298,13 +361,25 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
     });
   };
 
+  const handleUndoStep = () => {
+    if (!scenario || historyStack.length === 0) return;
+    const prev = historyStack[historyStack.length - 1];
+    setHistoryStack((s) => s.slice(0, -1));
+    setPlannedMoves([]);
+    setAttackTargetId(null);
+    updateGameState(prev, false);
+    flashBanner(`Rewound to Round ${prev.roundNumber} (${FACTION_LABELS[prev.activeFaction] || prev.activeFaction}).`);
+  };
+
   const handleStartMatch = (mode: ScenarioPlayMode, humanSide?: FactionId) => {
     if (!scenario) return;
     const baseState = initMatchState(scenario, targetAge, {
       mode,
       humanFactions: mode === 'vs_ai' && humanSide ? [humanSide] : undefined,
     });
-    updateGameState(baseState);
+    setHistoryStack([]);
+    setPlannedMoves([]);
+    updateGameState(baseState, false);
     setSelection(null);
     setAttackTargetId(null);
     setTrayTab('play');
@@ -324,7 +399,9 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
       humanFactions: gameState.humanFactions,
       targetScore: gameState.targetScore,
     });
-    updateGameState(fresh);
+    setHistoryStack([]);
+    setPlannedMoves([]);
+    updateGameState(fresh, false);
     setSelection(null);
     setAttackTargetId(null);
     flashBanner('Match reset to initial deployment.');
@@ -345,18 +422,72 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
       onMoveUnit(unitId, lon, lat);
       return;
     }
-    const res = moveUnitAction(gameState, scenario, targetAge, unitId, lon, lat, true);
+    if (planningMode) {
+      const unit = targetAge.units.find((u) => u.id === unitId);
+      const st = gameState.unitStates[unitId];
+      if (!unit || !st || unit.side !== gameState.activeFaction) {
+        flashBanner(`Select a ${FACTION_LABELS[gameState.activeFaction] || gameState.activeFaction} unit to plan orders.`);
+        return;
+      }
+      setPlannedMoves((prev) => [
+        ...prev.filter((o) => o.unitId !== unitId),
+        { unitId, label: unit.label, from: [st.lon, st.lat], to: [lon, lat] },
+      ]);
+      flashBanner(`Queued movement order for ${unit.label}. Click Execute Orders when ready.`);
+      return;
+    }
+    const res = moveUnitAction(
+      gameState,
+      scenario,
+      targetAge,
+      unitId,
+      lon,
+      lat,
+      true,
+      effectiveRulebook,
+      effectiveTerrainPatches
+    );
     if (res.error) {
       flashBanner(res.error);
       return;
     }
-    updateGameState(res.state);
+    updateGameState(res.state, true);
     if (res.event) flashBanner(res.event.summary);
+  };
+
+  const handleExecutePlannedOrders = () => {
+    if (!scenario || !gameState || plannedMoves.length === 0) return;
+    let cur = gameState;
+    let executed = 0;
+    for (const order of plannedMoves) {
+      const res = moveUnitAction(
+        cur,
+        scenario,
+        targetAge,
+        order.unitId,
+        order.to[0],
+        order.to[1],
+        true,
+        effectiveRulebook,
+        effectiveTerrainPatches
+      );
+      if (!res.error) {
+        cur = res.state;
+        executed++;
+      }
+    }
+    setPlannedMoves([]);
+    if (executed > 0) {
+      updateGameState(cur, true);
+      flashBanner(`Executed ${executed} planned movement order${executed === 1 ? '' : 's'}.`);
+    } else {
+      flashBanner('No planned orders could be executed (check range/domain).');
+    }
   };
 
   const handleMapClickMove = (lon: number, lat: number) => {
     if (
-      clickToMove &&
+      (clickToMove || planningMode) &&
       isTurnPlayActive &&
       gameState &&
       selection?.kind === 'unit'
@@ -393,12 +524,22 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
 
   const handleAttack = () => {
     if (!scenario || !gameState || selection?.kind !== 'unit' || !attackTargetId) return;
-    const res = resolveCombatAction(gameState, scenario, targetAge, selection.id, attackTargetId, true);
+    const res = resolveCombatAction(
+      gameState,
+      scenario,
+      targetAge,
+      selection.id,
+      attackTargetId,
+      true,
+      world.localPlans,
+      effectiveRulebook,
+      effectiveTerrainPatches
+    );
     if (res.error) {
       flashBanner(res.error);
       return;
     }
-    updateGameState(res.state);
+    updateGameState(res.state, true);
     setAttackTargetId(null);
     if (res.event) flashBanner(res.event.summary);
   };
@@ -410,15 +551,23 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
       flashBanner(res.error);
       return;
     }
-    updateGameState(res.state);
+    updateGameState(res.state, true);
     const u = targetAge.units.find((x) => x.id === selection.id);
     flashBanner(`${u?.label || 'Unit'} dug in (+25% defense).`);
   };
 
   const handleEndTurn = () => {
     if (!scenario || !gameState || gameState.winner) return;
-    const afterEnd = endFactionTurn(gameState, scenario, targetAge);
-    updateGameState(afterEnd);
+    setPlannedMoves([]);
+    const afterEnd = endFactionTurn(
+      gameState,
+      scenario,
+      targetAge,
+      world.localPlans,
+      effectiveRulebook,
+      effectiveTerrainPatches
+    );
+    updateGameState(afterEnd, true);
     setAttackTargetId(null);
     if (afterEnd.winner) {
       flashBanner(`Victory: ${FACTION_LABELS[afterEnd.winner] || afterEnd.winner}!`);
@@ -432,8 +581,16 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
   const handleRunAiTurn = () => {
     if (!scenario || !gameState || gameState.winner) return;
     const aiFaction = gameState.activeFaction;
-    const res = runAiFactionTurn(gameState, scenario, targetAge, aiFaction);
-    updateGameState(res.state);
+    const res = runAiFactionTurn(
+      gameState,
+      scenario,
+      targetAge,
+      aiFaction,
+      world.localPlans,
+      effectiveRulebook,
+      effectiveTerrainPatches
+    );
+    updateGameState(res.state, true);
     setAttackTargetId(null);
     flashBanner(
       `AI (${FACTION_LABELS[aiFaction] || aiFaction}) took ${res.actionsTaken.length} action${res.actionsTaken.length === 1 ? '' : 's'}. Now ${FACTION_LABELS[res.state.activeFaction] || res.state.activeFaction}'s turn.`
@@ -611,20 +768,77 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
       .filter((u) => u.side !== selectedUnit.side)
       .map((u) => ({
         unit: u,
-        preview: previewCombat(gameState, targetAge, selectedUnit.id, u.id),
+        preview: previewCombat(
+          gameState,
+          targetAge,
+          selectedUnit.id,
+          u.id,
+          world.localPlans,
+          effectiveRulebook,
+          effectiveTerrainPatches
+        ),
       }))
       .filter((x) => x.preview && x.preview.inRange);
-  }, [gameState, selectedUnit, selectedSimUnit, displayedAge.units, targetAge]);
+  }, [
+    gameState,
+    selectedUnit,
+    selectedSimUnit,
+    displayedAge.units,
+    targetAge,
+    world.localPlans,
+    effectiveRulebook,
+    effectiveTerrainPatches,
+  ]);
 
   const activeCombatPreview = useMemo(() => {
     if (!gameState || !selectedUnit || !attackTargetId) return null;
-    return previewCombat(gameState, targetAge, selectedUnit.id, attackTargetId);
-  }, [gameState, selectedUnit, attackTargetId, targetAge]);
+    return previewCombat(
+      gameState,
+      targetAge,
+      selectedUnit.id,
+      attackTargetId,
+      world.localPlans,
+      effectiveRulebook,
+      effectiveTerrainPatches
+    );
+  }, [
+    gameState,
+    selectedUnit,
+    attackTargetId,
+    targetAge,
+    world.localPlans,
+    effectiveRulebook,
+    effectiveTerrainPatches,
+  ]);
 
   const attackTargetUnit = useMemo(() => {
     if (!attackTargetId) return null;
     return displayedAge.units.find((u) => u.id === attackTargetId) || null;
   }, [attackTargetId, displayedAge.units]);
+
+  // Active faction units for Bottom Order-of-Battle (OOB) Tactical Roster Dock
+  const activeFactionRoster = useMemo(() => {
+    if (!gameState) return displayedAge.units.slice(0, 18).map((u) => ({ unit: u, sim: null }));
+    const fac = gameState.mode === 'gm' ? null : gameState.activeFaction;
+    return displayedAge.units
+      .filter((u) => (!fac || u.side === fac) && !gameState.unitStates[u.id]?.destroyed)
+      .map((u) => ({ unit: u, sim: gameState.unitStates[u.id] || null }))
+      .sort((a, b) => (b.sim?.ap ?? 0) - (a.sim?.ap ?? 0));
+  }, [displayedAge.units, gameState]);
+
+  const handleSelectNextReadyUnit = () => {
+    const ready = activeFactionRoster.filter((r) => !r.sim || r.sim.ap > 0.1 || !r.sim.hasAttacked);
+    if (ready.length === 0) return;
+    const curIdx =
+      selection?.kind === 'unit' ? ready.findIndex((r) => r.unit.id === selection.id) : -1;
+    const next = ready[(curIdx + 1) % ready.length];
+    if (!next) return;
+    setSelection({ kind: 'unit', id: next.unit.id });
+    setAttackTargetId(null);
+    const lon = next.sim?.lon ?? next.unit.lon;
+    const lat = next.sim?.lat ?? next.unit.lat;
+    mapRef.current?.flyTo(lon, lat, Math.max(4.0, scenario?.defaultView.zoom || 4.5));
+  };
 
   const wargameOverlay: WargameOverlayData | null = useMemo(() => {
     if (!scenario) return null;
@@ -639,8 +853,8 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
     let moveRing: WargameOverlayData['moveRing'] = null;
     let attackRing: WargameOverlayData['attackRing'] = null;
     if (isTurnPlayActive && gameState && selectedUnit && selectedSimUnit) {
-      const doc = getUnitDoctrine(selectedUnit.type);
-      const moveKm = getUnitMoveRangeKm(selectedUnit, selectedSimUnit);
+      const doc = getUnitDoctrine(selectedUnit.type, effectiveRulebook);
+      const moveKm = getUnitMoveRangeKm(selectedUnit, selectedSimUnit, targetAge, effectiveRulebook);
       if (selectedUnit.side === gameState.activeFaction && moveKm > 0) {
         moveRing = { lon: selectedSimUnit.lon, lat: selectedSimUnit.lat, radiusKm: moveKm };
       }
@@ -649,7 +863,7 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
       }
     }
 
-    const actionVectors = (gameState?.events || [])
+    const recentVectors = (gameState?.events || [])
       .slice(-8)
       .filter((e) => (e.kind === 'move' || e.kind === 'combat') && e.from && e.to)
       .map((e) => ({
@@ -658,8 +872,29 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
         kind: e.kind as 'move' | 'combat',
       }));
 
-    return { objectives, moveRing, attackRing, actionVectors };
-  }, [scenario, gameState, isTurnPlayActive, selectedUnit, selectedSimUnit]);
+    const plannedVectors = plannedMoves.map((pm) => ({
+      from: pm.from,
+      to: pm.to,
+      kind: 'move' as const,
+      color: '#e0b86b',
+    }));
+
+    return {
+      objectives,
+      moveRing,
+      attackRing,
+      actionVectors: [...recentVectors, ...plannedVectors],
+    };
+  }, [
+    scenario,
+    gameState,
+    isTurnPlayActive,
+    selectedUnit,
+    selectedSimUnit,
+    effectiveRulebook,
+    targetAge,
+    plannedMoves,
+  ]);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#eae5dc] dark:bg-[#11161d]">
@@ -672,8 +907,9 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
         darkMode={darkMode}
         scenarioBounds={scenario?.bounds || null}
         wargameOverlay={wargameOverlay}
+        terrainPatches={effectiveTerrainPatches}
         onUnitMoveEnd={isTurnPlayActive ? handleSimUnitDrop : undefined}
-        onMapClick={clickToMove && isTurnPlayActive ? handleMapClickMove : undefined}
+        onMapClick={(clickToMove || planningMode) && isTurnPlayActive ? handleMapClickMove : undefined}
         runtimeConfig={runtimeConfig}
         cacheEpoch={cacheEpoch}
         proposals={[]}
@@ -710,8 +946,8 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
 
       {/* Top Floating Focused Wargame HUD */}
       <div className="pointer-events-none absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2">
-        {/* Left: Exit + Scenario Picker + Turn/Phase Stepper */}
-        <div className="pointer-events-auto glass-panel flex items-center gap-2 rounded-2xl px-2.5 py-1.5 text-xs">
+        {/* Left: Exit + Scenario Picker + Turn/Phase Stepper + Undo + Plan Mode */}
+        <div className="pointer-events-auto glass-panel flex flex-wrap items-center gap-2 rounded-2xl px-2.5 py-1.5 text-xs">
           <button
             type="button"
             onClick={onExit}
@@ -726,7 +962,7 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
           <select
             value={scenario?.id || ''}
             onChange={(e) => setActiveId(e.target.value)}
-            className="max-w-[215px] rounded-xl bg-transparent px-1.5 py-1 font-display text-sm font-semibold text-[#24272b] focus:outline-none cursor-pointer"
+            className="max-w-[205px] rounded-xl bg-transparent px-1.5 py-1 font-display text-sm font-semibold text-[#24272b] focus:outline-none cursor-pointer"
           >
             {scenarios.map((sc) => (
               <option key={sc.id} value={sc.id}>
@@ -749,6 +985,46 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
                   <span>{FACTION_LABELS[gameState.activeFaction] || gameState.activeFaction}</span>
                   {isAiTurn && <Bot className="h-3 w-3" />}
                 </span>
+
+                {/* Instant vs Orders Planning Mode Toggle */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPlanningMode((v) => !v);
+                    if (planningMode) setPlannedMoves([]);
+                  }}
+                  title="Queue movement orders for multiple units before executing them together"
+                  className={`flex items-center gap-1 rounded-xl border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                    planningMode
+                      ? 'border-[#8c7042] bg-[#8c7042]/18 text-[#6e542a] dark:text-[#e8c47a]'
+                      : 'border-[#2c2f33]/14 bg-white/60 text-[#555a5e] hover:text-[#232629] dark:border-slate-600 dark:bg-slate-800/70 dark:text-slate-300'
+                  }`}
+                >
+                  <ListChecks className="h-3.5 w-3.5" />
+                  <span>{planningMode ? 'Plan Orders' : 'Instant'}</span>
+                </button>
+
+                {plannedMoves.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleExecutePlannedOrders}
+                    className="flex items-center gap-1 rounded-xl bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 whitespace-nowrap"
+                  >
+                    <Play className="h-3 w-3" />
+                    Execute ({plannedMoves.length})
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={historyStack.length === 0}
+                  onClick={handleUndoStep}
+                  title="Undo last wargame action or round"
+                  className="rounded-xl border border-[#2c2f33]/14 p-1 text-[#555a5e] hover:text-[#232629] disabled:opacity-35 dark:border-slate-600 dark:text-slate-300"
+                >
+                  <Undo2 className="h-3.5 w-3.5" />
+                </button>
+
                 {isAiTurn ? (
                   <button
                     type="button"
@@ -811,8 +1087,46 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
           )}
         </div>
 
-        {/* Right: Fog of War Seat + Measure + Map Style + Tray Toggle */}
-        <div className="pointer-events-auto glass-panel flex items-center gap-1.5 rounded-2xl px-2 py-1.5 text-xs">
+        {/* Right: Open Rulebook + Fog of War Seat + OOB Dock Toggle + Measure + Map Style + Tray Toggle */}
+        <div className="pointer-events-auto glass-panel flex flex-wrap items-center gap-1.5 rounded-2xl px-2 py-1.5 text-xs">
+          {onOpenUnderTheHood && (
+            <button
+              type="button"
+              onClick={() => onOpenUnderTheHood()}
+              title="Open Under-the-Hood Rulebook — tweak combat formulas, constants, unit doctrines, terrain mods & IF-THEN rules live"
+              className="flex items-center gap-1.5 rounded-xl border border-[#8c7042]/40 bg-[#8c7042]/14 px-2.5 py-1 text-[11px] font-semibold text-[#6e542a] hover:bg-[#8c7042]/24 dark:text-[#e8c47a]"
+            >
+              <Wrench className="h-3.5 w-3.5" />
+              <span>Rules: {COMBAT_ALGORITHM_META[effectiveRulebook.combatAlgorithm].short}</span>
+            </button>
+          )}
+
+          {scenario && (
+            <select
+              value=""
+              onChange={(e) => {
+                const preset = BUILTIN_RULEPACK_PRESETS.find((p) => p.id === e.target.value);
+                if (!preset) return;
+                onUpdateScenario(scenario.id, {
+                  ruleOverrides: {
+                    ...(scenario.ruleOverrides || {}),
+                    ...preset.config,
+                  },
+                });
+                flashBanner(`Scenario rulepack switched to "${preset.name}".`);
+              }}
+              title="Quick-equip a Scenario Rulepack Preset"
+              className="rounded-xl bg-[#2c2f33]/6 px-2 py-1 text-[11px] font-medium text-[#2c2f33] focus:outline-none cursor-pointer"
+            >
+              <option value="">Rulepack…</option>
+              {BUILTIN_RULEPACK_PRESETS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          )}
+
           {scenario && (
             <>
               <select
@@ -865,6 +1179,19 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
 
           <button
             type="button"
+            onClick={() => setOobOpen((v) => !v)}
+            title="Toggle Bottom Order-of-Battle Roster Dock"
+            className={`rounded-xl px-2 py-1 text-[11px] font-semibold transition-colors ${
+              oobOpen
+                ? 'bg-[#2c2f33]/12 text-[#232629] dark:bg-white/15 dark:text-slate-100'
+                : 'text-[#555a5e] hover:bg-[#2c2f33]/8'
+            }`}
+          >
+            OOB ({activeFactionRoster.length})
+          </button>
+
+          <button
+            type="button"
             onClick={() => setTool((t) => (t === 'measure' ? 'select' : 'measure'))}
             title="Measure distance & march time"
             className={`rounded-xl p-1.5 transition-colors ${
@@ -913,9 +1240,9 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
         </div>
       </div>
 
-      {/* Live Action Banner (subtle toast top-center when a match action occurs) */}
+      {/* Live Action Banner */}
       {matchBanner && (
-        <div className="glass-panel pointer-events-auto absolute top-16 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 rounded-2xl px-3.5 py-1.5 text-[11.5px] font-medium text-[#24272b] shadow-md max-w-[460px]">
+        <div className="glass-panel pointer-events-auto absolute top-28 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-2xl px-3.5 py-1.5 text-[11.5px] font-medium text-[#24272b] shadow-md max-w-[520px]">
           <span className="truncate">{matchBanner}</span>
           <button
             type="button"
@@ -927,79 +1254,227 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
         </div>
       )}
 
-      {/* Selected Unit / Combat Odds Quiet Floating Bar */}
-      {selectedUnit && (
-        <div className="glass-panel pointer-events-auto absolute bottom-5 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center gap-3 rounded-2xl px-4 py-2.5 text-xs max-w-[92vw]">
-          <span
-            className="h-3 w-3 rounded-full shrink-0"
-            style={{ backgroundColor: FACTION_COLORS[selectedUnit.side] || '#6d4f9c' }}
-          />
-          <div>
-            <div className="font-semibold text-[#24272b]">
-              {selectedUnit.label}{' '}
-              <span className="font-mono-num text-[10.5px] text-[#7b6137]">
-                {selectedUnit.echelon}
-              </span>
-            </div>
-            <div className="text-[11px] text-[#666b6f]">
-              {isTurnPlayActive && selectedSimUnit ? (
-                <>
-                  {FACTION_LABELS[selectedUnit.side] || selectedUnit.side} ·{' '}
-                  {selectedSimUnit.strengthK}k · Morale {selectedSimUnit.morale}% · Move{' '}
-                  {getUnitMoveRangeKm(selectedUnit, selectedSimUnit)} km ·{' '}
-                  {selectedSimUnit.supplied ? 'Supplied' : 'Low Supply'}
-                </>
-              ) : (
-                <>
-                  {FACTION_LABELS[selectedUnit.side] || selectedUnit.side} ·{' '}
-                  {selectedUnit.strength || 'Standard'} · Drag counter directly on map to move
-                </>
-              )}
-            </div>
-          </div>
-
-          {isTurnPlayActive &&
-            gameState &&
-            selectedUnit.side === gameState.activeFaction &&
-            selectedSimUnit &&
-            !selectedSimUnit.destroyed && (
-              <div className="flex items-center gap-1.5 border-l border-[#2c2f33]/12 pl-3">
+      {/* Bottom Collapsible Order-of-Battle (OOB) Tactical Roster Dock + Selected Unit Action Bar + Combat Breakdown */}
+      <div
+        className={`pointer-events-none absolute bottom-3 left-3 z-20 flex flex-col gap-2 ${
+          trayOpen ? 'right-[368px]' : 'right-3'
+        }`}
+      >
+        {/* Interactive CalcTrace Battle Breakdown Drawer (stacked cleanly above Selected Unit Bar & OOB) */}
+        {selectedUnit && activeCombatPreview && attackTargetUnit && (
+          <div className="glass-panel pointer-events-auto self-start w-[460px] max-w-full max-h-[42vh] overflow-y-auto rounded-2xl border border-[#a84236]/35 p-3.5 text-xs shadow-xl">
+            <div className="flex items-center justify-between gap-2 border-b border-[#2c2f33]/10 pb-2 dark:border-slate-700/60">
+              <div className="flex items-center gap-2">
+                <Swords className="h-4 w-4 text-[#a84236]" />
+                <span className="font-display font-semibold text-[#212529] dark:text-slate-100">
+                  {selectedUnit.label} vs {attackTargetUnit.label}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="rounded-full bg-[#a84236]/15 px-2 py-0.5 font-mono text-[10px] font-bold text-[#7e2d24] dark:text-rose-300">
+                  {activeCombatPreview.oddsRatio}:1 · {activeCombatPreview.verdict}
+                </span>
+                {activeCombatPreview.crtOutcome && (
+                  <span className="rounded-full bg-[#8c7042]/18 px-2 py-0.5 font-mono text-[10px] font-bold text-[#6e542a] dark:text-[#e8c47a]">
+                    CRT {activeCombatPreview.crtBracket} → {activeCombatPreview.crtOutcome}
+                  </span>
+                )}
                 <button
                   type="button"
-                  onClick={() => setClickToMove((v) => !v)}
-                  title="Click open map to move selected unit"
-                  className={`flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                    clickToMove
-                      ? 'border-[#2f9e6b] bg-[#2f9e6b]/15 text-[#1c6b47]'
-                      : 'border-[#2c2f33]/14 bg-white/80 text-[#2c2f33] hover:bg-white'
-                  }`}
+                  onClick={() => setShowCalcTrace((v) => !v)}
+                  className="rounded-lg p-1 text-[#5e6266] hover:bg-black/10 dark:text-slate-400"
+                  title="Toggle Under-the-Hood Calculation Trace"
                 >
-                  <Crosshair className="h-3 w-3" />
-                  <span>{clickToMove ? 'Click-Move On' : 'Click-Move'}</span>
+                  {showCalcTrace ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
                 </button>
-                {!selectedSimUnit.entrenched && selectedSimUnit.ap > 0.05 && (
-                  <button
-                    type="button"
-                    onClick={handleEntrench}
-                    className="rounded-xl border border-[#2c2f33]/14 bg-white/80 px-2.5 py-1 text-[11px] font-medium text-[#2c2f33] hover:bg-white transition-colors"
-                  >
-                    Dig In
-                  </button>
-                )}
+              </div>
+            </div>
 
-                {activeCombatPreview && attackTargetUnit ? (
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="flex flex-wrap gap-1.5">
+                {activeCombatPreview.terrainLabel && (
+                  <span className="rounded-md bg-[#2c2f33]/8 px-2 py-0.5 dark:bg-white/10">
+                    {activeCombatPreview.terrainLabel}
+                    {activeCombatPreview.terrainDefenseBonusPct
+                      ? ` +${activeCombatPreview.terrainDefenseBonusPct}%`
+                      : ''}
+                    {activeCombatPreview.terrainFromPatch ? ` (Painted Patch)` : ''}
+                  </span>
+                )}
+                {activeCombatPreview.localPlanDefenseBonusPct ? (
+                  <span className="rounded-md bg-[#8c7042]/16 px-2 py-0.5 font-semibold text-[#5e4721] dark:text-[#e8c47a]">
+                    Local Plan +{activeCombatPreview.localPlanDefenseBonusPct}%
+                  </span>
+                ) : null}
+                {activeCombatPreview.retreatKm ? (
+                  <span className="rounded-md bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-800 dark:text-amber-300">
+                    Retreat ~{activeCombatPreview.retreatKm} km
+                  </span>
+                ) : null}
+                {activeCombatPreview.triggeredRules.map((tr) => (
+                  <span
+                    key={tr.ruleId}
+                    className="rounded-md bg-sky-500/15 px-2 py-0.5 font-semibold text-sky-800 dark:text-sky-300"
+                  >
+                    Rule: {tr.name} ({tr.effectSummary})
+                  </span>
+                ))}
+              </div>
+              <span className="font-mono text-[10.5px] text-[#5e6266] dark:text-slate-300">
+                Est. Loss: −{activeCombatPreview.expectedAttackerLossK}k vs −{activeCombatPreview.expectedDefenderLossK}k
+              </span>
+            </div>
+
+            {showCalcTrace && (
+              <div className="mt-2.5 grid grid-cols-2 gap-2.5 rounded-xl border border-[#2c2f33]/10 bg-[#faf7f0]/80 p-2.5 text-[10.5px] dark:border-slate-700/60 dark:bg-[#111821]/85">
+                <div>
+                  <div className="mb-1 flex items-center justify-between font-bold text-[#2f6d9e] dark:text-sky-300">
+                    <span>Attacker Power</span>
+                    <span className="font-mono">{activeCombatPreview.attackerPower}</span>
+                  </div>
+                  <div className="space-y-0.5">
+                    {activeCombatPreview.attackerTrace.steps.map((st, idx) => (
+                      <div key={idx} className="flex items-center justify-between gap-1 text-[#4a4f54] dark:text-slate-300">
+                        <span className="truncate">{st.label}</span>
+                        <span className="flex items-center gap-1 shrink-0 font-mono">
+                          {st.op === 'mul' ? '×' : st.op === 'add' ? '+' : ''}
+                          {st.value}
+                          {st.paramKey && onOpenUnderTheHood && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenUnderTheHood(st.paramKey)}
+                              title={`Tune ${st.paramKey} under the hood`}
+                              className="text-[#8c7042] hover:text-[#232629] dark:text-[#e8c47a]"
+                            >
+                              <Wrench className="h-2.5 w-2.5" />
+                            </button>
+                          )}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="border-l border-[#2c2f33]/10 pl-2.5 dark:border-slate-700/60">
+                  <div className="mb-1 flex items-center justify-between font-bold text-[#a84236] dark:text-rose-300">
+                    <span>Defender Power</span>
+                    <span className="font-mono">{activeCombatPreview.defenderPower}</span>
+                  </div>
+                  <div className="space-y-0.5">
+                    {activeCombatPreview.defenderTrace.steps.map((st, idx) => (
+                      <div key={idx} className="flex items-center justify-between gap-1 text-[#4a4f54] dark:text-slate-300">
+                        <span className="truncate">{st.label}</span>
+                        <span className="flex items-center gap-1 shrink-0 font-mono">
+                          {st.op === 'mul' ? '×' : st.op === 'add' ? '+' : ''}
+                          {st.value}
+                          {st.paramKey && onOpenUnderTheHood && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenUnderTheHood(st.paramKey)}
+                              title={`Tune ${st.paramKey} under the hood`}
+                              className="text-[#8c7042] hover:text-[#232629] dark:text-[#e8c47a]"
+                            >
+                              <Wrench className="h-2.5 w-2.5" />
+                            </button>
+                          )}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="mt-2.5 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => onOpenUnderTheHood?.('combat.defenderLossScale')}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#7b6137] hover:underline dark:text-[#e8c47a]"
+              >
+                <Wrench className="h-3 w-3" />
+                Open Formula &amp; Constants
+              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setAttackTargetId(null)}
+                  className="rounded-xl border border-[#2c2f33]/15 px-2.5 py-1 text-[11px]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAttack}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#a84236] px-3.5 py-1 text-[11px] font-semibold text-white hover:bg-[#8e352b]"
+                >
+                  <Swords className="h-3.5 w-3.5" />
+                  Execute Attack
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Contextual Selected Unit Action Bar */}
+        {selectedUnit && (
+          <div className="glass-panel pointer-events-auto flex flex-wrap items-center gap-3 self-center rounded-2xl px-4 py-2 text-xs max-w-full shadow-lg">
+            <span
+              className="h-3 w-3 rounded-full shrink-0"
+              style={{ backgroundColor: FACTION_COLORS[selectedUnit.side] || '#6d4f9c' }}
+            />
+            <div>
+              <div className="font-semibold text-[#24272b]">
+                {selectedUnit.label}{' '}
+                <span className="font-mono-num text-[10.5px] text-[#7b6137]">
+                  {selectedUnit.echelon}
+                </span>
+              </div>
+              <div className="text-[11px] text-[#666b6f]">
+                {isTurnPlayActive && selectedSimUnit ? (
+                  <>
+                    {FACTION_LABELS[selectedUnit.side] || selectedUnit.side} ·{' '}
+                    {selectedSimUnit.strengthK}k · Morale {selectedSimUnit.morale}% · Move{' '}
+                    {getUnitMoveRangeKm(selectedUnit, selectedSimUnit, targetAge, effectiveRulebook)} km ·{' '}
+                    {selectedSimUnit.supplied ? 'Supplied' : 'Low Supply'}
+                  </>
+                ) : (
+                  <>
+                    {FACTION_LABELS[selectedUnit.side] || selectedUnit.side} ·{' '}
+                    {selectedUnit.strength || 'Standard'} · Drag counter directly on map to move
+                  </>
+                )}
+              </div>
+            </div>
+
+            {isTurnPlayActive &&
+              gameState &&
+              selectedUnit.side === gameState.activeFaction &&
+              selectedSimUnit &&
+              !selectedSimUnit.destroyed && (
+                <div className="flex flex-wrap items-center gap-1.5 border-l border-[#2c2f33]/12 pl-3">
                   <button
                     type="button"
-                    onClick={handleAttack}
-                    className="flex items-center gap-1.5 rounded-xl bg-[#a84236] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#8e352b] transition-colors"
+                    onClick={() => setClickToMove((v) => !v)}
+                    title="Click open map to move selected unit"
+                    className={`flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                      clickToMove
+                        ? 'border-[#2f9e6b] bg-[#2f9e6b]/15 text-[#1c6b47]'
+                        : 'border-[#2c2f33]/14 bg-white/80 text-[#2c2f33] hover:bg-white'
+                    }`}
                   >
-                    <Swords className="h-3.5 w-3.5" />
-                    <span>
-                      Attack {attackTargetUnit.label.slice(0, 14)} ({activeCombatPreview.oddsRatio}:1)
-                    </span>
+                    <Crosshair className="h-3 w-3" />
+                    <span>{clickToMove ? 'Click-Move On' : 'Click-Move'}</span>
                   </button>
-                ) : (
-                  inRangeEnemies.length > 0 && (
+                  {!selectedSimUnit.entrenched && selectedSimUnit.ap > 0.05 && (
+                    <button
+                      type="button"
+                      onClick={handleEntrench}
+                      className="rounded-xl border border-[#2c2f33]/14 bg-white/80 px-2.5 py-1 text-[11px] font-medium text-[#2c2f33] hover:bg-white transition-colors"
+                    >
+                      Dig In (+25%)
+                    </button>
+                  )}
+                  {inRangeEnemies.length > 0 && !attackTargetUnit && (
                     <select
                       value=""
                       onChange={(e) => {
@@ -1007,30 +1482,105 @@ export const ScenarioPlayer: React.FC<ScenarioPlayerProps> = ({
                       }}
                       className="rounded-xl border border-[#a84236]/35 bg-[#a84236]/8 px-2 py-1 text-[11px] font-medium text-[#7e2d24] focus:outline-none cursor-pointer"
                     >
-                      <option value="">Target ({inRangeEnemies.length} in range)</option>
+                      <option value="">Attack Target ({inRangeEnemies.length} in range)</option>
                       {inRangeEnemies.map(({ unit: eu, preview }) => (
                         <option key={eu.id} value={eu.id}>
                           {eu.label} · {preview?.oddsRatio}:1 ({preview?.verdict})
                         </option>
                       ))}
                     </select>
-                  )
-                )}
-              </div>
-            )}
+                  )}
+                </div>
+              )}
 
-          <button
-            type="button"
-            onClick={() => {
-              setSelection(null);
-              setAttackTargetId(null);
-            }}
-            className="ml-1 text-[#787c80] hover:text-[#2c2f33]"
-          >
-            ×
-          </button>
-        </div>
-      )}
+            <button
+              type="button"
+              onClick={handleSelectNextReadyUnit}
+              className="rounded-xl border border-[#2c2f33]/14 bg-white/75 px-2 py-1 text-[10.5px] font-semibold text-[#232629] hover:bg-white"
+              title="Cycle to next ready unit"
+            >
+              Next Ready →
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSelection(null);
+                setAttackTargetId(null);
+              }}
+              className="ml-1 text-[#787c80] hover:text-[#2c2f33]"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        {/* Collapsible OOB Tactical Roster Strip */}
+        {oobOpen && activeFactionRoster.length > 0 && (
+          <div className="glass-panel pointer-events-auto flex items-center gap-2 overflow-x-auto rounded-2xl px-3 py-2 text-[11px] shadow-md">
+            <div className="flex shrink-0 flex-col pr-2 border-r border-[#2c2f33]/12">
+              <span className="text-[9.5px] font-bold uppercase tracking-wider text-[#7b6137]">
+                Order of Battle
+              </span>
+              <span className="text-[10px] text-[#5e6266]">
+                {activeFactionRoster.length} active
+              </span>
+            </div>
+            {activeFactionRoster.slice(0, 16).map(({ unit: u, sim }) => {
+              const isSel = selection?.kind === 'unit' && selection.id === u.id;
+              const apPct = sim ? Math.round(sim.ap * 100) : 100;
+              const isPlanned = plannedMoves.some((pm) => pm.unitId === u.id);
+              return (
+                <button
+                  key={u.id}
+                  type="button"
+                  onClick={() => {
+                    setSelection({ kind: 'unit', id: u.id });
+                    setAttackTargetId(null);
+                    mapRef.current?.flyTo(
+                      sim?.lon ?? u.lon,
+                      sim?.lat ?? u.lat,
+                      Math.max(4.0, scenario?.defaultView.zoom || 4.5)
+                    );
+                  }}
+                  className={`flex w-36 shrink-0 flex-col rounded-xl border px-2.5 py-1.5 text-left transition ${
+                    isSel
+                      ? 'border-[#8c7042] bg-[#8c7042]/16 ring-1 ring-[#8c7042]/50'
+                      : 'border-[#2c2f33]/12 bg-white/75 hover:border-[#8c7042]/50 dark:border-slate-700 dark:bg-slate-900/75'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="truncate font-semibold text-[#232629] dark:text-slate-100">
+                      {u.label}
+                    </span>
+                    <span
+                      className={`h-2 w-2 shrink-0 rounded-full ${
+                        sim ? (sim.supplied ? 'bg-emerald-500' : 'bg-amber-500') : 'bg-slate-400'
+                      }`}
+                      title={sim ? (sim.supplied ? 'Supplied' : 'Unsupplied') : 'Sandbox'}
+                    />
+                  </div>
+                  <div className="mt-0.5 flex items-center justify-between text-[9.5px] text-[#5e6266] dark:text-slate-400">
+                    <span>{sim ? `${sim.strengthK}k` : u.strength || u.type}</span>
+                    <span>
+                      {isPlanned ? 'Ordered' : sim?.entrenched ? 'Dug In' : `AP ${apPct}%`}
+                    </span>
+                  </div>
+                  <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-[#2c2f33]/12 dark:bg-slate-700">
+                    <div
+                      className="h-full rounded-full transition-all"
+                      style={{
+                        width: `${apPct}%`,
+                        backgroundColor: FACTION_COLORS[u.side] || '#8c7042',
+                      }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       {/* Right Collapsible Focused Scenario Tray */}
       {trayOpen && (

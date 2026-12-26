@@ -1,19 +1,27 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Bookmark,
   Check,
   ChevronDown,
   ChevronRight,
   Copy,
   Database,
+  Eye,
+  EyeOff,
   FolderKanban,
   Globe2,
+  GripHorizontal,
   GripVertical,
   Layers,
   Link2,
   Loader2,
   MapPin,
+  Maximize2,
+  Minimize2,
   Plus,
+  RotateCcw,
+  Save,
   Search,
   Stamp,
   Trash2,
@@ -22,9 +30,11 @@ import {
 import { REVIEW_STATUS_META } from '../../data/seedWorld';
 import { RELATION_META, resolveEntityLabel } from '../../engine/graph';
 import { computeGroupSummary } from '../../engine/math';
+import { useFloatingWindow } from '../../hooks/useFloatingWindow';
 import type {
   AgeEra,
   CatalogItem,
+  CustomLayerPreset,
   LayerKey,
   LensId,
   NodeCategory,
@@ -32,6 +42,7 @@ import type {
   SelectionTarget,
 } from '../../types/world';
 import { polygonCentroid } from '../../utils/geo';
+import { FloatingWindowHandles } from '../ui/FloatingWindowHandles';
 
 interface GazetteerResult {
   id: string;
@@ -49,9 +60,16 @@ interface MapLeftRailProps {
   catalog: CatalogItem[];
   layers: Record<LayerKey, boolean>;
   activeLens: LensId | 'custom';
+  customLayerPresets?: CustomLayerPreset[];
+  activeCustomPresetId?: string | null;
   activeStampId: string | null;
   highlightFlaggedOnly: boolean;
   onApplyLens: (lens: LensId) => void;
+  onShowAllLayers?: () => void;
+  onResetBaseLayers?: () => void;
+  onApplyCustomLayerPreset?: (preset: CustomLayerPreset) => void;
+  onSaveCustomLayerPreset?: (name: string, overwriteId?: string) => void;
+  onDeleteCustomLayerPreset?: (id: string) => void;
   onToggleLayer: (key: LayerKey) => void;
   onToggleLayerBatch: (keys: LayerKey[], enabled: boolean) => void;
   onFlyTo: (lon: number, lat: number, zoom: number) => void;
@@ -177,9 +195,16 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
   catalog,
   layers,
   activeLens,
+  customLayerPresets = [],
+  activeCustomPresetId = null,
   activeStampId,
   highlightFlaggedOnly,
   onApplyLens,
+  onShowAllLayers,
+  onResetBaseLayers,
+  onApplyCustomLayerPreset,
+  onSaveCustomLayerPreset,
+  onDeleteCustomLayerPreset,
   onToggleLayer,
   onToggleLayerBatch,
   onFlyTo,
@@ -195,7 +220,85 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
   onToggleCollapse,
 }) => {
   const [railTab, setRailTab] = useState<'view' | 'catalog' | 'review'>('view');
-  const [showFineLayers, setShowFineLayers] = useState(false);
+  const [showFineLayers, setShowFineLayers] = useState(true);
+  const [layerSearch, setLayerSearch] = useState('');
+  const [savingPresetOpen, setSavingPresetOpen] = useState(false);
+  const [newPresetName, setNewPresetName] = useState('');
+
+  const win = useFloatingWindow({
+    id: 'layers-rail',
+    defaultAnchor: 'top-left',
+    defaultWidth: 304,
+    defaultHeight: 'fill',
+    minWidth: 268,
+    maxWidth: 560,
+    minHeight: 240,
+    topOffset: 112,
+    bottomOffset: 56,
+    leftOffset: 12,
+    baseZIndex: 28,
+  });
+
+  const allLayerKeys = useMemo(
+    () => Array.from(new Set(FINE_GROUPS.flatMap((g) => g.items.map((it) => it.key)))),
+    []
+  );
+  const enabledLayerCount = useMemo(
+    () => allLayerKeys.filter((k) => Boolean(layers[k])).length,
+    [allLayerKeys, layers]
+  );
+
+  // Live entity counts per layer so users immediately see what each layer holds
+  const layerEntityCounts = useMemo<Partial<Record<LayerKey, number>>>(() => {
+    const counts: Partial<Record<LayerKey, number>> = {
+      units: activeAge.units.length,
+      groups: (activeAge.groups || []).length,
+      links: (activeAge.edges || []).length,
+      coupledFronts: (activeAge.coupledFronts || []).length,
+      regions: (activeAge.regions || []).length,
+      powers: (activeAge.powers || []).length,
+    };
+    const inc = (k: LayerKey) => {
+      counts[k] = (counts[k] || 0) + 1;
+    };
+    for (const n of activeAge.nodes) {
+      if (n.category === 'place') inc('places');
+      else if (n.category === 'base') inc('bases');
+      else if (n.category === 'fort') inc('forts');
+      else if (n.category === 'airfield') inc('air');
+      else if (n.category === 'industry') inc('ind');
+      else if (n.category === 'oil') inc('oil');
+      else if (n.category === 'depot') inc('serv');
+      else if (n.category === 'site') inc('sites');
+      else if (n.category === 'crossing') inc('cross');
+      else if (n.category === 'mine') inc('mines');
+      else if (n.category === 'story') inc('story');
+      else if (n.category === 'fourthSeal') inc('fourth');
+      else if (n.category === 'housePost') inc('houses');
+      else if (n.category === 'pin') inc('pins');
+    }
+    for (const l of activeAge.lines) {
+      if (l.category === 'front') inc('fronts');
+      else if (l.category === 'axis') inc('axis');
+      else if (l.category === 'supply') inc('supply');
+      else if (l.category === 'border') inc('borders');
+      else if (l.category === 'rail') inc('rail');
+      else if (l.category === 'route') inc('routes');
+      else if (l.category === 'cargo') inc('cargo');
+      else if (l.category === 'oilFlow') inc('oil');
+      else if (l.category === 'fourthPack') inc('fourth');
+      else if (l.category === 'houseLine') inc('houses');
+      else if (l.category === 'draftLine') inc('drafts');
+    }
+    for (const z of activeAge.zones) {
+      if (z.category === 'tier') inc('tiers');
+      else if (z.category === 'agri') inc('agri');
+      else if (z.category === 'zone') inc('zones');
+      else if (z.category === 'legion') inc('legions');
+      else if (z.category === 'fourthZone') inc('fourth');
+    }
+    return counts;
+  }, [activeAge]);
 
   const [catalogMode, setCatalogMode] = useState<'templates' | 'otherAges' | 'places'>('templates');
   const [catalogSearch, setCatalogSearch] = useState('');
@@ -362,71 +465,258 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
   if (collapsed) return null;
 
   return (
-    <aside className="glass-panel absolute top-16 left-3 bottom-4 z-20 flex w-[280px] flex-col overflow-hidden rounded-2xl text-[#2c2f33]">
-      {/* Header + Segmented Tabs */}
-      <div className="flex items-center justify-between border-b border-[#2c2f33]/10 px-3 py-2.5">
-        <div className="flex items-center gap-0.5 rounded-xl bg-[#2c2f33]/6 p-0.5">
-          {(
-            [
-              { id: 'view', label: 'Layers', Icon: Layers },
-              { id: 'catalog', label: 'Library', Icon: Database },
-              { id: 'review', label: 'Audit', Icon: AlertCircle },
-            ] as const
-          ).map(({ id, label, Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setRailTab(id)}
-              className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                railTab === id
-                  ? 'bg-[#fbf9f4] text-[#2c2f33] shadow-xs'
-                  : 'text-[#5f6367] hover:text-[#2c2f33]'
-              }`}
-            >
-              <Icon className="h-3 w-3" />
-              <span>{label}</span>
-            </button>
-          ))}
-        </div>
+    <aside
+      {...win.focusProps}
+      style={win.containerStyle}
+      className="glass-panel dark-adapt-ui flex max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-2xl border border-[#2c2f33]/12 text-[#2c2f33] shadow-xl dark:border-slate-300/15 dark:text-slate-100"
+    >
+      <FloatingWindowHandles onResizeStart={win.startResize} disabled={win.minimized} />
+      {/* Draggable Header + Segmented Tabs */}
+      <div
+        {...win.dragHandleProps}
+        title="Drag to move · Double-click to reset position"
+        className="flex items-center justify-between gap-1 border-b border-[#2c2f33]/10 px-2.5 py-2 cursor-grab active:cursor-grabbing select-none dark:border-white/10"
+      >
+        {win.minimized ? (
+          <div className="flex min-w-0 items-center gap-1.5 pl-0.5 text-[11px] font-semibold">
+            <Layers className="h-3.5 w-3.5 shrink-0 text-[#8c7042] dark:text-[#e6c580]" />
+            <span className="truncate">Layers</span>
+            <span className="font-mono-num rounded bg-[#8c7042]/15 px-1.5 py-0.5 text-[9.5px] text-[#6e542a] dark:bg-[#c9b07d]/20 dark:text-[#e6c580]">
+              {enabledLayerCount}/{allLayerKeys.length}
+            </span>
+          </div>
+        ) : (
+          <div className="flex items-center gap-0.5 rounded-xl bg-[#2c2f33]/6 p-0.5 dark:bg-white/8">
+            {(
+              [
+                { id: 'view', label: 'Layers', Icon: Layers },
+                { id: 'catalog', label: 'Library', Icon: Database },
+                { id: 'review', label: 'Audit', Icon: AlertCircle },
+              ] as const
+            ).map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setRailTab(id)}
+                className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                  railTab === id
+                    ? 'bg-[#fbf9f4] text-[#2c2f33] shadow-xs dark:bg-[#c9b07d] dark:text-[#11161d]'
+                    : 'text-[#5f6367] hover:text-[#2c2f33] dark:text-slate-300 dark:hover:text-white'
+                }`}
+              >
+                <Icon className="h-3 w-3" />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          title="Close drawer"
-          className="rounded-full p-1 text-[#6c7074] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33] transition-colors"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex items-center gap-0.5 shrink-0">
+          <GripHorizontal className="h-3.5 w-3.5 text-[#7b7f82] opacity-50 dark:text-slate-400" />
+          {win.isCustomized && (
+            <button
+              type="button"
+              onClick={win.resetWindow}
+              title="Reset drawer position & size"
+              className="rounded-full p-1 text-[#6c7074] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33] dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white transition-colors"
+            >
+              <RotateCcw className="h-3 w-3" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={win.toggleMinimized}
+            title={win.minimized ? 'Restore drawer' : 'Minimize drawer'}
+            className="rounded-full p-1 text-[#6c7074] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33] dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white transition-colors"
+          >
+            {win.minimized ? <Maximize2 className="h-3 w-3" /> : <Minimize2 className="h-3 w-3" />}
+          </button>
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            title="Close drawer"
+            className="rounded-full p-1 text-[#6c7074] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33] dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white transition-colors"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
-      {/* VIEW TAB */}
-      {railTab === 'view' && (
-        <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-4">
+      {/* VIEW / LAYERS TAB */}
+      {!win.minimized && railTab === 'view' && (
+        <div className="flex-1 overflow-y-auto px-3 py-2.5 space-y-3">
+          {/* Quick Jump */}
           <button
             type="button"
             onClick={onOpenQuickJump}
-            className="flex w-full items-center justify-between rounded-xl border border-[#2c2f33]/10 bg-[#fbf9f4]/70 px-3 py-2 text-xs text-[#5f6367] hover:border-[#8c7042]/40 hover:text-[#2c2f33] transition-colors"
+            className="flex w-full items-center justify-between rounded-xl border border-[#2c2f33]/10 bg-[#fbf9f4]/75 px-3 py-1.5 text-xs text-[#5f6367] hover:border-[#8c7042]/45 hover:text-[#2c2f33] dark:border-slate-700 dark:bg-slate-900/75 dark:text-slate-300 dark:hover:border-[#c9b07d]/50 dark:hover:text-white transition-colors"
           >
             <span className="flex items-center gap-2">
-              <Search className="h-3.5 w-3.5 text-[#8c7042]" />
-              Jump to place or unit...
+              <Search className="h-3.5 w-3.5 text-[#8c7042] dark:text-[#dcc696]" />
+              Jump to place or unit…
             </span>
-            <span className="font-mono-num text-[10px] text-[#7b7f82]">Ctrl K</span>
+            <span className="font-mono-num text-[10px] text-[#7b7f82] dark:text-slate-400">Ctrl K</span>
           </button>
+
+          {/* Instant Layer Bar: Show All / Base Only / Save Current Set */}
+          <div className="rounded-xl border border-[#8c7042]/25 bg-[#faf4e8]/80 p-2 dark:border-[#c9b07d]/25 dark:bg-[#1a222f]/80">
+            <div className="mb-1.5 flex items-center justify-between text-[10.5px]">
+              <span className="font-bold uppercase tracking-wider text-[#6e542a] dark:text-[#e6c580]">
+                Quick Layer Controls
+              </span>
+              <span className="font-mono-num font-semibold text-[#5a5f64] dark:text-slate-300">
+                {enabledLayerCount}/{allLayerKeys.length} on
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              <button
+                type="button"
+                onClick={() =>
+                  onShowAllLayers
+                    ? onShowAllLayers()
+                    : onToggleLayerBatch(allLayerKeys, true)
+                }
+                title="Turn ON every single map layer at once"
+                className="flex items-center justify-center gap-1 rounded-lg bg-emerald-600 px-2 py-1.5 text-[10.5px] font-semibold text-white shadow-xs transition hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400"
+              >
+                <Eye className="h-3 w-3" />
+                <span>Show All</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onResetBaseLayers
+                    ? onResetBaseLayers()
+                    : onApplyLens('bare')
+                }
+                title="Show only clean base geography (relief, rivers, cities, borders)"
+                className="flex items-center justify-center gap-1 rounded-lg border border-[#2c2f33]/14 bg-white/85 px-2 py-1.5 text-[10.5px] font-semibold text-[#2c2f33] hover:border-[#8c7042] dark:border-slate-700 dark:bg-slate-800/85 dark:text-slate-100"
+              >
+                <EyeOff className="h-3 w-3" />
+                <span>Base Only</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSavingPresetOpen((v) => !v)}
+                title="Save your current enabled layers as a reusable custom layer set"
+                className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[10.5px] font-semibold transition ${
+                  savingPresetOpen
+                    ? 'border-[#8c7042] bg-[#8c7042] text-white dark:border-[#c9b07d] dark:bg-[#c9b07d] dark:text-[#11161d]'
+                    : 'border-[#8c7042]/35 bg-[#8c7042]/12 text-[#6e542a] hover:bg-[#8c7042]/20 dark:border-[#c9b07d]/35 dark:bg-[#c9b07d]/15 dark:text-[#f0ddb4]'
+                }`}
+              >
+                <Save className="h-3 w-3" />
+                <span>Save Set</span>
+              </button>
+            </div>
+
+            {savingPresetOpen && onSaveCustomLayerPreset && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const label = newPresetName.trim();
+                  if (!label) return;
+                  onSaveCustomLayerPreset(label);
+                  setNewPresetName('');
+                  setSavingPresetOpen(false);
+                }}
+                className="mt-2 flex items-center gap-1.5 border-t border-[#8c7042]/20 pt-2 dark:border-white/10"
+              >
+                <input
+                  type="text"
+                  value={newPresetName}
+                  onChange={(e) => setNewPresetName(e.target.value)}
+                  placeholder="Name this layer set (e.g. Rail & Forts)…"
+                  className="min-w-0 flex-1 rounded-lg border border-[#2c2f33]/18 bg-white px-2 py-1 text-[11px] text-[#1f2326] focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  autoFocus
+                />
+                <button
+                  type="submit"
+                  disabled={!newPresetName.trim()}
+                  className="shrink-0 rounded-lg bg-[#2c2f33] px-2.5 py-1 text-[10.5px] font-semibold text-white disabled:opacity-40 dark:bg-[#c9b07d] dark:text-[#11161d]"
+                >
+                  Save
+                </button>
+              </form>
+            )}
+          </div>
+
+          {/* Saved Custom Layer Sets (Stored Right Inside Layers) */}
+          {customLayerPresets.length > 0 && (
+            <div>
+              <div className="mb-1.5 flex items-center justify-between text-[10.5px] font-bold uppercase tracking-wider text-[#6c7074] dark:text-slate-400">
+                <span className="inline-flex items-center gap-1">
+                  <Bookmark className="h-3 w-3 text-[#8c7042] dark:text-[#dcc696]" />
+                  <span>Saved Custom Sets ({customLayerPresets.length})</span>
+                </span>
+              </div>
+              <div className="space-y-1">
+                {customLayerPresets.map((preset) => {
+                  const active = activeCustomPresetId === preset.id;
+                  const onCount = Object.values(preset.layers).filter(Boolean).length;
+                  return (
+                    <div
+                      key={preset.id}
+                      className={`group flex items-center justify-between gap-1 rounded-xl border px-2.5 py-1.5 text-xs transition-colors ${
+                        active
+                          ? 'border-emerald-600/50 bg-emerald-600/14 text-emerald-950 dark:border-emerald-400/45 dark:bg-emerald-500/18 dark:text-emerald-100'
+                          : 'border-[#2c2f33]/12 bg-[#fbf9f4]/75 text-[#2c2f33] hover:border-[#8c7042]/45 dark:border-slate-700/80 dark:bg-slate-900/70 dark:text-slate-100'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onApplyCustomLayerPreset?.(preset)}
+                        className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left"
+                      >
+                        <span className="truncate font-semibold">{preset.name}</span>
+                        <span className="shrink-0 font-mono-num text-[10px] opacity-75">
+                          {onCount} on
+                        </span>
+                      </button>
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        {onSaveCustomLayerPreset && (
+                          <button
+                            type="button"
+                            onClick={() => onSaveCustomLayerPreset(preset.name, preset.id)}
+                            title="Overwrite this saved set with your current enabled layers"
+                            className="rounded p-1 text-[#6c7074] hover:bg-black/8 hover:text-[#2c2f33] dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                          </button>
+                        )}
+                        {onDeleteCustomLayerPreset && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteCustomLayerPreset(preset.id)}
+                            title="Delete saved layer set"
+                            className="rounded p-1 text-[#6c7074] hover:bg-rose-500/15 hover:text-rose-700 dark:text-slate-400 dark:hover:text-rose-300"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* 4 Core Lenses */}
           <div>
-            <div className="mb-1.5 text-[11px] font-medium text-[#6c7074]">Map Lens</div>
+            <div className="mb-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[#6c7074] dark:text-slate-400">
+              Built-in Lenses
+            </div>
             <div className="grid grid-cols-2 gap-1.5">
               {CORE_LENSES.map((l) => (
                 <button
                   key={l.id}
                   type="button"
                   onClick={() => onApplyLens(l.id)}
-                  className={`rounded-xl px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
-                    activeLens === l.id
-                      ? 'bg-[#2c2f33] text-[#fbf9f4]'
-                      : 'bg-[#fbf9f4]/65 text-[#4a4e53] hover:bg-[#fbf9f4]'
+                  className={`rounded-xl border px-2.5 py-1.5 text-left text-xs font-semibold transition-colors ${
+                    activeLens === l.id && !activeCustomPresetId
+                      ? 'border-[#2c2f33] bg-[#2c2f33] text-[#fbf9f4] dark:border-[#c9b07d] dark:bg-[#c9b07d] dark:text-[#11161d]'
+                      : 'border-[#2c2f33]/10 bg-[#fbf9f4]/70 text-[#4a4e53] hover:bg-[#fbf9f4] dark:border-slate-700/80 dark:bg-slate-900/65 dark:text-slate-200 dark:hover:bg-slate-800'
                   }`}
                 >
                   {l.label}
@@ -435,41 +725,60 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
             </div>
           </div>
 
-          {/* 6 Master Layer Toggles */}
+          {/* 6 Quick Layer Bundles */}
           <div>
-            <div className="mb-1.5 text-[11px] font-medium text-[#6c7074]">Visible Layers</div>
+            <div className="mb-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[#6c7074] dark:text-slate-400">
+              Quick Bundles
+            </div>
             <div className="space-y-1">
               {MASTER_BUCKETS.map((b) => {
-                const anyOn = b.keys.some((k) => layers[k]);
+                const onInBucket = b.keys.filter((k) => layers[k]).length;
+                const allOn = onInBucket === b.keys.length;
+                const anyOn = onInBucket > 0;
                 return (
                   <button
                     key={b.id}
                     type="button"
-                    onClick={() => onToggleLayerBatch(b.keys, !anyOn)}
-                    className="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs hover:bg-[#2c2f33]/5 transition-colors"
+                    onClick={() => onToggleLayerBatch(b.keys, !allOn)}
+                    className="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs hover:bg-[#2c2f33]/6 dark:hover:bg-white/8 transition-colors"
                   >
-                    <span className={anyOn ? 'font-medium text-[#2c2f33]' : 'text-[#7b7f82]'}>
+                    <span
+                      className={
+                        anyOn
+                          ? 'font-medium text-[#2c2f33] dark:text-slate-100'
+                          : 'text-[#7b7f82] dark:text-slate-400'
+                      }
+                    >
                       {b.label}
                     </span>
-                    <span
-                      className={`h-2.5 w-2.5 rounded-full transition-colors ${
-                        anyOn ? 'bg-[#8c7042]' : 'border border-[#2c2f33]/25 bg-transparent'
-                      }`}
-                    />
+                    <span className="flex items-center gap-1.5">
+                      <span className="font-mono-num text-[10px] text-[#7b7f82] dark:text-slate-400">
+                        {onInBucket}/{b.keys.length}
+                      </span>
+                      <span
+                        className={`h-2.5 w-2.5 rounded-full transition-colors ${
+                          allOn
+                            ? 'bg-emerald-600 dark:bg-emerald-400'
+                            : anyOn
+                              ? 'bg-[#8c7042] dark:bg-[#d4a962]'
+                              : 'border border-[#2c2f33]/25 bg-transparent dark:border-slate-500'
+                        }`}
+                      />
+                    </span>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Fine Layers Accordion */}
-          <div className="border-t border-[#2c2f33]/10 pt-2.5">
+          {/* Searchable Fine Layers Accordion */}
+          <div className="border-t border-[#2c2f33]/10 pt-2.5 dark:border-white/10">
             <button
               type="button"
               onClick={() => setShowFineLayers((s) => !s)}
-              className="flex w-full items-center justify-between py-1 text-[11px] font-medium text-[#6c7074] hover:text-[#2c2f33]"
+              className="flex w-full items-center justify-between py-1 text-[10.5px] font-bold uppercase tracking-wider text-[#6c7074] hover:text-[#2c2f33] dark:text-slate-400 dark:hover:text-white"
             >
-              <span>Individual Layers</span>
+              <span>Individual Layers ({allLayerKeys.length})</span>
               {showFineLayers ? (
                 <ChevronDown className="h-3.5 w-3.5" />
               ) : (
@@ -478,30 +787,90 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
             </button>
 
             {showFineLayers && (
-              <div className="mt-2 space-y-3">
-                {FINE_GROUPS.map((grp) => (
-                  <div key={grp.id}>
-                    <div className="mb-1 text-[10px] font-medium text-[#7b7f82]">{grp.title}</div>
-                    <div className="grid grid-cols-1 gap-0.5">
-                      {grp.items.map((item) => (
-                        <label
-                          key={item.key}
-                          className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-1 text-[11px] hover:bg-[#2c2f33]/5"
-                        >
-                          <span className={layers[item.key] ? 'text-[#2c2f33]' : 'text-[#7b7f82]'}>
-                            {item.label}
-                          </span>
-                          <input
-                            type="checkbox"
-                            checked={!!layers[item.key]}
-                            onChange={() => onToggleLayer(item.key)}
-                            className="accent-[#8c7042]"
-                          />
-                        </label>
-                      ))}
+              <div className="mt-2 space-y-2.5">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-[#7b7f82] dark:text-slate-400" />
+                  <input
+                    type="text"
+                    value={layerSearch}
+                    onChange={(e) => setLayerSearch(e.target.value)}
+                    placeholder="Filter layers (rail, oil, fort, story)…"
+                    className="w-full rounded-lg border border-[#2c2f33]/14 bg-white/85 py-1 pl-7 pr-2 text-[11px] text-[#212529] placeholder:text-[#868a8e] focus:border-[#8c7042] focus:outline-none dark:border-slate-700 dark:bg-slate-900/85 dark:text-slate-100 dark:placeholder:text-slate-500"
+                  />
+                </div>
+
+                {FINE_GROUPS.map((grp) => {
+                  const q = layerSearch.trim().toLowerCase();
+                  const visibleItems = q
+                    ? grp.items.filter(
+                        (it) =>
+                          it.label.toLowerCase().includes(q) ||
+                          it.key.toLowerCase().includes(q) ||
+                          grp.title.toLowerCase().includes(q)
+                      )
+                    : grp.items;
+                  if (visibleItems.length === 0) return null;
+                  const grpKeys = visibleItems.map((it) => it.key);
+                  return (
+                    <div key={grp.id}>
+                      <div className="mb-1 flex items-center justify-between px-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#7b7f82] dark:text-slate-400">
+                          {grp.title}
+                        </span>
+                        <div className="flex items-center gap-1 text-[9.5px] font-semibold">
+                          <button
+                            type="button"
+                            onClick={() => onToggleLayerBatch(grpKeys, true)}
+                            className="rounded px-1 py-0.5 text-emerald-700 hover:bg-emerald-600/12 dark:text-emerald-300"
+                          >
+                            All
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onToggleLayerBatch(grpKeys, false)}
+                            className="rounded px-1 py-0.5 text-[#7b7f82] hover:bg-black/8 dark:text-slate-400 dark:hover:bg-white/10"
+                          >
+                            Off
+                          </button>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 gap-0.5">
+                        {visibleItems.map((item) => {
+                          const cnt = layerEntityCounts[item.key];
+                          return (
+                            <label
+                              key={item.key}
+                              className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-1 text-[11px] hover:bg-[#2c2f33]/6 dark:hover:bg-white/8"
+                            >
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                <span
+                                  className={
+                                    layers[item.key]
+                                      ? 'font-medium text-[#2c2f33] dark:text-slate-100'
+                                      : 'text-[#7b7f82] dark:text-slate-400'
+                                  }
+                                >
+                                  {item.label}
+                                </span>
+                                {cnt !== undefined && cnt > 0 && (
+                                  <span className="rounded bg-[#2c2f33]/8 px-1 font-mono-num text-[9.5px] text-[#5f6367] dark:bg-white/10 dark:text-slate-300">
+                                    {cnt}
+                                  </span>
+                                )}
+                              </span>
+                              <input
+                                type="checkbox"
+                                checked={!!layers[item.key]}
+                                onChange={() => onToggleLayer(item.key)}
+                                className="h-3.5 w-3.5 accent-emerald-600"
+                              />
+                            </label>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -509,7 +878,7 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
       )}
 
       {/* CATALOG / LIBRARY TAB */}
-      {railTab === 'catalog' && (
+      {!win.minimized && railTab === 'catalog' && (
         <div className="flex flex-1 flex-col min-h-0 px-3 py-2.5 space-y-2.5">
           <div className="flex rounded-xl bg-[#2c2f33]/6 p-0.5">
             <button
@@ -801,7 +1170,7 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
       )}
 
       {/* AUDIT TAB */}
-      {railTab === 'review' && (
+      {!win.minimized && railTab === 'review' && (
         <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-4">
           <div>
             <div className="mb-2 flex items-center justify-between">

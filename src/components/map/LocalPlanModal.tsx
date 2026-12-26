@@ -1,11 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
+  CheckCircle2,
   Copy,
   Download,
   Eye,
   EyeOff,
+  Gauge,
   Globe2,
   ImagePlus,
   LandPlot,
@@ -16,15 +20,24 @@ import {
   Maximize2,
   Mountain,
   MousePointer2,
+  Pause,
   Pentagon,
+  Play,
   Plus,
+  Radio,
   Redo2,
+  RotateCcw,
   Ruler,
+  Shield,
+  SkipForward,
   Spline,
   Square,
   Trash2,
+  Truck,
   Undo2,
+  Users,
   X,
+  Zap,
   ZoomIn,
   ZoomOut,
   MapPin,
@@ -43,6 +56,7 @@ import {
 import {
   buildLocalPlanFromTemplate,
   distToSegM,
+  evaluateLocalPlanReadiness,
   LINE_KINDS,
   LOCAL_FEATURE_META,
   LOCAL_PLAN_THEMES,
@@ -53,6 +67,7 @@ import {
   polylineLengthM,
   rectToPoly,
   snapMetre,
+  stepLocalPlanMicroTick,
 } from '../../engine/localPlans';
 import type {
   AgeEra,
@@ -147,6 +162,77 @@ export const LocalPlanModal: React.FC<LocalPlanModalProps> = ({
   const [measurePts, setMeasurePts] = useState<[number, number][]>([]);
   const [rectPreview, setRectPreview] = useState<{ a: [number, number]; b: [number, number] } | null>(null);
   const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
+  const templatesBtnRef = useRef<HTMLButtonElement>(null);
+  const templatesMenuRef = useRef<HTMLDivElement>(null);
+  const bgBtnRef = useRef<HTMLButtonElement>(null);
+  const bgMenuRef = useRef<HTMLDivElement>(null);
+  const [templateMenuPos, setTemplateMenuPos] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
+  const [bgMenuPos, setBgMenuPos] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
+
+  const computeClampedMenuPos = (
+    btn: HTMLElement | null,
+    preferredWidth: number,
+    preferredMaxH = 520
+  ) => {
+    if (!btn) return null;
+    const rect = btn.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const width = Math.min(preferredWidth, vw - 24);
+    const left = Math.max(12, Math.min(vw - width - 12, rect.left));
+    const maxH = Math.min(vh - 24, preferredMaxH);
+    const top = Math.max(12, Math.min(vh - maxH - 12, rect.bottom + 6));
+    const maxHeight = Math.max(160, vh - top - 16);
+    return { top, left, width, maxHeight };
+  };
+
+  // GAUGE-Inspired Live Base Readiness & Micro-Simulation HUD
+  const [simHudOpen, setSimHudOpen] = useState(false);
+  const [simRunning, setSimRunning] = useState(false);
+  const [simTick, setSimTick] = useState(0);
+
+  const readiness = useMemo(() => evaluateLocalPlanReadiness(plan), [plan]);
+  const microTick = useMemo(() => stepLocalPlanMicroTick(plan, simTick), [plan, simTick]);
+
+  useEffect(() => {
+    if (!simHudOpen || !simRunning) return;
+    const timer = window.setInterval(() => {
+      setSimTick((t) => t + 1);
+    }, 200);
+    return () => window.clearInterval(timer);
+  }, [simHudOpen, simRunning]);
+
+  const jumpToBottleneckFix = (tip: string) => {
+    const lower = tip.toLowerCase();
+    setLeftTab('build');
+    setDraftPts([]);
+    if (lower.includes('hq') || lower.includes('toc')) {
+      setPointKind('hq');
+      setTool('point');
+    } else if (lower.includes('magazine') || lower.includes('ammo')) {
+      setPointKind('magazine');
+      setTool('point');
+    } else if (lower.includes('fuel') || lower.includes('deficit')) {
+      setPointKind('fuel');
+      setTool('point');
+    } else if (lower.includes('barracks') || lower.includes('garrison')) {
+      setPointKind('barracks');
+      setTool('point');
+    } else if (lower.includes('firing') || lower.includes('arc')) {
+      setPointKind('battery');
+      setTool('point');
+    }
+  };
 
   // Map Backdrop & Real-World Feature Import Studio
   const [bgMenuOpen, setBgMenuOpen] = useState(false);
@@ -160,6 +246,61 @@ export const LocalPlanModal: React.FC<LocalPlanModalProps> = ({
   const [enabledGroups, setEnabledGroups] = useState<Set<ImportFeatureGroup>>(
     () => new Set<ImportFeatureGroup>(['roads', 'water', 'forests', 'ports_air', 'forts'])
   );
+
+  // Keep fixed Templates & Map/Bg popovers viewport-clamped, with click-outside & Escape close
+  useEffect(() => {
+    if (!templateMenuOpen && !bgMenuOpen) return;
+
+    const syncPositions = () => {
+      if (templateMenuOpen) {
+        setTemplateMenuPos(computeClampedMenuPos(templatesBtnRef.current, 280, 440));
+      }
+      if (bgMenuOpen) {
+        setBgMenuPos(computeClampedMenuPos(bgBtnRef.current, 340, 560));
+      }
+    };
+
+    syncPositions();
+
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (
+        templateMenuOpen &&
+        !templatesMenuRef.current?.contains(target) &&
+        !templatesBtnRef.current?.contains(target)
+      ) {
+        setTemplateMenuOpen(false);
+      }
+      if (
+        bgMenuOpen &&
+        !bgMenuRef.current?.contains(target) &&
+        !bgBtnRef.current?.contains(target)
+      ) {
+        setBgMenuOpen(false);
+      }
+    };
+
+    const onKeyCapture = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setTemplateMenuOpen(false);
+        setBgMenuOpen(false);
+      }
+    };
+
+    window.addEventListener('resize', syncPositions);
+    window.addEventListener('scroll', syncPositions, true);
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyCapture, true);
+    return () => {
+      window.removeEventListener('resize', syncPositions);
+      window.removeEventListener('scroll', syncPositions, true);
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyCapture, true);
+    };
+  }, [templateMenuOpen, bgMenuOpen]);
 
   useEffect(() => {
     const url = plan.backdrop?.dataUrl;
@@ -778,6 +919,30 @@ export const LocalPlanModal: React.FC<LocalPlanModalProps> = ({
           ctx.lineWidth = 1.6;
           ctx.stroke();
         }
+        ctx.restore();
+      }
+    }
+
+    // 5b. Subtle GAUGE Live Radar Sweep Beam on Observation Towers / HQ while Micro-Sim is running
+    if (simHudOpen && simRunning) {
+      const sweepRad = (microTick.radarSweepDeg * Math.PI) / 180;
+      for (const ft of plan.features) {
+        if (!ft.at || (ft.k !== 'tower' && ft.k !== 'hq')) continue;
+        const [sx, sy] = toScreen(ft.at[0], ft.at[1], w, h);
+        const rPx = Math.max(40, (ft.range || 420) * k);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.arc(sx, sy, rPx, sweepRad - 0.35, sweepRad);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(72, 188, 152, 0.14)';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + Math.cos(sweepRad) * rPx, sy + Math.sin(sweepRad) * rPx);
+        ctx.strokeStyle = 'rgba(110, 224, 186, 0.72)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
         ctx.restore();
       }
     }
@@ -1631,9 +1796,15 @@ export const LocalPlanModal: React.FC<LocalPlanModalProps> = ({
             {/* Template Switcher */}
             <div className="relative">
               <button
+                ref={templatesBtnRef}
                 type="button"
+                aria-expanded={templateMenuOpen}
                 onClick={() => {
-                  setTemplateMenuOpen((v) => !v);
+                  const next = !templateMenuOpen;
+                  if (next) {
+                    setTemplateMenuPos(computeClampedMenuPos(templatesBtnRef.current, 280, 440));
+                  }
+                  setTemplateMenuOpen(next);
                   setBgMenuOpen(false);
                 }}
                 className="flex items-center gap-1 rounded-lg border border-[#c99f57]/30 bg-[#26201a] px-2.5 py-1 text-[11px] font-medium text-[#eddcb9] hover:bg-[#332b22]"
@@ -1641,25 +1812,6 @@ export const LocalPlanModal: React.FC<LocalPlanModalProps> = ({
                 <LayoutGrid className="h-3.5 w-3.5 text-[#c99f57]" />
                 <span>Templates</span>
               </button>
-              {templateMenuOpen && (
-                <div className="absolute right-0 top-9 z-40 w-[270px] rounded-xl border border-[#c99f57]/30 bg-[#181512] p-1.5 shadow-2xl space-y-0.5">
-                  {TEMPLATE_IDS.map((tid) => (
-                    <button
-                      key={tid}
-                      type="button"
-                      onClick={() => handleLoadTemplate(tid)}
-                      className="flex w-full flex-col rounded-lg px-2.5 py-1.5 text-left hover:bg-[#2a231c]"
-                    >
-                      <span className="text-xs font-semibold text-[#f2e8d4]">
-                        {LOCAL_TEMPLATE_META[tid].label}
-                      </span>
-                      <span className="text-[10.5px] text-[#9e907a]">
-                        {LOCAL_TEMPLATE_META[tid].subtitle}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
 
             {/* Map Backdrop & High-Detail Feature Import Studio */}
@@ -1672,9 +1824,15 @@ export const LocalPlanModal: React.FC<LocalPlanModalProps> = ({
                 className="hidden"
               />
               <button
+                ref={bgBtnRef}
                 type="button"
+                aria-expanded={bgMenuOpen}
                 onClick={() => {
-                  setBgMenuOpen((v) => !v);
+                  const next = !bgMenuOpen;
+                  if (next) {
+                    setBgMenuPos(computeClampedMenuPos(bgBtnRef.current, 340, 560));
+                  }
+                  setBgMenuOpen(next);
                   setTemplateMenuOpen(false);
                 }}
                 className={`flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
@@ -1686,272 +1844,6 @@ export const LocalPlanModal: React.FC<LocalPlanModalProps> = ({
                 <Globe2 className="h-3.5 w-3.5 text-[#c99f57]" />
                 <span>Map / Bg</span>
               </button>
-              {bgMenuOpen && (
-                <div className="absolute right-0 top-9 z-40 w-[330px] max-h-[78vh] overflow-y-auto rounded-xl border border-[#c99f57]/35 bg-[#181512] p-3 shadow-2xl space-y-3 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-[#f2e8d4]">Map Backdrop &amp; Import</span>
-                    <button
-                      type="button"
-                      onClick={() => setBgMenuOpen(false)}
-                      className="rounded p-0.5 text-[#9c8e78] hover:bg-white/10 hover:text-white"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-
-                  {/* Coordinate Anchor */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[10.5px] text-[#b4a68f]">
-                      <span>Site Coordinates ({plan.extent[0]}×{plan.extent[1]}m)</span>
-                      {originNode && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAnchorLatInput(originNode.lat.toFixed(5));
-                            setAnchorLonInput(originNode.lon.toFixed(5));
-                          }}
-                          className="text-[#c99f57] hover:underline"
-                        >
-                          Use {originNode.name}
-                        </button>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <label className="flex flex-col gap-0.5 text-[10px] text-[#8d7f6c]">
-                        Lat
-                        <input
-                          value={anchorLatInput}
-                          onChange={(e) => setAnchorLatInput(e.target.value)}
-                          className="rounded-md border border-[#c99f57]/25 bg-[#12100e] px-2 py-1 font-mono-num text-[11px] text-[#f2e8d4] focus:border-[#c99f57] focus:outline-none"
-                        />
-                      </label>
-                      <label className="flex flex-col gap-0.5 text-[10px] text-[#8d7f6c]">
-                        Lon
-                        <input
-                          value={anchorLonInput}
-                          onChange={(e) => setAnchorLonInput(e.target.value)}
-                          className="rounded-md border border-[#c99f57]/25 bg-[#12100e] px-2 py-1 font-mono-num text-[11px] text-[#f2e8d4] focus:border-[#c99f57] focus:outline-none"
-                        />
-                      </label>
-                    </div>
-                  </div>
-
-                  {/* Raster Backdrop Sources */}
-                  <div className="space-y-1.5">
-                    <div className="text-[10.5px] font-medium text-[#b4a68f]">Load Background Layer</div>
-                    <div className="grid grid-cols-3 gap-1">
-                      {(['satellite', 'topo', 'osm'] as RealTileStyle[]).map((st) => (
-                        <button
-                          key={st}
-                          type="button"
-                          disabled={Boolean(bgBusy)}
-                          onClick={() => void handleLoadRealBackdrop(st)}
-                          className="flex items-center justify-center gap-1 rounded-md border border-[#c99f57]/25 bg-[#241e18] px-1.5 py-1.5 text-[10.5px] font-medium text-[#f0e4cd] hover:bg-[#31281f] disabled:opacity-50"
-                        >
-                          {bgBusy === st ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
-                          <span className="capitalize">{st === 'osm' ? 'Streets' : st}</span>
-                        </button>
-                      ))}
-                    </div>
-                    <div className="grid grid-cols-2 gap-1">
-                      <button
-                        type="button"
-                        disabled={Boolean(bgBusy) || !age}
-                        onClick={handleCaptureAtlasSlice}
-                        className="flex items-center justify-center gap-1.5 rounded-md border border-[#c99f57]/25 bg-[#241e18] px-2 py-1.5 text-[10.5px] font-medium text-[#e5d6bb] hover:bg-[#31281f] disabled:opacity-45"
-                      >
-                        <MapIcon className="h-3 w-3 text-[#c99f57]" />
-                        <span>Atlas Slice</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={Boolean(bgBusy)}
-                        onClick={() => fileInputRef.current?.click()}
-                        className="flex items-center justify-center gap-1.5 rounded-md border border-[#c99f57]/25 bg-[#241e18] px-2 py-1.5 text-[10.5px] font-medium text-[#e5d6bb] hover:bg-[#31281f] disabled:opacity-45"
-                      >
-                        <ImagePlus className="h-3 w-3 text-[#c99f57]" />
-                        <span>Upload Image</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Active Backdrop Controls */}
-                  {plan.backdrop && (
-                    <div className="rounded-lg border border-[#c99f57]/20 bg-[#12100e] p-2 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-[10.5px] font-medium text-[#e4d5ba]">
-                          {plan.backdrop.attribution || plan.backdrop.source}
-                        </span>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onUpdatePlan(
-                                (p) =>
-                                  p.backdrop
-                                    ? {
-                                        ...p,
-                                        backdrop: {
-                                          ...p.backdrop,
-                                          visible: p.backdrop.visible === false ? true : false,
-                                        },
-                                      }
-                                    : p,
-                                false
-                              )
-                            }
-                            title="Toggle backdrop visibility"
-                            className="rounded p-1 text-[#d4c4a8] hover:bg-white/10"
-                          >
-                            {plan.backdrop.visible === false ? (
-                              <EyeOff className="h-3.5 w-3.5" />
-                            ) : (
-                              <Eye className="h-3.5 w-3.5" />
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              applyPlanEdit((p) => {
-                                const next = { ...p };
-                                delete next.backdrop;
-                                return next;
-                              })
-                            }
-                            title="Remove backdrop"
-                            className="rounded p-1 text-[#d08373] hover:bg-red-950/50"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                      <label className="flex items-center gap-2 text-[10px] text-[#9e907a]">
-                        <span>Opacity</span>
-                        <input
-                          type="range"
-                          min={0.1}
-                          max={1}
-                          step={0.05}
-                          value={plan.backdrop.opacity ?? 0.85}
-                          onChange={(e) =>
-                            onUpdatePlan(
-                              (p) =>
-                                p.backdrop
-                                  ? { ...p, backdrop: { ...p.backdrop, opacity: Number(e.target.value) } }
-                                  : p,
-                              false
-                            )
-                          }
-                          className="flex-1 accent-[#c99f57]"
-                        />
-                        <span className="font-mono-num w-8 text-right text-[#e5d5b6]">
-                          {Math.round((plan.backdrop.opacity ?? 0.85) * 100)}%
-                        </span>
-                      </label>
-                    </div>
-                  )}
-
-                  {/* Elevation Toggle */}
-                  {plan.elevation && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdatePlan(
-                          (p) =>
-                            p.elevation
-                              ? {
-                                  ...p,
-                                  elevation: {
-                                    ...p.elevation,
-                                    visible: p.elevation.visible === false ? true : false,
-                                  },
-                                }
-                              : p,
-                          false
-                        )
-                      }
-                      className={`flex w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-[10.5px] font-medium ${
-                        plan.elevation.visible !== false
-                          ? 'border-[#c99f57]/45 bg-[#2a2319] text-[#f2dfb4]'
-                          : 'border-[#c99f57]/20 bg-[#12100e] text-[#9d8f7a]'
-                      }`}
-                    >
-                      <span className="flex items-center gap-1.5">
-                        <Mountain className="h-3.5 w-3.5 text-[#c99f57]" />
-                        DEM Spot Heights ({plan.elevation.minM}–{plan.elevation.maxM}m)
-                      </span>
-                      <span>{plan.elevation.visible !== false ? 'On' : 'Off'}</span>
-                    </button>
-                  )}
-
-                  {/* Higher-Detail Vector Import (OSM Overpass + DEM) */}
-                  <div className="border-t border-[#c99f57]/20 pt-2.5 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10.5px] font-semibold text-[#e6d6ba]">
-                        Import Real Vectors (OSM)
-                      </span>
-                      <button
-                        type="button"
-                        disabled={Boolean(bgBusy)}
-                        onClick={() => void handleScanVectors()}
-                        className="flex items-center gap-1 rounded-md bg-[#c99f57] px-2 py-1 text-[10.5px] font-semibold text-[#171411] hover:bg-[#d8af67] disabled:opacity-50"
-                      >
-                        {bgBusy === 'scan' && <Loader2 className="h-3 w-3 animate-spin" />}
-                        <span>{scanResult ? 'Rescan' : 'Scan Area'}</span>
-                      </button>
-                    </div>
-                    <p className="text-[10px] text-[#958772] leading-snug">
-                      Pulls roads, rail, rivers, forests, piers, runways, forts &amp; major buildings as editable features + 5×5 elevation grid.
-                    </p>
-                    {scanResult && (
-                      <div className="space-y-2">
-                        <div className="grid grid-cols-2 gap-1">
-                          {IMPORT_GROUP_META.map((gm) => {
-                            const count = scanResult.counts[gm.id] || 0;
-                            const active = enabledGroups.has(gm.id);
-                            return (
-                              <button
-                                key={gm.id}
-                                type="button"
-                                onClick={() => toggleImportGroup(gm.id)}
-                                title={gm.hint}
-                                className={`flex items-center justify-between rounded-md border px-2 py-1 text-[10px] font-medium transition-colors ${
-                                  active
-                                    ? 'border-[#c99f57]/60 bg-[#322819] text-[#f3dfb0]'
-                                    : 'border-[#c99f57]/15 bg-[#12100e] text-[#8d7f6c]'
-                                }`}
-                              >
-                                <span className="truncate">{gm.label}</span>
-                                <span className="font-mono-num ml-1">{count}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={handleImportScannedVectors}
-                          className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#2f6e5b] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#38806a]"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          <span>Import Selected Features</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {bgStatus && (
-                    <div
-                      className={`rounded-md px-2 py-1.5 text-[10.5px] leading-snug ${
-                        bgStatus.kind === 'err'
-                          ? 'bg-red-950/50 text-red-200 border border-red-400/30'
-                          : 'bg-emerald-950/50 text-emerald-200 border border-emerald-400/30'
-                      }`}
-                    >
-                      {bgStatus.text}
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
 
             {/* Theme Pills */}
@@ -2008,6 +1900,37 @@ export const LocalPlanModal: React.FC<LocalPlanModalProps> = ({
               }`}
             >
               Arcs
+            </button>
+
+            {/* GAUGE Base Readiness & Micro-Sim Toggle */}
+            <button
+              type="button"
+              onClick={() => setSimHudOpen((v) => !v)}
+              title="Toggle GAUGE Base Readiness & Live Micro-Simulation HUD"
+              className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                simHudOpen
+                  ? 'border-[#58b88a]/65 bg-[#1b3328] text-[#b8f0d3]'
+                  : 'border-[#c99f57]/30 bg-[#241f19] text-[#ead9b7] hover:bg-[#312920]'
+              }`}
+            >
+              <Gauge className={`h-3.5 w-3.5 ${simRunning ? 'animate-pulse text-[#68d3a0]' : 'text-[#c99f57]'}`} />
+              <span>Base Sim</span>
+              <span
+                className={`rounded px-1 py-0.2 font-mono-num text-[10px] font-bold ${
+                  readiness.grade === 'A'
+                    ? 'bg-emerald-500/25 text-emerald-300'
+                    : readiness.grade === 'B'
+                      ? 'bg-sky-500/25 text-sky-300'
+                      : readiness.grade === 'C'
+                        ? 'bg-amber-500/25 text-amber-300'
+                        : 'bg-rose-500/25 text-rose-300'
+                }`}
+              >
+                {readiness.grade}
+              </span>
+              <span className="hidden md:inline font-mono-num text-[10px] text-[#d6c5a3]">
+                {readiness.defenseMultiplier.toFixed(2)}× DEF
+              </span>
             </button>
 
             <button
@@ -2275,7 +2198,7 @@ export const LocalPlanModal: React.FC<LocalPlanModalProps> = ({
 
             {/* Floating Active Drawing / Measure Banner */}
             {(tool === 'line' || tool === 'poly' || tool === 'coast') && (
-              <div className="absolute top-3 left-1/2 -translate-x-1/2 flex items-center gap-2.5 rounded-xl border border-[#c99f57]/40 bg-[#181512]/92 px-3.5 py-1.5 text-xs text-[#f0e6d2] shadow-xl">
+              <div className="absolute top-3 left-1/2 -translate-x-1/2 max-w-[calc(100%-24px)] flex flex-wrap items-center justify-center gap-2.5 rounded-xl border border-[#c99f57]/40 bg-[#181512]/92 px-3.5 py-1.5 text-xs text-[#f0e6d2] shadow-xl">
                 <span>
                   {tool === 'coast'
                     ? 'Drawing Landmass'
@@ -2305,7 +2228,7 @@ export const LocalPlanModal: React.FC<LocalPlanModalProps> = ({
             )}
 
             {tool === 'measure' && (
-              <div className="absolute top-3 left-1/2 -translate-x-1/2 flex items-center gap-3 rounded-xl border border-[#38a3d1]/50 bg-[#142029]/92 px-3.5 py-1.5 text-xs text-[#dff2fb] shadow-xl">
+              <div className="absolute top-3 left-1/2 -translate-x-1/2 max-w-[calc(100%-24px)] flex flex-wrap items-center justify-center gap-3 rounded-xl border border-[#38a3d1]/50 bg-[#142029]/92 px-3.5 py-1.5 text-xs text-[#dff2fb] shadow-xl">
                 <span className="font-mono-num font-semibold">
                   {measurePts.length < 2
                     ? 'Click points to measure'
@@ -2325,8 +2248,281 @@ export const LocalPlanModal: React.FC<LocalPlanModalProps> = ({
               </div>
             )}
 
+            {/* GAUGE-Inspired Floating Live Base Readiness & Micro-Sim HUD */}
+            {simHudOpen && (
+              <div className="absolute bottom-14 right-3 z-30 w-[328px] max-w-[calc(100%-24px)] max-h-[calc(100%-74px)] overflow-y-auto rounded-2xl border border-[#c99f57]/40 bg-[#151210]/95 p-3.5 text-xs text-[#ebe3d5] shadow-2xl backdrop-blur-md space-y-3">
+                {/* HUD Header */}
+                <div className="flex items-center justify-between gap-2 border-b border-[#c99f57]/20 pb-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Activity className={`h-4 w-4 shrink-0 ${simRunning ? 'text-[#68d3a0]' : 'text-[#c99f57]'}`} />
+                    <div className="min-w-0">
+                      <div className="text-[11.5px] font-semibold text-[#f3ead9] truncate">
+                        Base Readiness &amp; Micro-Sim
+                      </div>
+                      <div className="font-mono-num text-[10px] text-[#9e907a]">
+                        Score {readiness.defenseScore}/100 · {readiness.featureCount} works
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span
+                      className={`rounded-md px-2 py-0.5 font-mono-num text-[11px] font-bold ${
+                        readiness.grade === 'A'
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/35'
+                          : readiness.grade === 'B'
+                            ? 'bg-sky-500/20 text-sky-300 border border-sky-400/35'
+                            : readiness.grade === 'C'
+                              ? 'bg-amber-500/20 text-amber-300 border border-amber-400/35'
+                              : 'bg-rose-500/20 text-rose-300 border border-rose-400/35'
+                      }`}
+                    >
+                      Grade {readiness.grade}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSimHudOpen(false)}
+                      title="Collapse Base Sim HUD"
+                      className="rounded-md p-1 text-[#9e907a] hover:bg-white/10 hover:text-white"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Live 5-Tick Simulation Controls & Telemetry */}
+                <div className="rounded-xl border border-[#c99f57]/20 bg-[#1d1915] p-2.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setSimRunning((r) => !r)}
+                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                          simRunning
+                            ? 'bg-[#c99f57] text-[#15120f]'
+                            : 'bg-[#2f6e5b] text-white hover:bg-[#38806a]'
+                        }`}
+                      >
+                        {simRunning ? (
+                          <>
+                            <Pause className="h-3 w-3" />
+                            <span>Pause</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="h-3 w-3" />
+                            <span>Run 5Hz</span>
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSimTick((t) => t + 1)}
+                        title="Step +1 Tick"
+                        className="rounded-lg border border-[#c99f57]/25 p-1 text-[#d9cebc] hover:bg-white/10"
+                      >
+                        <SkipForward className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSimRunning(false);
+                          setSimTick(0);
+                        }}
+                        title="Reset Tick"
+                        className="rounded-lg border border-[#c99f57]/25 p-1 text-[#d9cebc] hover:bg-white/10"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono-num text-[10px] text-[#9e907a]">
+                        T+{microTick.tick}
+                      </span>
+                      <span
+                        className={`rounded-md px-1.5 py-0.5 font-mono-num text-[9.5px] font-bold tracking-wide ${
+                          microTick.status === 'NOMINAL'
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+                            : microTick.status === 'STRAINED'
+                              ? 'bg-amber-500/20 text-amber-300 border border-amber-400/30'
+                              : 'bg-rose-500/20 text-rose-300 border border-rose-400/30'
+                        }`}
+                      >
+                        {microTick.status}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* 5-Metric Telemetry Grid */}
+                  <div className="grid grid-cols-3 gap-1.5 font-mono-num text-[10px]">
+                    <div className="rounded-lg bg-[#12100e] px-2 py-1.5">
+                      <div className="text-[9px] uppercase text-[#958772]">Fuel Flow</div>
+                      <div className="mt-0.5 text-[11.5px] font-semibold text-[#f0d399]">
+                        {microTick.fuelFlowPerHr} <span className="text-[9px] opacity-70">/hr</span>
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-[#12100e] px-2 py-1.5">
+                      <div className="text-[9px] uppercase text-[#958772]">Ammo Ready</div>
+                      <div
+                        className={`mt-0.5 text-[11.5px] font-semibold ${
+                          microTick.ammoReadinessPct >= 80
+                            ? 'text-emerald-300'
+                            : microTick.ammoReadinessPct >= 60
+                              ? 'text-amber-300'
+                              : 'text-rose-300'
+                        }`}
+                      >
+                        {microTick.ammoReadinessPct}%
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-[#12100e] px-2 py-1.5">
+                      <div className="text-[9px] uppercase text-[#958772]">Power Load</div>
+                      <div
+                        className={`mt-0.5 text-[11.5px] font-semibold ${
+                          microTick.powerLoadPct > 105
+                            ? 'text-rose-300'
+                            : microTick.powerLoadPct > 85
+                              ? 'text-amber-300'
+                              : 'text-sky-300'
+                        }`}
+                      >
+                        {microTick.powerLoadPct}%
+                      </div>
+                    </div>
+                    <div className="col-span-2 flex items-center justify-between rounded-lg bg-[#12100e] px-2 py-1.5">
+                      <div>
+                        <div className="text-[9px] uppercase text-[#958772]">Radar Sweep</div>
+                        <div className="mt-0.5 text-[11.5px] font-semibold text-[#8ed8c0]">
+                          {microTick.radarSweepDeg}°
+                        </div>
+                      </div>
+                      <svg viewBox="0 0 28 28" className="h-6 w-6 shrink-0">
+                        <circle cx="14" cy="14" r="11" fill="none" stroke="rgba(142,216,192,0.28)" strokeWidth="1.2" />
+                        <circle cx="14" cy="14" r="6" fill="none" stroke="rgba(142,216,192,0.18)" strokeWidth="1" />
+                        <line
+                          x1="14"
+                          y1="14"
+                          x2={14 + Math.cos((microTick.radarSweepDeg * Math.PI) / 180) * 11}
+                          y2={14 + Math.sin((microTick.radarSweepDeg * Math.PI) / 180) * 11}
+                          stroke="#68d3a0"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                        />
+                        <circle cx="14" cy="14" r="2" fill="#68d3a0" />
+                      </svg>
+                    </div>
+                    <div className="rounded-lg bg-[#12100e] px-2 py-1.5">
+                      <div className="text-[9px] uppercase text-[#958772]">Conduits</div>
+                      <div className="mt-0.5 text-[11.5px] font-semibold text-[#e6d8be]">
+                        {microTick.activeConduits}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Theater Impact Readout (Strategic Map & Scenario Wargame Bridge) */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[#c99f57]">
+                    <span>Theater &amp; Wargame Impact</span>
+                    <span className="font-mono-num text-[#9e907a]">
+                      Net Log {readiness.powerBalance >= 0 ? '+' : ''}
+                      {readiness.powerBalance}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div className="rounded-lg border border-[#c99f57]/18 bg-[#1d1915] p-2">
+                      <div className="flex items-center gap-1 text-[10px] text-[#a69a87]">
+                        <Shield className="h-3 w-3 text-[#c99f57]" />
+                        <span>Combat Defense</span>
+                      </div>
+                      <div className="mt-0.5 font-mono-num text-xs font-bold text-[#f3dfb0]">
+                        +{Math.round((readiness.defenseMultiplier - 1) * 100)}%{' '}
+                        <span className="text-[10px] font-normal text-[#a69a87]">
+                          ({readiness.defenseMultiplier.toFixed(2)}×)
+                        </span>
+                      </div>
+                      <div className="text-[9.5px] text-[#8d7f6c]">Applied to defending units</div>
+                    </div>
+
+                    <div className="rounded-lg border border-[#c99f57]/18 bg-[#1d1915] p-2">
+                      <div className="flex items-center gap-1 text-[10px] text-[#a69a87]">
+                        <Truck className="h-3 w-3 text-[#68d3a0]" />
+                        <span>Supply &amp; Reach</span>
+                      </div>
+                      <div className="mt-0.5 font-mono-num text-xs font-bold text-[#b8f0d3]">
+                        +{readiness.supplyRadiusBonusKm} km
+                      </div>
+                      <div className="text-[9.5px] text-[#8d7f6c]">
+                        Cap {readiness.supplyCapacity}/100
+                      </div>
+                    </div>
+
+                    <div className="rounded-lg border border-[#c99f57]/18 bg-[#1d1915] p-2">
+                      <div className="flex items-center gap-1 text-[10px] text-[#a69a87]">
+                        <Radio className="h-3 w-3 text-[#7cd1ff]" />
+                        <span>Radar / Recon</span>
+                      </div>
+                      <div className="mt-0.5 font-mono-num text-xs font-bold text-[#a8e2ff]">
+                        {readiness.reconRadiusKm} km
+                      </div>
+                      <div className="text-[9.5px] text-[#8d7f6c]">Theater spotting radius</div>
+                    </div>
+
+                    <div className="rounded-lg border border-[#c99f57]/18 bg-[#1d1915] p-2">
+                      <div className="flex items-center gap-1 text-[10px] text-[#a69a87]">
+                        <Users className="h-3 w-3 text-[#e0b86b]" />
+                        <span>Arcs &amp; Garrison</span>
+                      </div>
+                      <div className="mt-0.5 font-mono-num text-xs font-bold text-[#f2e8d4]">
+                        {readiness.firingArcCoveragePct}%{' '}
+                        <span className="text-[10px] font-normal text-[#a69a87]">360°</span>
+                      </div>
+                      <div className="text-[9.5px] text-[#8d7f6c]">
+                        {readiness.garrisonCapacity.toLocaleString()} troop capacity
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Engineering Bottlenecks */}
+                <div className="space-y-1.5 border-t border-[#c99f57]/18 pt-2">
+                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[#c99f57]">
+                    <span className="flex items-center gap-1">
+                      <Zap className="h-3 w-3" />
+                      Engineering Bottlenecks
+                    </span>
+                    <span className="font-mono-num text-[#9e907a]">
+                      {readiness.bottlenecks.length}
+                    </span>
+                  </div>
+
+                  {readiness.bottlenecks.length === 0 ? (
+                    <div className="flex items-center gap-1.5 rounded-lg border border-emerald-400/25 bg-emerald-950/35 px-2.5 py-2 text-[10.5px] text-emerald-200">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                      <span>All command, ordnance, fuel &amp; arc checks nominal.</span>
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      {readiness.bottlenecks.map((tip, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => jumpToBottleneckFix(tip)}
+                          title="Click to select recommended structure tool"
+                          className="flex w-full items-start gap-1.5 rounded-lg border border-amber-400/25 bg-amber-950/30 px-2 py-1.5 text-left text-[10.5px] leading-snug text-amber-100 hover:bg-amber-900/40 transition-colors"
+                        >
+                          <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-amber-300" />
+                          <span className="flex-1">{tip}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Cursor + Zoom Readout */}
-            <div className="absolute bottom-3 right-3 flex items-center gap-1 rounded-xl border border-[#c99f57]/30 bg-[#181512]/90 px-1.5 py-1">
+            <div className="absolute bottom-3 right-3 max-w-[calc(100%-24px)] flex items-center gap-1 rounded-xl border border-[#c99f57]/30 bg-[#181512]/90 px-1.5 py-1">
               {cursorMetres && (
                 <span className="px-2 font-mono-num text-[10.5px] text-[#d9cebc] hidden sm:inline">
                   {cursorMetres}
@@ -2705,6 +2901,313 @@ export const LocalPlanModal: React.FC<LocalPlanModalProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Viewport-Clamped Fixed Popover: Templates */}
+      {templateMenuOpen && templateMenuPos && (
+        <div
+          ref={templatesMenuRef}
+          style={{
+            top: templateMenuPos.top,
+            left: templateMenuPos.left,
+            width: templateMenuPos.width,
+            maxHeight: templateMenuPos.maxHeight,
+          }}
+          className="fixed z-[70] overflow-y-auto rounded-xl border border-[#c99f57]/30 bg-[#181512] p-1.5 shadow-2xl space-y-0.5"
+        >
+          {TEMPLATE_IDS.map((tid) => (
+            <button
+              key={tid}
+              type="button"
+              onClick={() => handleLoadTemplate(tid)}
+              className="flex w-full flex-col rounded-lg px-2.5 py-1.5 text-left hover:bg-[#2a231c]"
+            >
+              <span className="text-xs font-semibold text-[#f2e8d4]">
+                {LOCAL_TEMPLATE_META[tid].label}
+              </span>
+              <span className="text-[10.5px] text-[#9e907a]">
+                {LOCAL_TEMPLATE_META[tid].subtitle}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Viewport-Clamped Fixed Popover: Map Backdrop & High-Detail Feature Import */}
+      {bgMenuOpen && bgMenuPos && (
+        <div
+          ref={bgMenuRef}
+          style={{
+            top: bgMenuPos.top,
+            left: bgMenuPos.left,
+            width: bgMenuPos.width,
+            maxHeight: bgMenuPos.maxHeight,
+          }}
+          className="fixed z-[70] overflow-y-auto rounded-xl border border-[#c99f57]/35 bg-[#181512] p-3 shadow-2xl space-y-3 text-xs"
+        >
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-[#f2e8d4]">Map Backdrop &amp; Import</span>
+            <button
+              type="button"
+              onClick={() => setBgMenuOpen(false)}
+              className="rounded p-0.5 text-[#9c8e78] hover:bg-white/10 hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {/* Coordinate Anchor */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[10.5px] text-[#b4a68f]">
+              <span>Site Coordinates ({plan.extent[0]}×{plan.extent[1]}m)</span>
+              {originNode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAnchorLatInput(originNode.lat.toFixed(5));
+                    setAnchorLonInput(originNode.lon.toFixed(5));
+                  }}
+                  className="text-[#c99f57] hover:underline"
+                >
+                  Use {originNode.name}
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <label className="flex flex-col gap-0.5 text-[10px] text-[#8d7f6c]">
+                Lat
+                <input
+                  value={anchorLatInput}
+                  onChange={(e) => setAnchorLatInput(e.target.value)}
+                  className="rounded-md border border-[#c99f57]/25 bg-[#12100e] px-2 py-1 font-mono-num text-[11px] text-[#f2e8d4] focus:border-[#c99f57] focus:outline-none"
+                />
+              </label>
+              <label className="flex flex-col gap-0.5 text-[10px] text-[#8d7f6c]">
+                Lon
+                <input
+                  value={anchorLonInput}
+                  onChange={(e) => setAnchorLonInput(e.target.value)}
+                  className="rounded-md border border-[#c99f57]/25 bg-[#12100e] px-2 py-1 font-mono-num text-[11px] text-[#f2e8d4] focus:border-[#c99f57] focus:outline-none"
+                />
+              </label>
+            </div>
+          </div>
+
+          {/* Raster Backdrop Sources */}
+          <div className="space-y-1.5">
+            <div className="text-[10.5px] font-medium text-[#b4a68f]">Load Background Layer</div>
+            <div className="grid grid-cols-3 gap-1">
+              {(['satellite', 'topo', 'osm'] as RealTileStyle[]).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  disabled={Boolean(bgBusy)}
+                  onClick={() => void handleLoadRealBackdrop(st)}
+                  className="flex items-center justify-center gap-1 rounded-md border border-[#c99f57]/25 bg-[#241e18] px-1.5 py-1.5 text-[10.5px] font-medium text-[#f0e4cd] hover:bg-[#31281f] disabled:opacity-50"
+                >
+                  {bgBusy === st ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+                  <span className="capitalize">{st === 'osm' ? 'Streets' : st}</span>
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-1">
+              <button
+                type="button"
+                disabled={Boolean(bgBusy) || !age}
+                onClick={handleCaptureAtlasSlice}
+                className="flex items-center justify-center gap-1.5 rounded-md border border-[#c99f57]/25 bg-[#241e18] px-2 py-1.5 text-[10.5px] font-medium text-[#e5d6bb] hover:bg-[#31281f] disabled:opacity-45"
+              >
+                <MapIcon className="h-3 w-3 text-[#c99f57]" />
+                <span>Atlas Slice</span>
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(bgBusy)}
+                onClick={() => fileInputRef.current?.click()}
+                className="flex items-center justify-center gap-1.5 rounded-md border border-[#c99f57]/25 bg-[#241e18] px-2 py-1.5 text-[10.5px] font-medium text-[#e5d6bb] hover:bg-[#31281f] disabled:opacity-45"
+              >
+                <ImagePlus className="h-3 w-3 text-[#c99f57]" />
+                <span>Upload Image</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Active Backdrop Controls */}
+          {plan.backdrop && (
+            <div className="rounded-lg border border-[#c99f57]/20 bg-[#12100e] p-2 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate text-[10.5px] font-medium text-[#e4d5ba]">
+                  {plan.backdrop.attribution || plan.backdrop.source}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdatePlan(
+                        (p) =>
+                          p.backdrop
+                            ? {
+                                ...p,
+                                backdrop: {
+                                  ...p.backdrop,
+                                  visible: p.backdrop.visible === false ? true : false,
+                                },
+                              }
+                            : p,
+                        false
+                      )
+                    }
+                    title="Toggle backdrop visibility"
+                    className="rounded p-1 text-[#d4c4a8] hover:bg-white/10"
+                  >
+                    {plan.backdrop.visible === false ? (
+                      <EyeOff className="h-3.5 w-3.5" />
+                    ) : (
+                      <Eye className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      applyPlanEdit((p) => {
+                        const next = { ...p };
+                        delete next.backdrop;
+                        return next;
+                      })
+                    }
+                    title="Remove backdrop"
+                    className="rounded p-1 text-[#d08373] hover:bg-red-950/50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+              <label className="flex items-center gap-2 text-[10px] text-[#9e907a]">
+                <span>Opacity</span>
+                <input
+                  type="range"
+                  min={0.1}
+                  max={1}
+                  step={0.05}
+                  value={plan.backdrop.opacity ?? 0.85}
+                  onChange={(e) =>
+                    onUpdatePlan(
+                      (p) =>
+                        p.backdrop
+                          ? { ...p, backdrop: { ...p.backdrop, opacity: Number(e.target.value) } }
+                          : p,
+                      false
+                    )
+                  }
+                  className="flex-1 accent-[#c99f57]"
+                />
+                <span className="font-mono-num w-8 text-right text-[#e5d5b6]">
+                  {Math.round((plan.backdrop.opacity ?? 0.85) * 100)}%
+                </span>
+              </label>
+            </div>
+          )}
+
+          {/* Elevation Toggle */}
+          {plan.elevation && (
+            <button
+              type="button"
+              onClick={() =>
+                onUpdatePlan(
+                  (p) =>
+                    p.elevation
+                      ? {
+                          ...p,
+                          elevation: {
+                            ...p.elevation,
+                            visible: p.elevation.visible === false ? true : false,
+                          },
+                        }
+                      : p,
+                  false
+                )
+              }
+              className={`flex w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-[10.5px] font-medium ${
+                plan.elevation.visible !== false
+                  ? 'border-[#c99f57]/45 bg-[#2a2319] text-[#f2dfb4]'
+                  : 'border-[#c99f57]/20 bg-[#12100e] text-[#9d8f7a]'
+              }`}
+            >
+              <span className="flex items-center gap-1.5">
+                <Mountain className="h-3.5 w-3.5 text-[#c99f57]" />
+                DEM Spot Heights ({plan.elevation.minM}–{plan.elevation.maxM}m)
+              </span>
+              <span>{plan.elevation.visible !== false ? 'On' : 'Off'}</span>
+            </button>
+          )}
+
+          {/* Higher-Detail Vector Import (OSM Overpass + DEM) */}
+          <div className="border-t border-[#c99f57]/20 pt-2.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[10.5px] font-semibold text-[#e6d6ba]">
+                Import Real Vectors (OSM)
+              </span>
+              <button
+                type="button"
+                disabled={Boolean(bgBusy)}
+                onClick={() => void handleScanVectors()}
+                className="flex items-center gap-1 rounded-md bg-[#c99f57] px-2 py-1 text-[10.5px] font-semibold text-[#171411] hover:bg-[#d8af67] disabled:opacity-50"
+              >
+                {bgBusy === 'scan' && <Loader2 className="h-3 w-3 animate-spin" />}
+                <span>{scanResult ? 'Rescan' : 'Scan Area'}</span>
+              </button>
+            </div>
+            <p className="text-[10px] text-[#958772] leading-snug">
+              Pulls roads, rail, rivers, forests, piers, runways, forts &amp; major buildings as editable features + 5×5 elevation grid.
+            </p>
+            {scanResult && (
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-1">
+                  {IMPORT_GROUP_META.map((gm) => {
+                    const count = scanResult.counts[gm.id] || 0;
+                    const active = enabledGroups.has(gm.id);
+                    return (
+                      <button
+                        key={gm.id}
+                        type="button"
+                        onClick={() => toggleImportGroup(gm.id)}
+                        title={gm.hint}
+                        className={`flex items-center justify-between rounded-md border px-2 py-1 text-[10px] font-medium transition-colors ${
+                          active
+                            ? 'border-[#c99f57]/60 bg-[#322819] text-[#f3dfb0]'
+                            : 'border-[#c99f57]/15 bg-[#12100e] text-[#8d7f6c]'
+                        }`}
+                      >
+                        <span className="truncate">{gm.label}</span>
+                        <span className="font-mono-num ml-1">{count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleImportScannedVectors}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#2f6e5b] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#38806a]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Import Selected Features</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {bgStatus && (
+            <div
+              className={`rounded-md px-2 py-1.5 text-[10.5px] leading-snug ${
+                bgStatus.kind === 'err'
+                  ? 'bg-red-950/50 text-red-200 border border-red-400/30'
+                  : 'bg-emerald-950/50 text-emerald-200 border border-emerald-400/30'
+              }`}
+            >
+              {bgStatus.text}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };
