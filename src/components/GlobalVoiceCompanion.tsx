@@ -2,9 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
   GitBranch,
+  GripHorizontal,
+  Maximize2,
   MessageSquare,
   Mic,
   MicOff,
+  Minimize2,
   RotateCcw,
   Send,
   Settings2,
@@ -23,6 +26,8 @@ import { loadHubSessionAiConfig } from '../engine/hubDiagnostics';
 import {
   buildMapChatContext,
   generateOfflineStoryDeskDraft,
+  getEffectiveChatModes,
+  resolveChatMode,
 } from '../engine/mapChatContext';
 import type {
   AgeEra,
@@ -44,6 +49,8 @@ import {
   type VoiceCompanionSettings,
   type VoiceIntent,
 } from '../engine/voiceCompanion';
+import { useFloatingWindow } from '../hooks/useFloatingWindow';
+import { FloatingWindowHandles } from './ui/FloatingWindowHandles';
 
 interface SpeechRecognitionLike {
   continuous: boolean;
@@ -174,6 +181,19 @@ export const GlobalVoiceCompanion: React.FC<GlobalVoiceCompanionProps> = ({
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
+  const win = useFloatingWindow({
+    id: 'voice-companion',
+    defaultAnchor: 'bottom-left',
+    defaultWidth: 360,
+    defaultHeight: 350,
+    minWidth: 280,
+    maxWidth: 620,
+    minHeight: 210,
+    leftOffset: leftOffsetPx,
+    bottomOffset: 56,
+    baseZIndex: 40,
+  });
+
   const [listening, setListening] = useState(false);
   const [thinking, setThinking] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -185,6 +205,22 @@ export const GlobalVoiceCompanion: React.FC<GlobalVoiceCompanionProps> = ({
   const [patchStatus, setPatchStatus] = useState<'pending' | 'approved' | 'forked'>('pending');
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [serverAiConfigured, setServerAiConfigured] = useState(false);
+  const [voiceMode, setVoiceMode] = useState<string>('casual');
+
+  const effectiveModes = useMemo(
+    () => getEffectiveChatModes(world.customChatModes),
+    [world.customChatModes]
+  );
+  const activeVoiceModeDef = useMemo(
+    () => resolveChatMode(voiceMode, world.customChatModes),
+    [voiceMode, world.customChatModes]
+  );
+
+  useEffect(() => {
+    if (!effectiveModes.some((m) => m.id === voiceMode)) {
+      setVoiceMode('casual');
+    }
+  }, [effectiveModes, voiceMode]);
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const handleSubmitPromptRef = useRef<(spoken: string) => Promise<void>>(async () => {});
@@ -361,14 +397,14 @@ export const GlobalVoiceCompanion: React.FC<GlobalVoiceCompanionProps> = ({
       const now = new Date().toISOString();
       const nextMsgs = [
         ...(existing?.messages || []),
-        { id: `vm-u-${Date.now()}`, role: 'user' as const, text: userText, at: now, mode: 'discuss' as const },
-        { id: `vm-a-${Date.now() + 1}`, role: 'assistant' as const, text: assistantText, at: now, mode: 'discuss' as const },
+        { id: `vm-u-${Date.now()}`, role: 'user' as const, text: userText, at: now, mode: voiceMode },
+        { id: `vm-a-${Date.now() + 1}`, role: 'assistant' as const, text: assistantText, at: now, mode: voiceMode },
       ].slice(-60);
       const record: ChatThreadRecord = {
         id: voiceThreadId,
         title: existing?.title || 'Atlas Voice Companion',
         placeName: existing?.placeName || PANE_CONTEXT_LABELS[activeTab] || activeAge.name,
-        mode: existing?.mode || 'discuss',
+        mode: voiceMode,
         voice: existing?.voice,
         anchor: effectiveAnchor,
         targetYear: activeAge.meta.year,
@@ -380,7 +416,7 @@ export const GlobalVoiceCompanion: React.FC<GlobalVoiceCompanionProps> = ({
       };
       onUpsertChatThread(record);
     },
-    [world.chatThreads, voiceThreadId, activeTab, activeAge.name, effectiveAnchor, activeAge.meta.year, onUpsertChatThread]
+    [world.chatThreads, voiceThreadId, activeTab, activeAge.name, effectiveAnchor, activeAge.meta.year, voiceMode, onUpsertChatThread]
   );
 
   const executeVoiceIntent = useCallback(
@@ -467,7 +503,7 @@ export const GlobalVoiceCompanion: React.FC<GlobalVoiceCompanionProps> = ({
           radiusKm: 250,
           history: [],
           activeAgeId: activeAge.id,
-          mode: 'discuss',
+          mode: voiceMode,
           allowMapPatches: true,
           queryText: prompt,
         });
@@ -485,7 +521,7 @@ export const GlobalVoiceCompanion: React.FC<GlobalVoiceCompanionProps> = ({
             headers,
             body: JSON.stringify({
               mode: 'chat',
-              system: `${ctx.systemPrompt}\n\nVOICE COMPANION MODE: The creator is currently viewing the "${paneLabel}" pane and speaking conversationally. Keep your reply crisp, warm, and natural to listen to (2–4 short sentences unless asked for detail), and still include an \`\`\`atlas-patch block if they asked to add or modify the map or world systems.`,
+              system: `${ctx.systemPrompt}\n\nVOICE COMPANION MODE: The creator is currently viewing the "${paneLabel}" pane and speaking in "${activeVoiceModeDef.label}" mode. Keep your reply natural to listen to (2–4 short sentences unless asked for detail), and still include an \`\`\`atlas-patch block if they asked to add or modify the map or world systems.`,
               contextBlock: ctx.contextBlock,
               messages: [{ role: 'user', text: prompt }],
             }),
@@ -510,7 +546,7 @@ export const GlobalVoiceCompanion: React.FC<GlobalVoiceCompanionProps> = ({
               anchor: effectiveAnchor,
               targetYear: activeAge.meta.year,
               radiusKm: 250,
-              mode: 'discuss',
+              mode: voiceMode,
               voice: 'compact_command',
               prompt: `[Viewing ${paneLabel}] ${prompt}`,
               activeAgeId: activeAge.id,
@@ -549,6 +585,8 @@ export const GlobalVoiceCompanion: React.FC<GlobalVoiceCompanionProps> = ({
       world,
       effectiveAnchor,
       activeAge,
+      voiceMode,
+      activeVoiceModeDef.label,
       paneLabel,
       appendToSharedThread,
       settings.autoSpeak,
@@ -563,18 +601,33 @@ export const GlobalVoiceCompanion: React.FC<GlobalVoiceCompanionProps> = ({
   return (
     <aside
       aria-label="Atlas Voice Companion"
-      style={{ left: leftOffsetPx }}
-      className="glass-panel dark-adapt-ui fixed bottom-4 z-40 flex w-[352px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl border border-[#8c7042]/35 text-[#212529] shadow-2xl transition-[left] duration-200 dark:border-[#c9b07d]/35 dark:text-slate-100"
+      {...win.focusProps}
+      style={win.containerStyle}
+      className="glass-panel dark-adapt-ui flex max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-2xl border border-[#8c7042]/35 text-[#212529] shadow-2xl dark:border-[#c9b07d]/35 dark:text-slate-100"
     >
-      {/* Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-[#2c2f33]/10 bg-[#f6f1e6]/85 px-3 py-2 dark:border-white/10 dark:bg-[#141b24]/95">
+      <FloatingWindowHandles onResizeStart={win.startResize} disabled={win.minimized} />
+      {/* Draggable Header */}
+      <div
+        {...win.dragHandleProps}
+        title="Drag to move · Double-click to reset position"
+        className="flex items-center justify-between gap-2 border-b border-[#2c2f33]/10 bg-[#f6f1e6]/85 px-3 py-2 cursor-grab active:cursor-grabbing select-none dark:border-white/10 dark:bg-[#141b24]/95"
+      >
         <div className="flex min-w-0 items-center gap-2">
-          <span className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-600/16 text-emerald-700 dark:bg-emerald-400/20 dark:text-emerald-300">
+          <button
+            type="button"
+            onClick={() => (listening ? stopListening() : startListening())}
+            title={listening ? 'Stop listening' : 'Click to speak'}
+            className={`relative flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors ${
+              listening
+                ? 'bg-rose-600 text-white'
+                : 'bg-emerald-600/16 text-emerald-700 hover:bg-emerald-600/25 dark:bg-emerald-400/20 dark:text-emerald-300'
+            }`}
+          >
             {(listening || speaking) && (
               <span className="absolute inline-flex h-full w-full animate-ping rounded-lg bg-emerald-400/50" />
             )}
-            <Mic className="relative h-3.5 w-3.5" />
-          </span>
+            {listening ? <MicOff className="relative h-3.5 w-3.5" /> : <Mic className="relative h-3.5 w-3.5" />}
+          </button>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="truncate font-display text-xs font-bold">Atlas Voice</span>
@@ -582,19 +635,24 @@ export const GlobalVoiceCompanion: React.FC<GlobalVoiceCompanionProps> = ({
                 {paneLabel.split(' ')[0]}
               </span>
             </div>
-            <div className="truncate text-[9.5px] text-[#5e6266] dark:text-slate-400">
-              {listening
-                ? 'Listening… speak naturally'
-                : thinking
-                  ? 'Thinking against live world…'
-                  : speaking
-                    ? 'Speaking reply aloud…'
-                    : 'Persistent across all panes · Alt+V'}
-            </div>
+            {!win.minimized && (
+              <div className="truncate text-[9.5px] text-[#5e6266] dark:text-slate-400">
+                {listening
+                  ? 'Listening… speak naturally'
+                  : thinking
+                    ? 'Thinking against live world…'
+                    : speaking
+                      ? 'Speaking reply aloud…'
+                      : 'Persistent across all panes · Alt+V'}
+              </div>
+            )}
           </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-0.5">
+          {!win.minimized && (
+            <GripHorizontal className="h-3.5 w-3.5 mr-0.5 text-[#7b7f82] opacity-50 dark:text-slate-400" />
+          )}
           <button
             type="button"
             onClick={() => {
@@ -610,25 +668,47 @@ export const GlobalVoiceCompanion: React.FC<GlobalVoiceCompanionProps> = ({
           >
             {settings.autoSpeak ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
           </button>
+          {!win.minimized && (
+            <>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen((v) => !v)}
+                title="Voice settings (voice, speed, hands-free loop)"
+                className={`rounded-lg p-1.5 transition-colors ${
+                  settingsOpen
+                    ? 'bg-[#2c2f33] text-white dark:bg-[#c9b07d] dark:text-[#11161d]'
+                    : 'text-[#5e6266] hover:bg-black/8 dark:text-slate-300 dark:hover:bg-white/10'
+                }`}
+              >
+                <Settings2 className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenFullChat(voiceThreadId)}
+                title="Open this voice conversation in full Narrative Studio"
+                className="rounded-lg p-1.5 text-[#5e6266] hover:bg-black/8 hover:text-[#212529] dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
+              >
+                <MessageSquare className="h-3.5 w-3.5" />
+              </button>
+            </>
+          )}
+          {!win.minimized && win.isCustomized && (
+            <button
+              type="button"
+              onClick={win.resetWindow}
+              title="Reset voice panel position & size"
+              className="rounded-lg p-1 text-[#5e6266] hover:bg-black/8 dark:text-slate-400 dark:hover:bg-white/10"
+            >
+              <RotateCcw className="h-3 w-3" />
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => setSettingsOpen((v) => !v)}
-            title="Voice settings (voice, speed, hands-free loop)"
-            className={`rounded-lg p-1.5 transition-colors ${
-              settingsOpen
-                ? 'bg-[#2c2f33] text-white dark:bg-[#c9b07d] dark:text-[#11161d]'
-                : 'text-[#5e6266] hover:bg-black/8 dark:text-slate-300 dark:hover:bg-white/10'
-            }`}
+            onClick={win.toggleMinimized}
+            title={win.minimized ? 'Restore voice panel' : 'Minimize voice panel'}
+            className="rounded-lg p-1.5 text-[#5e6266] hover:bg-black/8 dark:text-slate-400 dark:hover:bg-white/10"
           >
-            <Settings2 className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenFullChat(voiceThreadId)}
-            title="Open this voice conversation in full Narrative Studio"
-            className="rounded-lg p-1.5 text-[#5e6266] hover:bg-black/8 hover:text-[#212529] dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
-          >
-            <MessageSquare className="h-3.5 w-3.5" />
+            {win.minimized ? <Maximize2 className="h-3.5 w-3.5" /> : <Minimize2 className="h-3.5 w-3.5" />}
           </button>
           <button
             type="button"
@@ -643,6 +723,27 @@ export const GlobalVoiceCompanion: React.FC<GlobalVoiceCompanionProps> = ({
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
+      </div>
+
+      {!win.minimized && (
+      <>
+      {/* Compact Mode Selector Strip */}
+      <div className="flex items-center gap-1 overflow-x-auto border-b border-[#2c2f33]/8 bg-[#f4efe4]/60 px-2.5 py-1 dark:border-white/8 dark:bg-[#111722]/85">
+        {effectiveModes.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            onClick={() => setVoiceMode(m.id)}
+            title={m.description}
+            className={`shrink-0 rounded-md px-1.5 py-0.5 text-[9.5px] font-semibold transition-colors ${
+              voiceMode === m.id
+                ? 'bg-[#2c2f33] text-[#faf7f0] dark:bg-[#c9b07d] dark:text-[#11161d]'
+                : 'text-[#5a5f64] hover:bg-black/6 hover:text-[#1f2226] dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white'
+            }`}
+          >
+            {m.shortLabel}
+          </button>
+        ))}
       </div>
 
       {/* Voice Settings Drawer */}
@@ -703,7 +804,7 @@ export const GlobalVoiceCompanion: React.FC<GlobalVoiceCompanionProps> = ({
       )}
 
       {/* Body: Live Transcript & Cleanly Formatted Last Reply */}
-      <div className="max-h-44 space-y-2 overflow-y-auto px-3 py-2.5 text-xs">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-2.5 text-xs">
         {interimText && (
           <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] italic text-emerald-950 dark:text-emerald-200">
             “{interimText}”
@@ -873,6 +974,8 @@ export const GlobalVoiceCompanion: React.FC<GlobalVoiceCompanionProps> = ({
           <Send className="h-3.5 w-3.5" />
         </button>
       </form>
+      </>
+      )}
     </aside>
   );
 };

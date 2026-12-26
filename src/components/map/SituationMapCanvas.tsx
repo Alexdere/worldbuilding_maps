@@ -38,7 +38,7 @@ import {
   BAKE_PAD_Y,
   BAKE_WORLD_H,
   BAKE_WORLD_W,
-  drawHighZoomArtDetailOverlay,
+  drawCachedHighZoomArtDetail,
   getBakedBaseMap,
   getBaseMapCacheStats,
   isDarkMapStyle,
@@ -855,14 +855,24 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
     }>({ frames: 0, lastSec: performance.now(), fps: 60, frameMs: 2, lastReport: 0 });
 
     const [cursorReadout, setCursorReadout] = useState<string>('');
-    const [zoomLabel, setZoomLabel] = useState<string>('0.7×');
     const [perfBadge, setPerfBadge] = useState<{ fps: number; ms: number; cache: string } | null>(
       null
     );
-    const [scaleInfo, setScaleInfo] = useState<{ px: number; label: string }>({
+    const scaleBarDomRef = useRef<HTMLDivElement | null>(null);
+    const scaleLabelDomRef = useRef<HTMLSpanElement | null>(null);
+    const zoomLabelDomRef = useRef<HTMLSpanElement | null>(null);
+    const lastHudReadoutRef = useRef<{ px: number; label: string; zStr: string }>({
       px: 90,
       label: '200 km',
+      zStr: '0.7×',
     });
+    const prevDrawnCamRef = useRef<{ x: number; y: number; k: number }>({ x: 0, y: 0, k: 0 });
+    const lastCamMoveAtRef = useRef<number>(0);
+    const lastAmbientDrawAtRef = useRef<number>(0);
+    const settleTimerRef = useRef<number | null>(null);
+    const warroomVignetteCacheRef = useRef<{ w: number; h: number; grad: CanvasGradient } | null>(
+      null
+    );
     const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
     const [measurePts, setMeasurePts] = useState<LonLat[]>([]);
     const [draftCount, setDraftCount] = useState(0);
@@ -1136,7 +1146,13 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
         const nowMs = Date.now();
         const animateBlooms = manifestBloomsRef.current.some((b) => nowMs - b.startedAt < BLOOM_MS);
         const animateGhosts = Boolean(manifestGhostsRef.current && manifestGhostsRef.current.length);
-        if (!needsDrawRef.current && !animateBiome && !animateSupply && !animateBlooms && !animateGhosts) return;
+        const hasInteractiveWork = Boolean(needsDrawRef.current || animRef.current || animateBlooms || animateGhosts);
+        if (!hasInteractiveWork) {
+          if (!animateBiome && !animateSupply) return;
+          // Cap passive ambient flow pulses to a smooth 30fps so idle CPU stays low
+          if (now - lastAmbientDrawAtRef.current < 32) return;
+          lastAmbientDrawAtRef.current = now;
+        }
         needsDrawRef.current = false;
 
         const frameStart = performance.now();
@@ -1163,13 +1179,28 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
         ctx.scale(dpr, dpr);
 
         const cam = camRef.current;
+        const prevCam = prevDrawnCamRef.current;
+        if (cam.x !== prevCam.x || cam.y !== prevCam.y || cam.k !== prevCam.k) {
+          prevDrawnCamRef.current = { x: cam.x, y: cam.y, k: cam.k };
+          lastCamMoveAtRef.current = now;
+          if (settleTimerRef.current) window.clearTimeout(settleTimerRef.current);
+          settleTimerRef.current = window.setTimeout(() => {
+            settleTimerRef.current = null;
+            needsDrawRef.current = true;
+          }, 110);
+        }
+        const isInteracting =
+          Boolean(animRef.current) ||
+          dragRef.current?.mode === 'pan' ||
+          now - lastCamMoveAtRef.current < 95;
+
         const L = layersRef.current;
         const A = ageRef.current;
         const sel = selectionRef.current;
         const flagFocus = highlightFlaggedRef.current;
         const geo = getCompiledGeo();
 
-        // Scale bar + zoom indicator (supports deep tactical zoom down to 1 km!)
+        // Scale bar + zoom indicator updated directly via DOM refs (zero React re-renders while zooming!)
         const pxPerKmScreen = PX_PER_KM * cam.k;
         const niceKms = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000];
         let chosenKm = 200;
@@ -1180,13 +1211,25 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           }
         }
         const barPx = Math.round(chosenKm * pxPerKmScreen);
-        setScaleInfo((prev) =>
-          prev.px === barPx && prev.label === `${chosenKm} km`
-            ? prev
-            : { px: barPx, label: `${chosenKm} km` }
-        );
+        const scaleLbl = `${chosenKm} km`;
         const zStr = `${cam.k >= 10 ? Math.round(cam.k) : cam.k.toFixed(1)}×`;
-        setZoomLabel((prev) => (prev === zStr ? prev : zStr));
+        const lastHud = lastHudReadoutRef.current;
+        if (lastHud.px !== barPx || lastHud.label !== scaleLbl) {
+          lastHud.px = barPx;
+          lastHud.label = scaleLbl;
+          if (scaleBarDomRef.current) {
+            scaleBarDomRef.current.style.width = `${Math.min(140, Math.max(40, barPx))}px`;
+          }
+          if (scaleLabelDomRef.current) {
+            scaleLabelDomRef.current.textContent = scaleLbl;
+          }
+        }
+        if (lastHud.zStr !== zStr) {
+          lastHud.zStr = zStr;
+          if (zoomLabelDomRef.current) {
+            zoomLabelDomRef.current.textContent = zStr;
+          }
+        }
 
         // 1 & 2. HIGH-SPEED OFFSCREEN-CACHED BASE MAP (1 GPU drawImage blit = locked 60 FPS!)
         const bm = baseMapRef.current;
@@ -1209,7 +1252,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             ctx.translate(width / 2 - cam.x * cam.k, height / 2 - cam.y * cam.k);
             ctx.scale(cam.k, cam.k);
             ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'high';
+            ctx.imageSmoothingQuality = isInteracting ? 'medium' : 'high';
             ctx.drawImage(customImgRef.current, 0, 0, PROJ.vw, PROJ.vh);
             ctx.restore();
           }
@@ -1265,16 +1308,16 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             bakeMs: baked.bakeMs,
           };
 
-          // Single high-res blit of the seamless continent (keep 'high' smoothing at ALL zoom levels!)
+          // Single high-res blit of the seamless continent
           ctx.save();
           ctx.translate(width / 2 - cam.x * cam.k, height / 2 - cam.y * cam.k);
           ctx.scale(cam.k, cam.k);
           ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'high';
+          ctx.imageSmoothingQuality = isInteracting ? 'medium' : 'high';
           ctx.drawImage(baked.canvas, -BAKE_PAD_X, -BAKE_PAD_Y, BAKE_WORLD_W, BAKE_WORLD_H);
           ctx.restore();
 
-          // Live High-Res Satellite / Topo / Relief Tile Underlay for satellite_ops
+          // Live High-Res Satellite / Topo / Relief Tile Underlay for satellite_ops (defers network fetches during fast pan/zoom)
           if (style === 'satellite_ops') {
             drawTileUnderlay({
               ctx,
@@ -1283,6 +1326,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
               height,
               cam,
               alpha: 0.94,
+              deferFetch: isInteracting,
               onTileReady: () => {
                 needsDrawRef.current = true;
               },
@@ -1308,92 +1352,23 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             ctx.restore();
           }
 
-          // High-Resolution Zoomed-In Art Map Detail Pass (1:1 DPI paper/linen grain, seaward ripples, ridge hachures, crisp coastlines)
-          if (cam.k >= 1.5 && style !== 'satellite_ops') {
-            drawHighZoomArtDetailOverlay(ctx, style, isDarkTheme, cam, width, height, geo);
-          }
-
-          // Native-DPI crisp vector coastlines, lakes, rivers & borders when zoomed in (cfg.detailVectorZoom)
-          ctx.save();
-          ctx.translate(width / 2 - cam.x * cam.k, height / 2 - cam.y * cam.k);
-          ctx.scale(cam.k, cam.k);
-          if (cam.k >= cfg.detailVectorZoom || style === 'imperial' || style === 'warroom') {
-            const invK = 1 / cam.k;
-            ctx.lineJoin = 'round';
-            ctx.lineCap = 'round';
-            if (L.worldBorders || style === 'gallery' || style === 'resource' || style === 'imperial' || style === 'warroom') {
-              ctx.strokeStyle =
-                style === 'warroom'
-                  ? 'rgba(188, 214, 232, 0.28)'
-                  : style === 'imperial'
-                  ? isDarkTheme
-                    ? 'rgba(214, 186, 134, 0.32)'
-                    : 'rgba(72, 48, 26, 0.34)'
-                  : isDarkTheme
-                  ? 'rgba(186, 208, 232, 0.24)'
-                  : style === 'resource'
-                  ? 'rgba(218, 224, 232, 0.24)'
-                  : 'rgba(78, 68, 54, 0.28)';
-              ctx.lineWidth = (style === 'imperial' ? 1.05 : 0.9) * invK;
-              ctx.setLineDash([5 * invK, 4 * invK]);
-              for (const b of geo.worldB) ctx.stroke(b);
-              ctx.setLineDash([]);
-            }
-            if (L.hydro || style === 'biome' || style === 'gallery' || style === 'imperial' || style === 'warroom') {
-              ctx.strokeStyle =
-                style === 'warroom'
-                  ? '#4982a3'
-                  : style === 'imperial'
-                  ? '#3c6e85'
-                  : isDarkTheme
-                  ? '#3b6482'
-                  : style === 'biome'
-                  ? '#3c7294'
-                  : '#5e7e91';
-              ctx.lineWidth = 0.85 * invK;
-              for (const lk of geo.lakes) ctx.stroke(lk);
-              ctx.strokeStyle =
-                style === 'warroom'
-                  ? '#4982a3'
-                  : style === 'imperial'
-                  ? '#3c6e85'
-                  : isDarkTheme
-                  ? '#4c7ea0'
-                  : style === 'biome'
-                  ? '#3f7ea3'
-                  : '#5e7e91';
-              ctx.lineWidth = (style === 'biome' || style === 'imperial' ? 1.15 : 0.95) * invK;
-              for (const rv of geo.rivers) ctx.stroke(rv);
-            }
-            ctx.strokeStyle =
-              style === 'warroom'
-                ? '#7ca8c2'
-                : style === 'imperial'
-                ? isDarkTheme
-                  ? '#b89f78'
-                  : '#493520'
-                : style === 'satellite_ops'
-                ? 'rgba(232, 220, 192, 0.45)'
-                : isDarkTheme
-                ? style === 'maritime'
-                  ? '#8aa9c4'
-                  : '#7c9ab4'
-                : style === 'resource'
-                ? '#8ea1b2'
-                : style === 'maritime'
-                ? '#485862'
-                : style === 'gallery'
-                ? '#78664e'
-                : '#5a4f3f';
-            ctx.lineWidth = (style === 'imperial' || style === 'warroom' ? 1.25 : 1.05) * invK;
-            ctx.stroke(geo.worldCombined);
-            if (cam.k >= cfg.detailVectorZoom) {
-              for (const p of geo.landFine) {
-                ctx.stroke(p);
-              }
-            }
-          }
-          ctx.restore();
+          // Unified Overscanned Native-DPI Zoom Detail Cache (1:1 paper/linen grain, wave ripples,
+          // ridge hachures, deep-zoom survey graticules, borders, rivers & fine coastlines).
+          // Renders ONCE per settled viewport and GPU-blits at 60 FPS during pan/zoom/animation!
+          drawCachedHighZoomArtDetail({
+            ctx,
+            mapStyle: style,
+            darkMode: isDarkTheme,
+            cam,
+            width,
+            height,
+            dpr,
+            compiledGeo: geo,
+            showWorldBorders: L.worldBorders,
+            showHydro: L.hydro,
+            minZoom: Math.min(cfg.detailVectorZoom, 1.35),
+            isInteracting,
+          });
 
           // Style-specific lightweight screen-space overlays:
           // A. Admiralty Chart, Painted Folio & Grand Strategy Folio Compass Roses / Rhumb Lines
@@ -1421,22 +1396,25 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
             }
           }
 
-          // A2. War Room Command: Subtle Operational Table Vignette
+          // A2. War Room Command: Cached Subtle Operational Table Vignette
           if (style === 'warroom') {
-            ctx.save();
-            const vig = ctx.createRadialGradient(
-              width * 0.5,
-              height * 0.5,
-              Math.min(width, height) * 0.34,
-              width * 0.5,
-              height * 0.5,
-              Math.max(width, height) * 0.72
-            );
-            vig.addColorStop(0, 'rgba(0,0,0,0)');
-            vig.addColorStop(1, 'rgba(4, 8, 14, 0.42)');
-            ctx.fillStyle = vig;
+            let vig = warroomVignetteCacheRef.current;
+            if (!vig || vig.w !== width || vig.h !== height) {
+              const grad = ctx.createRadialGradient(
+                width * 0.5,
+                height * 0.5,
+                Math.min(width, height) * 0.34,
+                width * 0.5,
+                height * 0.5,
+                Math.max(width, height) * 0.72
+              );
+              grad.addColorStop(0, 'rgba(0,0,0,0)');
+              grad.addColorStop(1, 'rgba(4, 8, 14, 0.42)');
+              vig = { w: width, h: height, grad };
+              warroomVignetteCacheRef.current = vig;
+            }
+            ctx.fillStyle = vig.grad;
             ctx.fillRect(0, 0, width, height);
-            ctx.restore();
           }
 
           // B. Biomes, Water & Weather: Ocean Currents & Prevailing Wind Streamlines
@@ -3938,11 +3916,7 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
               let total = 0;
               for (let i = 1; i < scr.length; i++) total += Math.hypot(scr[i][0] - scr[i - 1][0], scr[i][1] - scr[i - 1][1]);
               let remain = total * grow;
-              ctx.strokeStyle = `rgba(52, 211, 153, ${0.95 * fade})`;
-              ctx.lineWidth = 4;
               ctx.lineCap = 'round';
-              ctx.shadowColor = 'rgba(52, 211, 153, 0.8)';
-              ctx.shadowBlur = 10;
               ctx.beginPath();
               ctx.moveTo(scr[0][0], scr[0][1]);
               for (let i = 1; i < scr.length && remain > 0; i++) {
@@ -3957,8 +3931,12 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
                 }
               }
               if (b.kind === 'zone' && grow >= 1) ctx.closePath();
+              ctx.strokeStyle = `rgba(52, 211, 153, ${0.28 * fade})`;
+              ctx.lineWidth = 10;
               ctx.stroke();
-              ctx.shadowBlur = 0;
+              ctx.strokeStyle = `rgba(52, 211, 153, ${0.95 * fade})`;
+              ctx.lineWidth = 3.5;
+              ctx.stroke();
             }
             const [bx, by] = toScr(b.lon, b.lat);
             if (bx < -80 || bx > width + 80 || by < -80 || by > height + 80) continue;
@@ -4053,7 +4031,13 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       };
 
       rafId = requestAnimationFrame(drawFrame);
-      return () => cancelAnimationFrame(rafId);
+      return () => {
+        cancelAnimationFrame(rafId);
+        if (settleTimerRef.current) {
+          window.clearTimeout(settleTimerRef.current);
+          settleTimerRef.current = null;
+        }
+      };
     }, []);
 
     useEffect(() => {
@@ -4872,23 +4856,31 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       }
     };
 
-    const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-      e.preventDefault();
-      const rect = e.currentTarget.getBoundingClientRect();
-      const sx = e.clientX - rect.left;
-      const sy = e.clientY - rect.top;
-      const cam = camRef.current;
-      const [wxBefore, wyBefore] = screenToWorld(sx, sy);
+    useEffect(() => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const onWheelNative = (e: WheelEvent) => {
+        e.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const cam = camRef.current;
+        const [wxBefore, wyBefore] = screenToWorld(sx, sy);
 
-      const cfg = runtimeConfigRef.current;
-      const factor = e.deltaY < 0 ? cfg.zoomSensitivity : 1 / cfg.zoomSensitivity;
-      const nextK = Math.max(cfg.minZoom, Math.min(cfg.maxZoom, cam.k * factor));
-      cam.k = nextK;
-      cam.x = wxBefore - (sx - rect.width / 2) / nextK;
-      cam.y = wyBefore - (sy - rect.height / 2) / nextK;
-      animRef.current = null;
-      requestDraw();
-    };
+        const cfg = runtimeConfigRef.current;
+        const factor = e.deltaY < 0 ? cfg.zoomSensitivity : 1 / cfg.zoomSensitivity;
+        const nextK = Math.max(cfg.minZoom, Math.min(cfg.maxZoom, cam.k * factor));
+        cam.k = nextK;
+        cam.x = wxBefore - (sx - rect.width / 2) / nextK;
+        cam.y = wyBefore - (sy - rect.height / 2) / nextK;
+        animRef.current = null;
+        requestDraw();
+      };
+      canvas.addEventListener('wheel', onWheelNative, { passive: false });
+      return () => {
+        canvas.removeEventListener('wheel', onWheelNative);
+      };
+    }, [screenToWorld, requestDraw]);
 
     // Drag & Drop from Entity Catalog or Other Ages directly onto the map!
     const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
@@ -4935,7 +4927,6 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           onPointerUp={handlePointerUp}
           onDoubleClick={handleDoubleClick}
           onContextMenu={handleContextMenu}
-          onWheel={handleWheel}
           className={`h-full w-full block ${
             tool === 'select' ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'
           }`}
@@ -5110,13 +5101,18 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
         <div className="glass-panel-soft pointer-events-none absolute bottom-4 left-4 z-10 flex items-center gap-2.5 rounded-xl px-3 py-1.5 text-[11px] text-[#4a4f54]">
           <div className="flex items-center gap-2">
             <div
+              ref={scaleBarDomRef}
               className="h-1.5 border-x border-b border-[#6c7074]"
-              style={{ width: `${Math.min(140, Math.max(40, scaleInfo.px))}px` }}
+              style={{ width: '90px' }}
             />
-            <span className="font-mono-num">{scaleInfo.label}</span>
+            <span ref={scaleLabelDomRef} className="font-mono-num">
+              200 km
+            </span>
           </div>
           <span className="text-[#2c2f33]/25">·</span>
-          <span className="font-mono-num font-medium text-[#7b6137]">{zoomLabel}</span>
+          <span ref={zoomLabelDomRef} className="font-mono-num font-medium text-[#7b6137]">
+            0.7×
+          </span>
           {cursorReadout && (
             <>
               <span className="text-[#2c2f33]/25">·</span>

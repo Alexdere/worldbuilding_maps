@@ -639,6 +639,32 @@ export default function App() {
     return loadHubLaunchPref() === 'hub';
   });
 
+  useEffect(() => {
+    const syncFromHash = () => {
+      const h = window.location.hash;
+      if (h === '#map') {
+        setHubOpen(false);
+      } else if (h === '#hub') {
+        setHubInitialSection('worlds');
+        setHubOpen(true);
+      } else if (h === '#diagnostics') {
+        setHubInitialSection('diagnostics');
+        setHubOpen(true);
+      } else if (h === '#chat') {
+        setHubInitialSection('chat');
+        setHubOpen(true);
+      } else if (h === '#knowledge') {
+        setHubInitialSection('knowledge');
+        setHubOpen(true);
+      } else if (h === '#settings') {
+        setHubInitialSection('settings');
+        setHubOpen(true);
+      }
+    };
+    window.addEventListener('hashchange', syncFromHash);
+    return () => window.removeEventListener('hashchange', syncFromHash);
+  }, []);
+
   const handleChangeLaunchPref = useCallback(
     (pref: HubLaunchPref) => {
       setLaunchPref(pref);
@@ -1732,6 +1758,10 @@ export default function App() {
           onSweepExpiredMemories={store.sweepExpiredWorldMemories}
           onAddLibraryDoc={store.addLibraryDoc}
           onImportKnowledgeBundle={store.importKnowledgeBundle}
+          onUpdateChatCustomInstructions={store.updateChatCustomInstructions}
+          onUpdateChatStylePrefs={store.updateChatStylePrefs}
+          onUpsertCustomChatMode={store.upsertCustomChatMode}
+          onDeleteOrResetCustomChatMode={store.deleteOrResetCustomChatMode}
           onNotify={notify}
         />
         <UnderTheHoodModal
@@ -3005,6 +3035,10 @@ export default function App() {
               onUndo={store.undo}
               onPreviewGhosts={setManifestGhosts}
               onWidthChange={setChatPanelWidth}
+              onUpdateChatCustomInstructions={store.updateChatCustomInstructions}
+              onUpdateChatStylePrefs={store.updateChatStylePrefs}
+              onUpsertCustomChatMode={store.upsertCustomChatMode}
+              onDeleteOrResetCustomChatMode={store.deleteOrResetCustomChatMode}
               onNotify={notify}
               onClose={() => setChatOpen(false)}
             />

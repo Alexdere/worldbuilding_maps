@@ -82,6 +82,8 @@ import type {
   AgeTurnDelta,
   AtlasCommand,
   CatalogItem,
+  ChatModeDefinition,
+  ChatStylePrefs,
   ChatThreadRecord,
   CommandLogEntry,
   CoupledFront,
@@ -275,6 +277,24 @@ function normalizeWorld(raw: Partial<WorldState>): WorldState {
         ? raw.worldVars
         : {},
     chatThreads: Array.isArray(raw.chatThreads) ? raw.chatThreads : [],
+    chatCustomInstructions:
+      typeof raw.chatCustomInstructions === 'string' ? raw.chatCustomInstructions : '',
+    chatStylePrefs:
+      raw.chatStylePrefs && typeof raw.chatStylePrefs === 'object'
+        ? {
+            freeform: Boolean(raw.chatStylePrefs.freeform),
+            verbosity:
+              raw.chatStylePrefs.verbosity === 'concise' ||
+              raw.chatStylePrefs.verbosity === 'deep'
+                ? raw.chatStylePrefs.verbosity
+                : 'balanced',
+            includeGroundRules:
+              typeof raw.chatStylePrefs.includeGroundRules === 'boolean'
+                ? raw.chatStylePrefs.includeGroundRules
+                : true,
+          }
+        : undefined,
+    customChatModes: Array.isArray(raw.customChatModes) ? raw.customChatModes : [],
     memoryEntries: Array.isArray(raw.memoryEntries) ? raw.memoryEntries : [],
     manifestLog: Array.isArray(raw.manifestLog) ? raw.manifestLog : [],
     manifestRecipeOverrides:
@@ -3033,6 +3053,75 @@ export function useWorldStore(
     [commit, onNotify]
   );
 
+  const updateChatCustomInstructions = useCallback(
+    (instructions: string) => {
+      setWorld((w) => ({
+        ...w,
+        updatedAt: new Date().toISOString(),
+        chatCustomInstructions: instructions,
+      }));
+    },
+    []
+  );
+
+  const updateChatStylePrefs = useCallback(
+    (patch: Partial<ChatStylePrefs>) => {
+      setWorld((w) => ({
+        ...w,
+        updatedAt: new Date().toISOString(),
+        chatStylePrefs: {
+          freeform: false,
+          verbosity: 'balanced',
+          includeGroundRules: true,
+          ...(w.chatStylePrefs || {}),
+          ...patch,
+        },
+      }));
+    },
+    []
+  );
+
+  const upsertCustomChatMode = useCallback(
+    (mode: ChatModeDefinition) => {
+      const cleanId =
+        mode.id.trim() ||
+        `mode_${mode.label
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '_')
+          .replace(/^_|_$/g, '')}_${Date.now().toString(36).slice(-4)}`;
+      const saved: ChatModeDefinition = {
+        ...mode,
+        id: cleanId,
+        label: mode.label.trim() || 'Custom Mode',
+        shortLabel: (mode.shortLabel || mode.label).trim().slice(0, 18) || 'Custom',
+      };
+      commit((w) => {
+        const list = w.customChatModes || [];
+        const exists = list.some((m) => m.id === saved.id);
+        return {
+          ...w,
+          customChatModes: exists
+            ? list.map((m) => (m.id === saved.id ? saved : m))
+            : [...list, saved],
+        };
+      }, false);
+      onNotify?.(`Saved chat mode "${saved.label}"`);
+      return saved;
+    },
+    [commit, onNotify]
+  );
+
+  const deleteOrResetCustomChatMode = useCallback(
+    (modeId: string) => {
+      commit((w) => ({
+        ...w,
+        customChatModes: (w.customChatModes || []).filter((m) => m.id !== modeId),
+      }), false);
+      onNotify?.('Reset / removed chat mode override');
+    },
+    [commit, onNotify]
+  );
+
   const addMemoryEntry = useCallback(
     (entry: Omit<WorldMemoryEntry, 'id' | 'createdAt' | 'updatedAt'>) => {
       const nowIso = new Date().toISOString();
@@ -3227,6 +3316,10 @@ export function useWorldStore(
     resetGrowthLaw,
     upsertChatThread,
     deleteChatThread,
+    updateChatCustomInstructions,
+    updateChatStylePrefs,
+    upsertCustomChatMode,
+    deleteOrResetCustomChatMode,
     addMemoryEntry,
     updateMemoryEntry,
     deleteMemoryEntry,

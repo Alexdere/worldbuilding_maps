@@ -11,11 +11,14 @@ import {
   EyeOff,
   FolderKanban,
   Globe2,
+  GripHorizontal,
   GripVertical,
   Layers,
   Link2,
   Loader2,
   MapPin,
+  Maximize2,
+  Minimize2,
   Plus,
   RotateCcw,
   Save,
@@ -27,6 +30,7 @@ import {
 import { REVIEW_STATUS_META } from '../../data/seedWorld';
 import { RELATION_META, resolveEntityLabel } from '../../engine/graph';
 import { computeGroupSummary } from '../../engine/math';
+import { useFloatingWindow } from '../../hooks/useFloatingWindow';
 import type {
   AgeEra,
   CatalogItem,
@@ -38,6 +42,7 @@ import type {
   SelectionTarget,
 } from '../../types/world';
 import { polygonCentroid } from '../../utils/geo';
+import { FloatingWindowHandles } from '../ui/FloatingWindowHandles';
 
 interface GazetteerResult {
   id: string;
@@ -219,6 +224,20 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
   const [layerSearch, setLayerSearch] = useState('');
   const [savingPresetOpen, setSavingPresetOpen] = useState(false);
   const [newPresetName, setNewPresetName] = useState('');
+
+  const win = useFloatingWindow({
+    id: 'layers-rail',
+    defaultAnchor: 'top-left',
+    defaultWidth: 304,
+    defaultHeight: 'fill',
+    minWidth: 268,
+    maxWidth: 560,
+    minHeight: 240,
+    topOffset: 112,
+    bottomOffset: 56,
+    leftOffset: 12,
+    baseZIndex: 28,
+  });
 
   const allLayerKeys = useMemo(
     () => Array.from(new Set(FINE_GROUPS.flatMap((g) => g.items.map((it) => it.key)))),
@@ -446,45 +465,85 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
   if (collapsed) return null;
 
   return (
-    <aside className="glass-panel dark-adapt-ui absolute top-16 left-3 bottom-4 z-20 flex w-[304px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl border border-[#2c2f33]/12 text-[#2c2f33] shadow-xl dark:border-slate-300/15 dark:text-slate-100">
-      {/* Header + Segmented Tabs */}
-      <div className="flex items-center justify-between border-b border-[#2c2f33]/10 px-3 py-2.5 dark:border-white/10">
-        <div className="flex items-center gap-0.5 rounded-xl bg-[#2c2f33]/6 p-0.5 dark:bg-white/8">
-          {(
-            [
-              { id: 'view', label: 'Layers', Icon: Layers },
-              { id: 'catalog', label: 'Library', Icon: Database },
-              { id: 'review', label: 'Audit', Icon: AlertCircle },
-            ] as const
-          ).map(({ id, label, Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setRailTab(id)}
-              className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                railTab === id
-                  ? 'bg-[#fbf9f4] text-[#2c2f33] shadow-xs dark:bg-[#c9b07d] dark:text-[#11161d]'
-                  : 'text-[#5f6367] hover:text-[#2c2f33] dark:text-slate-300 dark:hover:text-white'
-              }`}
-            >
-              <Icon className="h-3 w-3" />
-              <span>{label}</span>
-            </button>
-          ))}
-        </div>
+    <aside
+      {...win.focusProps}
+      style={win.containerStyle}
+      className="glass-panel dark-adapt-ui flex max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-2xl border border-[#2c2f33]/12 text-[#2c2f33] shadow-xl dark:border-slate-300/15 dark:text-slate-100"
+    >
+      <FloatingWindowHandles onResizeStart={win.startResize} disabled={win.minimized} />
+      {/* Draggable Header + Segmented Tabs */}
+      <div
+        {...win.dragHandleProps}
+        title="Drag to move · Double-click to reset position"
+        className="flex items-center justify-between gap-1 border-b border-[#2c2f33]/10 px-2.5 py-2 cursor-grab active:cursor-grabbing select-none dark:border-white/10"
+      >
+        {win.minimized ? (
+          <div className="flex min-w-0 items-center gap-1.5 pl-0.5 text-[11px] font-semibold">
+            <Layers className="h-3.5 w-3.5 shrink-0 text-[#8c7042] dark:text-[#e6c580]" />
+            <span className="truncate">Layers</span>
+            <span className="font-mono-num rounded bg-[#8c7042]/15 px-1.5 py-0.5 text-[9.5px] text-[#6e542a] dark:bg-[#c9b07d]/20 dark:text-[#e6c580]">
+              {enabledLayerCount}/{allLayerKeys.length}
+            </span>
+          </div>
+        ) : (
+          <div className="flex items-center gap-0.5 rounded-xl bg-[#2c2f33]/6 p-0.5 dark:bg-white/8">
+            {(
+              [
+                { id: 'view', label: 'Layers', Icon: Layers },
+                { id: 'catalog', label: 'Library', Icon: Database },
+                { id: 'review', label: 'Audit', Icon: AlertCircle },
+              ] as const
+            ).map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setRailTab(id)}
+                className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                  railTab === id
+                    ? 'bg-[#fbf9f4] text-[#2c2f33] shadow-xs dark:bg-[#c9b07d] dark:text-[#11161d]'
+                    : 'text-[#5f6367] hover:text-[#2c2f33] dark:text-slate-300 dark:hover:text-white'
+                }`}
+              >
+                <Icon className="h-3 w-3" />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          title="Close drawer"
-          className="rounded-full p-1 text-[#6c7074] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33] dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white transition-colors"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex items-center gap-0.5 shrink-0">
+          <GripHorizontal className="h-3.5 w-3.5 text-[#7b7f82] opacity-50 dark:text-slate-400" />
+          {win.isCustomized && (
+            <button
+              type="button"
+              onClick={win.resetWindow}
+              title="Reset drawer position & size"
+              className="rounded-full p-1 text-[#6c7074] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33] dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white transition-colors"
+            >
+              <RotateCcw className="h-3 w-3" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={win.toggleMinimized}
+            title={win.minimized ? 'Restore drawer' : 'Minimize drawer'}
+            className="rounded-full p-1 text-[#6c7074] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33] dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white transition-colors"
+          >
+            {win.minimized ? <Maximize2 className="h-3 w-3" /> : <Minimize2 className="h-3 w-3" />}
+          </button>
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            title="Close drawer"
+            className="rounded-full p-1 text-[#6c7074] hover:bg-[#2c2f33]/8 hover:text-[#2c2f33] dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white transition-colors"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* VIEW / LAYERS TAB */}
-      {railTab === 'view' && (
+      {!win.minimized && railTab === 'view' && (
         <div className="flex-1 overflow-y-auto px-3 py-2.5 space-y-3">
           {/* Quick Jump */}
           <button
@@ -819,7 +878,7 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
       )}
 
       {/* CATALOG / LIBRARY TAB */}
-      {railTab === 'catalog' && (
+      {!win.minimized && railTab === 'catalog' && (
         <div className="flex flex-1 flex-col min-h-0 px-3 py-2.5 space-y-2.5">
           <div className="flex rounded-xl bg-[#2c2f33]/6 p-0.5">
             <button
@@ -1111,7 +1170,7 @@ export const MapLeftRail: React.FC<MapLeftRailProps> = ({
       )}
 
       {/* AUDIT TAB */}
-      {railTab === 'review' && (
+      {!win.minimized && railTab === 'review' && (
         <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-4">
           <div>
             <div className="mb-2 flex items-center justify-between">

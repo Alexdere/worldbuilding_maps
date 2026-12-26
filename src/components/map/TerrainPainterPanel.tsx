@@ -1,16 +1,16 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import {
   ArrowDown,
   ArrowUp,
   BoxSelect,
-  ChevronDown,
-  ChevronUp,
   Eye,
   EyeOff,
   GripHorizontal,
   Layers,
   Loader2,
   LocateFixed,
+  Maximize2,
+  Minimize2,
   Paintbrush,
   RotateCcw,
   Scan,
@@ -19,7 +19,9 @@ import {
   X,
 } from 'lucide-react';
 import { TERRAIN_GROUND_META } from '../../engine/terrainPainter';
+import { useFloatingWindow } from '../../hooks/useFloatingWindow';
 import type { TerrainArtPatch, TerrainGroundKind } from '../../types/world';
+import { FloatingWindowHandles } from '../ui/FloatingWindowHandles';
 
 export interface TerrainPainterPanelProps {
   open: boolean;
@@ -79,74 +81,36 @@ export const TerrainPainterPanel: React.FC<TerrainPainterPanelProps> = ({
   onChangeBrushRadius,
   onTogglePaintMode,
 }) => {
-  const [collapsed, setCollapsed] = useState(false);
-  const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const dragStateRef = useRef<{
-    startClientX: number;
-    startClientY: number;
-    origX: number;
-    origY: number;
-  } | null>(null);
-  const panelRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    const onMove = (e: MouseEvent) => {
-      const ds = dragStateRef.current;
-      if (!ds) return;
-      const dx = e.clientX - ds.startClientX;
-      const dy = e.clientY - ds.startClientY;
-      const panelW = panelRef.current?.offsetWidth ?? 300;
-      const panelH = panelRef.current?.offsetHeight ?? 420;
-      // Default anchor is right-4 (16px) and top-16 (64px)
-      const minX = -(window.innerWidth - panelW - 28);
-      const maxX = 4;
-      const minY = -52;
-      const maxY = Math.max(0, window.innerHeight - panelH - 76);
-      setDragOffset({
-        x: Math.max(minX, Math.min(maxX, ds.origX + dx)),
-        y: Math.max(minY, Math.min(maxY, ds.origY + dy)),
-      });
-    };
-    const onUp = () => {
-      dragStateRef.current = null;
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-    return () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-  }, []);
+  const win = useFloatingWindow({
+    id: 'terrain-painter',
+    defaultAnchor: 'top-right',
+    defaultWidth: 308,
+    defaultHeight: 560,
+    minWidth: 268,
+    maxWidth: 560,
+    minHeight: 220,
+    topOffset: 64,
+    rightOffset: 16,
+    baseZIndex: 30,
+  });
 
   if (!open) return null;
 
   const visibleCount = patches.filter((p) => p.visible).length;
   const normalizedRadius = Math.max(1, Math.min(3, Math.round(brushRadius)));
-
-  const handleHeaderMouseDown = (e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).closest('button')) return;
-    dragStateRef.current = {
-      startClientX: e.clientX,
-      startClientY: e.clientY,
-      origX: dragOffset.x,
-      origY: dragOffset.y,
-    };
-  };
+  const collapsed = win.minimized;
 
   return (
     <aside
-      ref={panelRef}
-      style={{
-        transform:
-          dragOffset.x !== 0 || dragOffset.y !== 0
-            ? `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0)`
-            : undefined,
-      }}
-      className="glass-panel dark-adapt-ui fixed right-4 top-16 z-30 flex w-[300px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-140px)] flex-col overflow-hidden rounded-2xl shadow-2xl text-xs"
+      {...win.focusProps}
+      style={win.containerStyle}
+      className="glass-panel dark-adapt-ui flex max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-2xl shadow-2xl text-xs"
     >
+      <FloatingWindowHandles onResizeStart={win.startResize} disabled={win.minimized} />
       {/* Draggable Header */}
       <div
-        onMouseDown={handleHeaderMouseDown}
+        {...win.dragHandleProps}
+        title="Drag to move · Double-click to reset position"
         className="flex items-center justify-between gap-2 border-b border-[#2c2f33]/12 dark:border-slate-300/12 px-3 py-2.5 cursor-grab active:cursor-grabbing select-none"
       >
         <div className="flex items-center gap-2 min-w-0">
@@ -167,13 +131,23 @@ export const TerrainPainterPanel: React.FC<TerrainPainterPanelProps> = ({
 
         <div className="flex items-center gap-0.5 shrink-0">
           <GripHorizontal className="h-3.5 w-3.5 mr-0.5 text-[#7b7f82] dark:text-slate-500 opacity-60" />
+          {win.isCustomized && (
+            <button
+              type="button"
+              onClick={win.resetWindow}
+              title="Reset panel position & size"
+              className="rounded-lg p-1 text-[#6c7074] dark:text-slate-400 hover:bg-[#2c2f33]/8 dark:hover:bg-slate-200/12 hover:text-[#24272b] dark:hover:text-slate-100 transition-colors"
+            >
+              <RotateCcw className="h-3 w-3" />
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => setCollapsed((v) => !v)}
-            title={collapsed ? 'Expand panel' : 'Collapse panel'}
+            onClick={win.toggleMinimized}
+            title={collapsed ? 'Restore panel' : 'Minimize panel'}
             className="rounded-lg p-1 text-[#6c7074] dark:text-slate-400 hover:bg-[#2c2f33]/8 dark:hover:bg-slate-200/12 hover:text-[#24272b] dark:hover:text-slate-100 transition-colors"
           >
-            {collapsed ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
+            {collapsed ? <Maximize2 className="h-3.5 w-3.5" /> : <Minimize2 className="h-3.5 w-3.5" />}
           </button>
           <button
             type="button"

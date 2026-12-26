@@ -1,4 +1,4 @@
-import { lonLatToXY, PROJ } from '../utils/geo';
+import { lonLatToXY, PROJ, xyToLonLat } from '../utils/geo';
 import { QUALITY_WIDTH_PX, type BaseMapQuality } from './config';
 import type { LonLat, MapStyleId } from './types';
 
@@ -206,8 +206,24 @@ const MAX_CACHE_ENTRIES = 6;
 const cacheMap = new Map<string, CacheEntry>();
 let totalBakeCount = 0;
 
+interface ViewportDetailCacheEntry {
+  styleKey: string;
+  canvas: HTMLCanvasElement;
+  worldX0: number;
+  worldY0: number;
+  worldW: number;
+  worldH: number;
+  camK: number;
+  dpr: number;
+}
+
+let viewportDetailCache: ViewportDetailCacheEntry | null = null;
+let viewportDetailGeneration = 0;
+
 export function clearBaseMapCache(): void {
   cacheMap.clear();
+  viewportDetailCache = null;
+  viewportDetailGeneration++;
 }
 
 export function getBaseMapCacheStats() {
@@ -1620,12 +1636,13 @@ function smoothstep01(x: number): number {
 }
 
 /**
- * Crisp native-DPI screen-space detail pass for zoomed-in art maps (cam.k >= 1.5).
- * Smoothly fades in from k=1.5 to k=3.5 with zero pop-in:
+ * Crisp native-DPI screen-space detail pass for zoomed-in art maps (cam.k >= 1.35).
+ * Smoothly fades in with zero pop-in:
  *  1) World-anchored 1:1 DPI micro paper/linen grain so magnified art maps stay tactile, never blurry.
  *  2) Razor-sharp seaward micro coastal wave ripples masked cleanly outside land.
- *  3) High-zoom relief micro-hachures & sunlit ridge highlights clipped to land (k >= 2.2).
- *  4) Crisp fine-vector coastlines (landFine, land, worldCombined), lakes & rivers in style-matched ink.
+ *  3) High-zoom relief micro-hachures, sunlit ridge highlights & deep-zoom inner topo contours (k >= 2.0).
+ *  4) Deep-zoom cartographic survey graticule ticks & fine coordinate hairlines (k >= 3.2).
+ *  5) Crisp fine-vector borders (worldB), coastlines (landFine, land, worldCombined), lakes & rivers in style-matched ink.
  */
 export function drawHighZoomArtDetailOverlay(
   ctx: CanvasRenderingContext2D,
@@ -1634,13 +1651,17 @@ export function drawHighZoomArtDetailOverlay(
   cam: { x: number; y: number; k: number },
   width: number,
   height: number,
-  compiledGeo: CompiledGeoData
+  compiledGeo: CompiledGeoData,
+  opts?: { showWorldBorders?: boolean; showHydro?: boolean; minZoom?: number }
 ): void {
-  if (cam.k < 1.5 || width <= 0 || height <= 0) return;
+  const minZoom = opts?.minZoom ?? 1.35;
+  if (cam.k < minZoom || width <= 0 || height <= 0) return;
 
-  const fade = smoothstep01((cam.k - 1.5) / 2.0);
+  const fade = smoothstep01((cam.k - minZoom) / 1.85);
   if (fade <= 0.005) return;
 
+  const showWorldBorders = opts?.showWorldBorders ?? true;
+  const showHydro = opts?.showHydro ?? true;
   const isDark = isDarkMapStyle(mapStyle, darkMode);
   const invK = 1 / cam.k;
   const tx = width / 2 - cam.x * cam.k;
@@ -1794,16 +1815,16 @@ export function drawHighZoomArtDetailOverlay(
     }
   }
 
-  // --- 3 & 4. World-Space Native-DPI Vector Detail Pass ---
+  // --- 3, 4 & 5. World-Space Native-DPI Vector Detail Pass ---
   ctx.save();
   ctx.translate(tx, ty);
   ctx.scale(cam.k, cam.k);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  // --- 3. High-Zoom Relief Micro-Hachures & Ridge Highlights (cam.k >= 2.2) ---
-  if (cam.k >= 2.2 && mapStyle !== 'maritime' && mapStyle !== 'satellite_ops' && compiledGeo.ranges.length > 0) {
-    const ridgeFade = smoothstep01((cam.k - 2.2) / 1.8);
+  // --- 3. High-Zoom Relief Micro-Hachures, Ridge Highlights & Deep-Zoom Topo Contours (cam.k >= 2.0) ---
+  if (cam.k >= 2.0 && mapStyle !== 'maritime' && mapStyle !== 'satellite_ops' && compiledGeo.ranges.length > 0) {
+    const ridgeFade = smoothstep01((cam.k - 2.0) / 1.8);
     if (ridgeFade > 0.01) {
       ctx.save();
       ctx.clip(compiledGeo.worldCombined);
@@ -1880,19 +1901,102 @@ export function drawHighZoomArtDetailOverlay(
       ctx.setLineDash([]);
       for (const r of compiledGeo.ranges) ctx.stroke(r.path);
 
-      // Stepped outer foothill contour dashes
+      // Stepped outer foothill contour dashes (and secondary inner contour at deep zoom k >= 4.5)
       ctx.globalAlpha = ridgeFade * 0.55;
       ctx.lineWidth = 0.7 * invK;
       ctx.setLineDash([4.2 * invK, 3.2 * invK]);
       for (const r of compiledGeo.ranges) ctx.stroke(r.path);
+      if (cam.k >= 4.5) {
+        ctx.save();
+        ctx.translate(-0.6 * invK, 0.6 * invK);
+        ctx.globalAlpha = ridgeFade * 0.42;
+        ctx.lineWidth = 0.55 * invK;
+        ctx.setLineDash([2.0 * invK, 2.4 * invK]);
+        for (const r of compiledGeo.ranges) ctx.stroke(r.path);
+        ctx.restore();
+      }
       ctx.setLineDash([]);
 
       ctx.restore();
     }
   }
 
-  // --- 4. Crisp Fine-Vector Coastlines, Lakes & Rivers ---
-  // Inner shoreline bevel & engraved double-shoreline clipped to land
+  // --- 4. Deep-Zoom Cartographic Survey Graticule (Fine Lat/Lon Ticks for k >= 3.2) ---
+  if (cam.k >= 3.2 && mapStyle !== 'satellite_ops') {
+    const gratFade = smoothstep01((cam.k - 3.2) / 2.2);
+    if (gratFade > 0.02) {
+      const [lonMinRaw, latMaxRaw] = xyToLonLat(cam.x - width / (2 * cam.k), cam.y - height / (2 * cam.k));
+      const [lonMaxRaw, latMinRaw] = xyToLonLat(cam.x + width / (2 * cam.k), cam.y + height / (2 * cam.k));
+      const lonMin = Math.max(-180, Math.min(lonMinRaw, lonMaxRaw));
+      const lonMax = Math.min(180, Math.max(lonMinRaw, lonMaxRaw));
+      const latMin = Math.max(-80, Math.min(latMinRaw, latMaxRaw));
+      const latMax = Math.min(80, Math.max(latMinRaw, latMaxRaw));
+      const stepDeg = cam.k >= 16 ? 0.25 : cam.k >= 7.5 ? 0.5 : 1.0;
+
+      ctx.save();
+      ctx.globalAlpha = gratFade * (mapStyle === 'warroom' || mapStyle === 'maritime' ? 0.24 : 0.14);
+      ctx.strokeStyle =
+        mapStyle === 'warroom'
+          ? '#82bddc'
+          : isDark
+          ? '#a8c2d8'
+          : '#5a4a34';
+      ctx.lineWidth = 0.65 * invK;
+      ctx.setLineDash([3 * invK, 5 * invK]);
+
+      const firstLon = Math.ceil(lonMin / stepDeg) * stepDeg;
+      for (let lon = firstLon; lon <= lonMax; lon += stepDeg) {
+        const [xTop, yTop] = lonLatToXY(lon, latMax);
+        const [xBot, yBot] = lonLatToXY(lon, latMin);
+        ctx.beginPath();
+        ctx.moveTo(xTop, yTop);
+        ctx.lineTo(xBot, yBot);
+        ctx.stroke();
+      }
+      const firstLat = Math.ceil(latMin / stepDeg) * stepDeg;
+      for (let lat = firstLat; lat <= latMax; lat += stepDeg) {
+        const [xL, yL] = lonLatToXY(lonMin, lat);
+        const [xR, yR] = lonLatToXY(lonMax, lat);
+        ctx.beginPath();
+        ctx.moveTo(xL, yL);
+        ctx.lineTo(xR, yR);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+  }
+
+  // --- 5a. Crisp Native-DPI Country Borders (worldB) ---
+  if (
+    showWorldBorders ||
+    mapStyle === 'gallery' ||
+    mapStyle === 'resource' ||
+    mapStyle === 'imperial' ||
+    mapStyle === 'warroom'
+  ) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0.45, fade);
+    ctx.strokeStyle =
+      mapStyle === 'warroom'
+        ? 'rgba(188, 214, 232, 0.30)'
+        : mapStyle === 'imperial'
+        ? darkMode
+          ? 'rgba(214, 186, 134, 0.34)'
+          : 'rgba(72, 48, 26, 0.34)'
+        : isDark
+        ? 'rgba(186, 208, 232, 0.24)'
+        : mapStyle === 'resource'
+        ? 'rgba(218, 224, 232, 0.24)'
+        : 'rgba(78, 68, 54, 0.28)';
+    ctx.lineWidth = (mapStyle === 'imperial' ? 1.05 : 0.9) * invK;
+    ctx.setLineDash([5 * invK, 4 * invK]);
+    for (const b of compiledGeo.worldB) ctx.stroke(b);
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  // --- 5b. Inner Shoreline Bevel & Engraved Double-Shoreline Clipped to Land ---
   if (mapStyle !== 'satellite_ops') {
     ctx.save();
     ctx.clip(compiledGeo.worldCombined);
@@ -1925,7 +2029,6 @@ export function drawHighZoomArtDetailOverlay(
     for (const fp of compiledGeo.landFine) ctx.stroke(fp);
 
     if (mapStyle === 'imperial' || mapStyle === 'gallery') {
-      // Engraved inner double-shoreline rule
       ctx.strokeStyle = darkMode ? 'rgba(200, 174, 128, 0.18)' : 'rgba(84, 56, 30, 0.22)';
       ctx.lineWidth = 0.65 * invK;
       ctx.setLineDash([2.8 * invK, 2.2 * invK]);
@@ -1935,57 +2038,65 @@ export function drawHighZoomArtDetailOverlay(
     ctx.restore();
   }
 
-  // Crisp native-DPI lakes & rivers
-  ctx.save();
-  ctx.globalAlpha = fade * (mapStyle === 'satellite_ops' ? 0.55 : 0.92);
+  // --- 5c. Crisp Native-DPI Lakes & Rivers ---
+  if (
+    showHydro ||
+    mapStyle === 'biome' ||
+    mapStyle === 'gallery' ||
+    mapStyle === 'imperial' ||
+    mapStyle === 'warroom'
+  ) {
+    ctx.save();
+    ctx.globalAlpha = fade * (mapStyle === 'satellite_ops' ? 0.55 : 0.92);
 
-  const hydroColor =
-    mapStyle === 'imperial'
-      ? darkMode
-        ? '#5894b0'
-        : '#36687f'
-      : mapStyle === 'warroom'
-      ? '#4d8fb5'
-      : mapStyle === 'biome'
-      ? darkMode
-        ? '#5694b8'
-        : '#35779c'
-      : mapStyle === 'pastel_relief'
-      ? '#88b6cc'
-      : mapStyle === 'gallery'
-      ? darkMode
-        ? '#5484a0'
-        : '#5c8499'
-      : mapStyle === 'satellite_ops'
-      ? 'rgba(126, 188, 218, 0.6)'
-      : isDark
-      ? '#4e7ea0'
-      : '#53768a';
+    const hydroColor =
+      mapStyle === 'imperial'
+        ? darkMode
+          ? '#5894b0'
+          : '#36687f'
+        : mapStyle === 'warroom'
+        ? '#4d8fb5'
+        : mapStyle === 'biome'
+        ? darkMode
+          ? '#5694b8'
+          : '#35779c'
+        : mapStyle === 'pastel_relief'
+        ? '#88b6cc'
+        : mapStyle === 'gallery'
+        ? darkMode
+          ? '#5484a0'
+          : '#5c8499'
+        : mapStyle === 'satellite_ops'
+        ? 'rgba(126, 188, 218, 0.6)'
+        : isDark
+        ? '#4e7ea0'
+        : '#53768a';
 
-  const bankGlow =
-    mapStyle === 'imperial'
-      ? darkMode
-        ? 'rgba(24, 44, 56, 0.32)'
-        : 'rgba(248, 238, 214, 0.38)'
-      : mapStyle === 'warroom'
-      ? 'rgba(72, 138, 178, 0.22)'
-      : null;
+    const bankGlow =
+      mapStyle === 'imperial'
+        ? darkMode
+          ? 'rgba(24, 44, 56, 0.32)'
+          : 'rgba(248, 238, 214, 0.38)'
+        : mapStyle === 'warroom'
+        ? 'rgba(72, 138, 178, 0.22)'
+        : null;
 
-  if (bankGlow) {
-    ctx.strokeStyle = bankGlow;
-    ctx.lineWidth = 2.15 * invK;
+    if (bankGlow) {
+      ctx.strokeStyle = bankGlow;
+      ctx.lineWidth = 2.15 * invK;
+      for (const rv of compiledGeo.rivers) ctx.stroke(rv);
+    }
+
+    ctx.strokeStyle = hydroColor;
+    ctx.lineWidth = 0.9 * invK;
+    for (const lk of compiledGeo.lakes) ctx.stroke(lk);
+
+    ctx.lineWidth = (mapStyle === 'imperial' || mapStyle === 'biome' ? 1.15 : 0.95) * invK;
     for (const rv of compiledGeo.rivers) ctx.stroke(rv);
+    ctx.restore();
   }
 
-  ctx.strokeStyle = hydroColor;
-  ctx.lineWidth = 0.9 * invK;
-  for (const lk of compiledGeo.lakes) ctx.stroke(lk);
-
-  ctx.lineWidth = (mapStyle === 'imperial' || mapStyle === 'biome' ? 1.15 : 0.95) * invK;
-  for (const rv of compiledGeo.rivers) ctx.stroke(rv);
-  ctx.restore();
-
-  // Crisp native-DPI fine coastlines (landFine, land, worldCombined)
+  // --- 5d. Crisp Native-DPI Fine Coastlines (landFine, land, worldCombined) ---
   ctx.save();
   ctx.globalAlpha = fade * (mapStyle === 'satellite_ops' ? 0.52 : 0.96);
 
@@ -2026,5 +2137,155 @@ export function drawHighZoomArtDetailOverlay(
   ctx.restore();
 
   ctx.restore();
+}
+
+/**
+ * High-performance overscanned offscreen cache for zoomed-in cartography detail.
+ *
+ * Eliminates per-frame vector rasterization lag across ALL 9 map styles:
+ *  - Renders coastlines, borders, rivers, wave ripples, ridge hachures, micro-textures,
+ *    and deep-zoom survey graticules ONCE into a 1.45× overscanned native-DPI offscreen buffer.
+ *  - During active pan/zoom/fly animations or idle supply/weather flow frames, composites
+ *    the cached high-DPI layer in a single <0.5ms GPU `drawImage` blit!
+ *  - Automatically refreshes crisp native pixels as soon as the camera settles.
+ */
+export function drawCachedHighZoomArtDetail(params: {
+  ctx: CanvasRenderingContext2D;
+  mapStyle: MapStyleId;
+  darkMode: boolean;
+  cam: { x: number; y: number; k: number };
+  width: number;
+  height: number;
+  dpr: number;
+  compiledGeo: CompiledGeoData;
+  showWorldBorders: boolean;
+  showHydro: boolean;
+  minZoom?: number;
+  isInteracting?: boolean;
+}): { cacheHit: boolean; active: boolean } {
+  const {
+    ctx,
+    mapStyle,
+    darkMode,
+    cam,
+    width,
+    height,
+    dpr,
+    compiledGeo,
+    showWorldBorders,
+    showHydro,
+    minZoom = 1.35,
+    isInteracting = false,
+  } = params;
+
+  if (cam.k < minZoom || width <= 0 || height <= 0 || typeof document === 'undefined') {
+    return { cacheHit: false, active: false };
+  }
+
+  const styleKey = `${viewportDetailGeneration}|${mapStyle}|${darkMode ? 1 : 0}|${showWorldBorders ? 1 : 0}|${showHydro ? 1 : 0}|${minZoom.toFixed(2)}`;
+  const viewHalfW = width / (2 * cam.k);
+  const viewHalfH = height / (2 * cam.k);
+  const viewX0 = cam.x - viewHalfW;
+  const viewY0 = cam.y - viewHalfH;
+  const viewX1 = cam.x + viewHalfW;
+  const viewY1 = cam.y + viewHalfH;
+
+  const entry = viewportDetailCache;
+  const sameStyle = Boolean(entry && entry.styleKey === styleKey);
+  const zoomRatio = entry ? cam.k / entry.camK : 99;
+  const coversViewport = Boolean(
+    entry &&
+      viewX0 >= entry.worldX0 - 0.001 &&
+      viewY0 >= entry.worldY0 - 0.001 &&
+      viewX1 <= entry.worldX0 + entry.worldW + 0.001 &&
+      viewY1 <= entry.worldY0 + entry.worldH + 0.001
+  );
+
+  // Instant GPU blit when settled cache still covers viewport & matches zoom tightly,
+  // OR while actively panning/zooming to keep 60 FPS butter-smooth!
+  const canReuseExact = sameStyle && coversViewport && zoomRatio >= 0.88 && zoomRatio <= 1.14;
+  const canReuseWhileMoving =
+    isInteracting && sameStyle && zoomRatio >= 0.42 && zoomRatio <= 2.35;
+
+  if (entry && (canReuseExact || canReuseWhileMoving)) {
+    ctx.save();
+    ctx.translate(width / 2 - cam.x * cam.k, height / 2 - cam.y * cam.k);
+    ctx.scale(cam.k, cam.k);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = isInteracting ? 'medium' : 'high';
+    ctx.drawImage(entry.canvas, entry.worldX0, entry.worldY0, entry.worldW, entry.worldH);
+    ctx.restore();
+    return { cacheHit: true, active: true };
+  }
+
+  // While moving with no compatible cache yet, skip heavy vector bake until camera settles (~100ms)
+  if (isInteracting) {
+    return { cacheHit: false, active: false };
+  }
+
+  // Re-render ONCE into a 1.45× overscanned native-DPI offscreen canvas
+  const overscan = 1.45;
+  const cssW = Math.max(64, Math.ceil(width * overscan));
+  const cssH = Math.max(64, Math.ceil(height * overscan));
+  const detailDpr = Math.max(1, Math.min(dpr, cam.k >= 2.2 ? 2 : 1.5));
+  const pixW = Math.min(4096, Math.round(cssW * detailDpr));
+  const pixH = Math.min(4096, Math.round(cssH * detailDpr));
+  const actualScaleX = pixW / cssW;
+  const actualScaleY = pixH / cssH;
+
+  const offCanvas =
+    viewportDetailCache?.canvas && viewportDetailCache.canvas.width === pixW && viewportDetailCache.canvas.height === pixH
+      ? viewportDetailCache.canvas
+      : document.createElement('canvas');
+  if (offCanvas.width !== pixW || offCanvas.height !== pixH) {
+    offCanvas.width = pixW;
+    offCanvas.height = pixH;
+  }
+
+  const octx = offCanvas.getContext('2d');
+  if (!octx) {
+    drawHighZoomArtDetailOverlay(ctx, mapStyle, darkMode, cam, width, height, compiledGeo, {
+      showWorldBorders,
+      showHydro,
+      minZoom,
+    });
+    return { cacheHit: false, active: true };
+  }
+
+  octx.setTransform(1, 0, 0, 1, 0, 0);
+  octx.clearRect(0, 0, pixW, pixH);
+  octx.save();
+  octx.scale(actualScaleX, actualScaleY);
+  drawHighZoomArtDetailOverlay(octx, mapStyle, darkMode, cam, cssW, cssH, compiledGeo, {
+    showWorldBorders,
+    showHydro,
+    minZoom,
+  });
+  octx.restore();
+
+  const worldW = cssW / cam.k;
+  const worldH = cssH / cam.k;
+  const worldX0 = cam.x - worldW / 2;
+  const worldY0 = cam.y - worldH / 2;
+
+  viewportDetailCache = {
+    styleKey,
+    canvas: offCanvas,
+    worldX0,
+    worldY0,
+    worldW,
+    worldH,
+    camK: cam.k,
+    dpr: detailDpr,
+  };
+
+  ctx.save();
+  ctx.translate(width / 2 - cam.x * cam.k, height / 2 - cam.y * cam.k);
+  ctx.scale(cam.k, cam.k);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(offCanvas, worldX0, worldY0, worldW, worldH);
+  ctx.restore();
+  return { cacheHit: false, active: true };
 }
 

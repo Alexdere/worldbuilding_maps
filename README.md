@@ -28,7 +28,7 @@ You do **not** need to open a terminal or pre-install Node.js manually:
 | `npm run build` | Build the production frontend bundle into `dist/` |
 | `npm run start` | Run the production Express server (`tsx server.ts --prod`) |
 | `npm run lint` | Type-check the entire TypeScript codebase (`tsc --noEmit`) |
-| `npm test` | Run all **72** headless engine unit tests (`vitest run`) |
+| `npm test` | Run all **74** headless engine unit tests (`vitest run`) |
 
 ---
 
@@ -53,13 +53,14 @@ To enable live LLM chat or Google Maps Earth Scout, edit `.env` (or enter a brow
 ### 1. Atlas Main Menu Hub (`src/components/hub/AtlasMainMenu.tsx`)
 Opens before entering a specific world (and reachable anytime via the top-left **Home** button):
 - **Worlds & Campaigns Gallery:** Resume active world, jump straight into Map / Wargame / Tech / Library, switch worlds, fork starter templates (*Thrace Year 124 Copy*, *Blank Mediterranean*, *Blank Custom Canvas*), or import/export `.json`.
-- **Standalone AI Chat Hub:** Discuss lore, write narrative scenes, draft in-universe dispatches, or audit canon **without opening the map first** — synced seamlessly with Map Chat, Library Previous Chats, and the Memory Vault.
+- **Standalone AI Chat Hub:** Chat casually, pull a frontline **War Report**, draft **Scene & Fiction**, write in-universe dispatches, or build canon **without opening the map first** — with full **Prompts & Modes** customization and message **Edit / Save & Re-Run / Regenerate / Branch / Delete**, synced seamlessly with Map Chat, Voice, Library, and the Memory Vault.
 - **System Health & Greenlight Monitor:** Real-time **Green / Amber / Red** checks for Express Backend, Frontend Bundle, Static Assets, `.local_worlds/` disk backups, AI providers, IndexedDB, Canvas 2D, and optional live web DEM/OSM probe.
 - **Knowledge & Universal Import Hub:** Manage Memory Vault lifecycles & expiry sweeps and import/export across **ChatGPT `conversations.json`**, **Claude exports**, **Obsidian Markdown (YAML frontmatter)**, **Atlas Knowledge Packs**, and raw transcripts.
 - **Global Studio Settings:** Startup behavior (`Hub first` vs `Resume active world`), Dark/Light theme, Global UI Text Scale, Map Quality, Shared Session AI Key, and Under-the-Hood Rulebook access.
 
-### 2. High-Resolution Art Maps, Upgraded Layers & Regional Terrain Painter
-- **9 Cartographic Styles** including high-zoom strategy-art detail overlays, seamless parchment/ocean/war-room textures, and high-res satellite/topo tile underlays (`mapRenderer.ts`, `tileUnderlay.ts`).
+### 2. Zero-Lag Zoom-Sharp Cartography, Movable/Resizable/Minimizable Panels & Terrain Painter
+- **Zero-Lag High-Zoom Art Maps (`mapRenderer.ts`, `tileUnderlay.ts`, `SituationMapCanvas.tsx`):** 9 cartographic styles backed by a 1.45× overscanned native-DPI offscreen high-zoom detail cache (crisp borders, deep-zoom topo sub-contours, survey graticule, riverbanks, and coastal ripples blitted smoothly during pan/zoom), sharper tile pyramids up to `z=15` with interaction-deferred fetching, and zero-rerender DOM scale bars.
+- **Unified Floating Studio Windows (`useFloatingWindow.ts`, `FloatingWindowHandles.tsx`):** All floating studio panels (`Layers`, `Entity Inspector`, `Terrain Painter`, `Terrain Intel`, `Unfold Dock`, `Atlas Voice`, and `Atlas Chat`) can be dragged to move, resized from edges/corners, minimized to compact draggable pills, focused by z-index, and double-click-header reset with persistent layouts.
 - **Upgraded Layers Drawer (`MapLeftRail.tsx`):** One-click **`Show All`** and **`Base Only`** toggles, live per-layer entity counts, searchable groups with per-group `All`/`Off` toggles, dark-mode contrast polish, and persistent **Saved Custom Layer Sets** (`WorldState.customLayerPresets`) with 1-click Apply, Overwrite/Update, and Delete.
 - **Regional Terrain Scanner & Art Painter (`TerrainPainterPanel.tsx`, `terrainPainter.ts`):** Mark any box or viewport, scan real elevation & ground cover (live DEM+OSM with deterministic procedural fallback), and paint high-res forest, farmland, hills, alpine, marsh, urban, or water terrain directly onto art maps — feeding live combat & movement modifiers into the wargame engine.
 - **Identity, Deduplication & Relational Graph (`CanonGraphModal.tsx`, `identity.ts`, `graph.ts`):** Detect duplicate clusters, link co-located stacks, trace logistics routes, highlight network choke points, and compare Age Diffs across eras.
@@ -68,11 +69,11 @@ Opens before entering a specific world (and reachable anytime via the top-left *
 - **Under-the-Hood Workbench (`UnderTheHoodModal.tsx`, `registry.ts`, `requirements.ts`):** Inspect, tune, and extend every combat, movement, supply, strategy, and AI constant, unit doctrine table, terrain modifier, **4 combat algorithms** (`Operational Ratio`, `Lanchester`, `Tabletop CRT` with forced retreats, and zero-`eval` **`Custom Math Formula`** sandbox), and visual **IF-THEN Custom Rules** — zero programming required.
 - **Overhauled Wargame Table (`ScenarioPlayer.tsx`, `simulation.ts`):** Instant vs Plan Orders batch execution, Undo Step, collapsible bottom **Order-of-Battle (OOB)** dock, quick Rulepack switcher, and clickable **`CalcTrace` Battle Breakdown Drawer** linking straight to any rule constant.
 
-### 4. Grounded Tech Blueprints, Exploratory Progression & Visual Studios
+### 4. Grounded Tech Blueprints, Open Chat Studio & Cross-Pane Voice
 - **Powers & Tech Studio (`PowersTechStudio.tsx`, `strategy.ts`):** All 18 tech blueprints grounded in real map, corridor, industry, and Local Plan requirements with `Hybrid` / `Strict` / `Sandbox` modes, Proving Site anchoring bonuses, zero-code **Custom Tech Blueprint** creator, and reactive **World Progression Events** that update `worldVars`, Chronicle Timeline, and pinned Memory Vault canon.
 - **Visual Play & Create Studios (`TransportStudio.tsx`, `IndustryStudio.tsx`):** Visual corridor/hub and industrial theater boards alongside detailed spreadsheets and Local Plan metre-scale drafting (`LocalPlanModal.tsx`).
-- **Resizable Narrative Studio, Entity JSON Injector, World-System AI Authoring & What-If Forking (`MapChatPanel.tsx`, `ChatPatchApprovalCard.tsx`, `ChatJsonInjectorView.tsx`, `chatPatchEngine.ts`):** Drag left/bottom/corner edges to resize freely; inspect, copy, pin (individually or via **Box-Select / Lasso → Send to Chat**), edit, and directly inject entity JSON with field-by-field diffs; let AI propose approval-gated map entities **and world systems** (Living Growth Laws, Progression Dilemmas, Custom Tech Blueprints, Wargame IF-THEN Rules) with **`+ Auto-Link (N)`** typed relational edge suggestions, **`Fork What-If`** branch Age creation with live **Age Diff Overlay**, map ghosts, emerald blooms, and 1-click Undo.
-- **Cross-Pane Persistent Voice Companion (`GlobalVoiceCompanion.tsx`, `voiceCompanion.ts`):** Toggle via the header **Mic** button or **`Alt+V`** from **any of the 9 studio panes** even when Map Chat is closed — speak via Web Speech API STT, hear clean sanitized TTS responses back, trigger hands-free commands (`"open powers"`, `"show all layers"`, `"next season"`, `"dark mode"`), approve or What-If fork AI patches inline, and sync directly with Narrative Studio chat threads.
+- **Open Atlas Chat, Custom Instructions, Custom Modes & Branching (`MapChatPanel.tsx`, `ChatPromptsManagerView.tsx`, `ChatPatchApprovalCard.tsx`, `ChatJsonInjectorView.tsx`, `chatPatchEngine.ts`):** Move, resize, and minimize to a pill; pick from 5 distinct built-in modes (**`Casual`** relaxed brainstorming, **`War Report`** crisp military sitrep/rapport, **`Scene`** pure fiction prose, **`In-Universe`** 5 character voices, **`Co-Author`** map & rule patch builder) or inspect/edit custom instructions, style prefs, and create your own custom modes right in the **`Prompts`** tab; **Edit** any message (`Save Only` or `Save & Re-Run`), **Regenerate** replies, **Branch** conversations from any point into linked saved threads, and **Delete / Trim** messages; plus direct entity JSON inspection/injection, **Box-Select / Lasso → Send to Chat**, world-system AI authoring, **`+ Auto-Link (N)`**, and **`Fork What-If`** Age branching.
+- **Cross-Pane Persistent Voice Companion (`GlobalVoiceCompanion.tsx`, `voiceCompanion.ts`):** Movable, resizable, and minimizable (with clickable Mic even when minimized) across **all 9 studio panes** via the header **Mic** button or **`Alt+V`** — with inline chat mode switching (`Casual`, `War Report`, `Scene`, `Co-Author`, or custom modes), Web Speech API STT/TTS, hands-free commands, approval-gated AI patches, and shared chat thread syncing.
 
 ### 5. Living World Manifestation Engine & Unfold Dock (`worldManifest.ts`, `LivingWorldDock.tsx`)
 - **Decisions Actually Appear on the Map:** Hover any dilemma choice in the **Unfold** dock to preview dashed amber ghosts directly on the map canvas; click to manifest real nodes, roads, rail spurs, garrisons, and agricultural belts with animated emerald bloom ripples, automatic layer reveal, and camera follow.
@@ -99,7 +100,7 @@ Opens before entering a specific world (and reachable anytime via the top-left *
 │   ├── main.tsx                # React mount + StudioErrorBoundary recovery shell
 │   ├── components/             # UI Heads, LivingWorldDock, GlobalVoiceCompanion & Main Menu Hub (src/components/README.md)
 │   ├── data/                   # Canon world seed data & library index (src/data/README.md)
-│   ├── engine/                 # Layer 0 Core & Layer 1 pure headless engines + 72 unit tests (src/engine/README.md)
-│   └── hooks/useWorldStore.ts  # Layer 2 state store, IndexedDB persistence & undo/redo
+│   ├── engine/                 # Layer 0 Core & Layer 1 pure headless engines + 74 unit tests (src/engine/README.md)
+│   └── hooks/                  # useWorldStore (IndexedDB + undo/redo) & useFloatingWindow (panel move/resize/minimize)
 └── .env.example                # Optional API keys template (never commit real secrets)
 ```

@@ -9,7 +9,9 @@ import {
   Eye,
   FastForward,
   Globe2,
+  GripHorizontal,
   MapPin,
+  Minimize2,
   Pause,
   Play,
   Plus,
@@ -54,6 +56,8 @@ import {
   resolveChoiceManifest,
   resolveLivingWorld,
 } from '../../engine/worldManifest';
+import { useFloatingWindow } from '../../hooks/useFloatingWindow';
+import { FloatingWindowHandles } from '../ui/FloatingWindowHandles';
 import type { ManifestGhost } from './SituationMapCanvas';
 
 type DockTab = 'unfold' | 'spark' | 'laws' | 'tune';
@@ -420,6 +424,18 @@ export const LivingWorldDock: React.FC<LivingWorldDockProps> = ({
 }) => {
   const lw = useMemo(() => resolveLivingWorld(livingWorld), [livingWorld]);
   const [expanded, setExpanded] = useState(false);
+  const win = useFloatingWindow({
+    id: 'living-world-dock',
+    defaultAnchor: 'top-right',
+    defaultWidth: 356,
+    defaultHeight: 560,
+    minWidth: 296,
+    maxWidth: 640,
+    minHeight: 260,
+    topOffset: 64,
+    rightOffset: Math.max(12, rightOffsetPx),
+    baseZIndex: 29,
+  });
   const [tab, setTab] = useState<DockTab>('unfold');
   const [focusView, setFocusView] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -845,11 +861,17 @@ export const LivingWorldDock: React.FC<LivingWorldDockProps> = ({
 
   return (
     <aside
-      style={{ right: rightOffsetPx }}
-      className="pointer-events-auto glass-panel dark-adapt-ui absolute top-16 z-20 flex max-h-[calc(100vh-148px)] w-[340px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl border border-[#8c7042]/30 text-[#212529] shadow-2xl transition-[right] duration-200 dark:border-[#c99f57]/35 dark:text-slate-100"
+      {...win.focusProps}
+      style={win.containerStyle}
+      className="pointer-events-auto glass-panel dark-adapt-ui flex max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-2xl border border-[#8c7042]/30 text-[#212529] shadow-2xl dark:border-[#c99f57]/35 dark:text-slate-100"
     >
-      {/* Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-[#2c2f33]/10 bg-[#f6f1e6]/70 px-3 py-2 dark:border-white/10 dark:bg-slate-900/60">
+      <FloatingWindowHandles onResizeStart={win.startResize} disabled={false} />
+      {/* Draggable Header */}
+      <div
+        {...win.dragHandleProps}
+        title="Drag to move · Double-click to reset position"
+        className="flex items-center justify-between gap-2 border-b border-[#2c2f33]/10 bg-[#f6f1e6]/70 px-3 py-2 cursor-grab active:cursor-grabbing select-none dark:border-white/10 dark:bg-slate-900/60"
+      >
         <div className="flex min-w-0 items-center gap-2">
           <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-600/16 text-emerald-700 dark:bg-emerald-400/20 dark:text-emerald-300">
             <Sparkles className="h-3.5 w-3.5" />
@@ -881,14 +903,27 @@ export const LivingWorldDock: React.FC<LivingWorldDockProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setExpanded(false)}
-          title="Collapse Living World dock"
-          className="rounded-lg p-1 text-[#5e6266] hover:bg-black/8 dark:text-slate-400 dark:hover:bg-white/10"
-        >
-          <ChevronUp className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-0.5 shrink-0">
+          <GripHorizontal className="h-3.5 w-3.5 mr-0.5 text-[#7b7f82] opacity-55 dark:text-slate-400" />
+          {win.isCustomized && (
+            <button
+              type="button"
+              onClick={win.resetWindow}
+              title="Reset Living World panel position & size"
+              className="rounded-lg p-1 text-[#5e6266] hover:bg-black/8 dark:text-slate-400 dark:hover:bg-white/10"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setExpanded(false)}
+            title="Minimize to compact Unfold pill"
+            className="rounded-lg p-1 text-[#5e6266] hover:bg-black/8 dark:text-slate-400 dark:hover:bg-white/10"
+          >
+            <Minimize2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* Primary Play & Season Bar */}

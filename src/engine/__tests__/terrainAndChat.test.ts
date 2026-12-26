@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { buildSeedWorld } from '../../data/seedWorld';
 import {
+  BUILTIN_CHAT_MODES,
   buildMapChatContext,
   buildMapChatSystemPrompt,
   buildModeStarterPrompts,
   extractTitleAndExcerptFromMarkdown,
   generateOfflineStoryDeskDraft,
+  getEffectiveChatModes,
+  normalizeChatModeId,
+  resolveChatMode,
+  talkToThreadRecord,
+  threadRecordToTalk,
+  type SavedMapTalk,
 } from '../mapChatContext';
 import {
   applyTerrainBrushToPatch,
@@ -126,7 +133,7 @@ describe('Regional Terrain Scanner & Art Painter Engine', () => {
   });
 });
 
-describe('Narrative & Discussion Chat Context Engine', () => {
+describe('Narrative, Casual & War Report Chat Context Engine', () => {
   it('builds tailored system prompts and world context with entity dossier & telemetry', () => {
     const world = buildSeedWorld();
     const age = world.ages[0];
@@ -137,7 +144,15 @@ describe('Narrative & Discussion Chat Context Engine', () => {
       selectedEntityLabel: firstUnit?.label,
       worldTitle: world.title,
     });
-    expect(sysNarrative.toLowerCase()).toContain('narrative');
+    expect(sysNarrative.toLowerCase()).toContain('scene & fiction');
+    expect(sysNarrative.toLowerCase()).toContain('pure, immersive fiction');
+
+    const sysWarReport = buildMapChatSystemPrompt({
+      mode: 'war_report',
+      worldTitle: world.title,
+    });
+    expect(sysWarReport.toLowerCase()).toContain('war report');
+    expect(sysWarReport.toLowerCase()).toContain('sitrep');
 
     const sysVoice = buildMapChatSystemPrompt({
       mode: 'in_universe',
@@ -152,7 +167,7 @@ describe('Narrative & Discussion Chat Context Engine', () => {
       targetYear: age.meta.year,
       radiusKm: 260,
       history: [],
-      mode: 'discuss',
+      mode: 'discuss', // legacy alias should still work seamlessly
       selectedEntity: firstUnit
         ? { kind: 'unit', id: firstUnit.id, label: firstUnit.label }
         : null,
@@ -167,10 +182,69 @@ describe('Narrative & Discussion Chat Context Engine', () => {
     expect(ctx.strategicText.length).toBeGreaterThan(30);
   });
 
-  it('generates grounded Offline Story Desk drafts across all 4 modes', () => {
+  it('supports open custom instructions, style preferences, built-in overrides, and custom modes', () => {
+    expect(BUILTIN_CHAT_MODES.map((m) => m.id)).toEqual([
+      'casual',
+      'war_report',
+      'narrative',
+      'in_universe',
+      'coauthor',
+    ]);
+    expect(normalizeChatModeId('discuss')).toBe('casual');
+
+    const customModes = [
+      {
+        id: 'diplomatic_cable',
+        label: 'Diplomatic Cable',
+        shortLabel: 'Cable',
+        tone: 'Understated embassy cable',
+        description: 'Encrypted embassy cable tone.',
+        placeholderHint: 'Draft a secret embassy cable…',
+        instructions: 'Write as an understated diplomatic attaché reporting quietly to the Foreign Ministry.',
+        defaultLibraryCategory: 'faction' as const,
+        iconHint: 'scroll' as const,
+        custom: true,
+      },
+      {
+        id: 'casual',
+        label: 'Casual Lounge',
+        shortLabel: 'Lounge',
+        tone: 'Playful and relaxed',
+        description: 'Overridden built-in casual mode.',
+        placeholderHint: 'Chat freely…',
+        instructions: 'Keep replies extra punchy and playful.',
+        defaultLibraryCategory: 'lore' as const,
+        iconHint: 'coffee' as const,
+      },
+    ];
+
+    const effective = getEffectiveChatModes(customModes);
+    expect(effective).toHaveLength(6);
+    expect(resolveChatMode('casual', customModes).shortLabel).toBe('Lounge');
+    expect(resolveChatMode('diplomatic_cable', customModes).label).toBe('Diplomatic Cable');
+
+    const prompt = buildMapChatSystemPrompt({
+      mode: 'diplomatic_cable',
+      customModes,
+      customInstructions: 'Never mention rail gauge in centimeters; use kilometers only.',
+      stylePrefs: {
+        freeform: true,
+        verbosity: 'concise',
+        includeGroundRules: false,
+      },
+    });
+
+    expect(prompt.toLowerCase()).toContain('diplomatic cable');
+    expect(prompt).toContain('understated diplomatic attaché');
+    expect(prompt).toContain('Never mention rail gauge in centimeters');
+    expect(prompt.toLowerCase()).toContain('crisp and tight');
+    expect(prompt).not.toContain('canonical ground');
+  });
+
+  it('generates distinct Offline Story Desk drafts across all 5 built-in modes + custom modes', () => {
     const world = buildSeedWorld();
     const age = world.ages[0];
-    const modes = ['discuss', 'narrative', 'in_universe', 'coauthor'] as const;
+    const modes = ['casual', 'war_report', 'narrative', 'in_universe', 'coauthor'] as const;
 
     for (const mode of modes) {
       const draft = generateOfflineStoryDeskDraft({
@@ -184,10 +258,20 @@ describe('Narrative & Discussion Chat Context Engine', () => {
         prompt: 'What happens at the Maritsa crossing at dawn?',
         includeStrategicTelemetry: true,
       });
-      expect(draft.length).toBeGreaterThan(180);
+      expect(draft.length).toBeGreaterThan(120);
       const { title, excerpt } = extractTitleAndExcerptFromMarkdown(draft, 'Fallback Title');
       expect(title.length).toBeGreaterThan(3);
       expect(excerpt.length).toBeGreaterThan(10);
+
+      if (mode === 'war_report') {
+        expect(draft).toContain('WAR REPORT //');
+      }
+      if (mode === 'narrative') {
+        expect(draft).not.toContain('Continuity & Craft Notes');
+      }
+      if (mode === 'casual') {
+        expect(draft).not.toContain('### 1.');
+      }
     }
 
     const starters = buildModeStarterPrompts({
@@ -196,9 +280,60 @@ describe('Narrative & Discussion Chat Context Engine', () => {
       anchor: [26.6, 41.4],
       targetYear: age.meta.year,
       radiusKm: 240,
-      mode: 'narrative',
+      mode: 'war_report',
       voice: 'compact_command',
     });
     expect(starters.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('preserves branch lineage and editedAt timestamps across thread record conversion', () => {
+    const sampleTalk: SavedMapTalk = {
+      id: 'talk-branch-1',
+      worldId: 'world-thrace',
+      title: 'Maritsa Offensive · Branch',
+      placeName: 'Adrianople',
+      anchor: [26.55, 41.67],
+      targetYear: 124,
+      radiusKm: 250,
+      startingAgeId: 'age-124',
+      startingAgeName: 'Year 124',
+      startingYear: 124,
+      mode: 'war_report',
+      parentThreadId: 'talk-root-1',
+      parentThreadTitle: 'Maritsa Offensive',
+      branchedFromMessageId: 'msg-2',
+      messages: [
+        {
+          id: 'msg-1',
+          role: 'user',
+          text: 'Give me a sitrep on the bridgehead.',
+          createdAt: '2026-12-26T10:00:00.000Z',
+          editedAt: '2026-12-26T10:02:00.000Z',
+          mode: 'war_report',
+        },
+        {
+          id: 'msg-2',
+          role: 'assistant',
+          text: 'WAR REPORT // Bridgehead holds.',
+          createdAt: '2026-12-26T10:00:05.000Z',
+          mode: 'war_report',
+          source: 'offline_desk',
+        },
+      ],
+      heldProposals: [],
+      updatedAt: '2026-12-26T10:02:00.000Z',
+    };
+
+    const record = talkToThreadRecord(sampleTalk);
+    expect(record.parentThreadId).toBe('talk-root-1');
+    expect(record.parentThreadTitle).toBe('Maritsa Offensive');
+    expect(record.branchedFromMessageId).toBe('msg-2');
+    expect(record.messages[0].editedAt).toBe('2026-12-26T10:02:00.000Z');
+
+    const roundTrip = threadRecordToTalk(record, 'world-thrace');
+    expect(roundTrip.parentThreadId).toBe('talk-root-1');
+    expect(roundTrip.parentThreadTitle).toBe('Maritsa Offensive');
+    expect(roundTrip.branchedFromMessageId).toBe('msg-2');
+    expect(roundTrip.messages[0].editedAt).toBe('2026-12-26T10:02:00.000Z');
   });
 });

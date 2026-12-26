@@ -983,15 +983,45 @@ export interface CustomTechBlueprint {
   custom?: boolean;
 }
 
+export type BuiltinChatModeId = 'casual' | 'war_report' | 'narrative' | 'in_universe' | 'coauthor';
+export type ChatModeIconHint = 'coffee' | 'radio' | 'feather' | 'scroll' | 'compass' | 'sparkles' | 'message';
+
+export interface ChatModeDefinition {
+  id: string;
+  label: string;
+  shortLabel: string;
+  description: string;
+  tone: string;
+  iconHint: ChatModeIconHint;
+  placeholderHint: string;
+  defaultLibraryCategory: LibraryDocCategory;
+  /** Editable system instructions sent to the AI in this mode */
+  instructions: string;
+  /** Whether approval-gated atlas-patch proposals are enabled by default in this mode */
+  allowMapPatchesDefault?: boolean;
+  /** True for user-created modes (deletable); false/omitted for built-ins (resettable) */
+  custom?: boolean;
+}
+
+export interface ChatStylePrefs {
+  /** Keep replies natural & conversational without forced headings or canned closing questions */
+  freeform: boolean;
+  /** Desired response length */
+  verbosity: 'concise' | 'balanced' | 'deep';
+  /** Include shared worldbuilding grounding guidelines (can be toggled off for pure free chat) */
+  includeGroundRules: boolean;
+}
+
 export interface ChatThreadMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
   at: string;
-  mode?: 'discuss' | 'narrative' | 'in_universe' | 'coauthor';
+  mode?: string;
   voice?: string;
   source?: 'ai' | 'local';
   modelLabel?: string;
+  editedAt?: string;
 }
 
 export interface ChatThreadRecord {
@@ -1004,12 +1034,16 @@ export interface ChatThreadRecord {
   targetYear: number;
   radiusKm: number;
   startingVersion?: string;
-  mode?: 'discuss' | 'narrative' | 'in_universe' | 'coauthor';
+  mode?: string;
   voice?: string;
   pinnedDocId?: string;
   tags?: string[];
   olderSummary?: string;
   importedFrom?: string;
+  /** Optional lineage metadata when branched from another conversation message */
+  parentThreadId?: string;
+  parentThreadTitle?: string;
+  branchedFromMessageId?: string;
   messages: ChatThreadMessage[];
 }
 
@@ -1069,6 +1103,12 @@ export interface WorldState {
   worldVars?: Record<string, number | string | boolean>;
   /** Unified persistent chat thread archive (travels with exports, disk backups, and Library) */
   chatThreads?: ChatThreadRecord[];
+  /** Global custom AI instructions shared across Map Chat, Hub Chat & Voice Companion */
+  chatCustomInstructions?: string;
+  /** Open response-style preferences (freeform, verbosity, grounding rules toggle) */
+  chatStylePrefs?: ChatStylePrefs;
+  /** User-created custom chat modes AND user overrides of built-in modes */
+  customChatModes?: ChatModeDefinition[];
   /** Structured World Memory Vault (canon facts, arcs, tensions, expiring scratchpad notes) */
   memoryEntries?: WorldMemoryEntry[];
   /** Living World: chronicle of everything that physically appeared on the map and why */

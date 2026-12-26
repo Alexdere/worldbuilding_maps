@@ -10,11 +10,11 @@ interface TileCacheEntry {
   failedAt?: number;
 }
 
-const MAX_CLIENT_TILES = 160;
+const MAX_CLIENT_TILES = 220;
 const MAX_CONCURRENT = 8;
 const OFFLINE_BACKOFF_MS = 30_000;
 const MIN_TILE_ZOOM = 3;
-const MAX_TILE_ZOOM = 13;
+const MAX_TILE_ZOOM = 15;
 const MAX_VIEWPORT_TILES = 64;
 const MAX_MERCATOR_LAT = 85.05112878;
 
@@ -302,9 +302,10 @@ export function drawTileUnderlay(params: {
   height: number;
   cam: { x: number; y: number; k: number };
   alpha?: number;
+  deferFetch?: boolean;
   onTileReady: () => void;
 }): { drawnTiles: number; pendingTiles: number; zoomZ: number; offline: boolean } {
-  const { ctx, style, width, height, cam, alpha = 1, onTileReady } = params;
+  const { ctx, style, width, height, cam, alpha = 1, deferFetch = false, onTileReady } = params;
   const now = Date.now();
   const offline = refreshOfflineState(now);
 
@@ -331,9 +332,9 @@ export function drawTileUnderlay(params: {
     return { drawnTiles: 0, pendingTiles: 0, zoomZ: MIN_TILE_ZOOM, offline };
   }
 
-  // Pick optimal slippy zoom based on screen px per longitude degree
+  // Pick sharp slippy zoom based on screen px per longitude degree (+0.35 crisp high-DPI bias)
   const pxPerLonDeg = PROJ.kx * PROJ.sc * cam.k;
-  const idealZ = Math.round(Math.log2(Math.max(1e-3, (pxPerLonDeg * 360) / 256)) + 0.15);
+  const idealZ = Math.round(Math.log2(Math.max(1e-3, (pxPerLonDeg * 360) / 256)) + 0.35);
   let z = Math.max(MIN_TILE_ZOOM, Math.min(MAX_TILE_ZOOM, idealZ));
 
   // Ensure viewport tile count stays well within LRU budget
@@ -442,8 +443,8 @@ export function drawTileUnderlay(params: {
 
   ctx.restore();
 
-  // Prioritize fetching tiles closest to the viewport center
-  if (toFetch.length > 0 && !tileServerOffline) {
+  // Prioritize fetching tiles closest to the viewport center once camera slows/settles
+  if (!deferFetch && toFetch.length > 0 && !tileServerOffline) {
     toFetch.sort((a, b) => a.distSq - b.distSq);
     for (const item of toFetch) {
       if (inFlightCount >= MAX_CONCURRENT || tileServerOffline) break;

@@ -12,27 +12,27 @@ import {
   ChevronRight,
   Clock,
   Code2,
-  Compass,
   Copy,
   Crosshair,
   Download,
   Eye,
   EyeOff,
-  Feather,
+  GitBranch,
+  GripHorizontal,
   History,
   KeyRound,
   Lightbulb,
   Lock,
   MapPin,
   Maximize2,
-  MessageSquare,
   Minimize2,
   Network,
+  Pencil,
   Pin,
   PinOff,
   Plus,
+  RefreshCw,
   RotateCcw,
-  ScrollText,
   Search,
   Send,
   SlidersHorizontal,
@@ -64,25 +64,28 @@ import {
 import {
   buildMapChatContext,
   buildModeStarterPrompts,
-  CHAT_MODE_META,
   extractTitleAndExcerptFromMarkdown,
   formatTalkAsText,
   generateOfflineStoryDeskDraft,
+  getEffectiveChatModes,
   IN_UNIVERSE_VOICE_META,
   loadSavedTalks,
+  normalizeChatModeId,
   normalizeSeason,
+  resolveChatMode,
   saveSavedTalks,
   talkToThreadRecord,
   threadRecordToTalk,
   type ChatPinnedDocContext,
   type ChatSelectedEntityContext,
-  type ChatWorkshopMode,
   type InUniverseVoice,
   type MapChatMessage,
   type SavedMapTalk,
 } from '../../engine/mapChatContext';
 import type {
   AtlasCommand,
+  ChatModeDefinition,
+  ChatStylePrefs,
   ChatThreadRecord,
   FactionId,
   LibraryDocCategory,
@@ -97,8 +100,11 @@ import type {
   WorldMemoryEntry,
   WorldState,
 } from '../../engine/types';
+import { useFloatingWindow } from '../../hooks/useFloatingWindow';
+import { FloatingWindowHandles } from '../ui/FloatingWindowHandles';
 import { ChatJsonInjectorView } from './ChatJsonInjectorView';
 import { ChatPatchApprovalCard } from './ChatPatchApprovalCard';
+import { ChatPromptsManagerView, renderChatModeIcon } from './ChatPromptsManagerView';
 import type { ManifestGhost } from './SituationMapCanvas';
 
 interface ChatStatus {
@@ -196,30 +202,14 @@ export interface MapChatPanelProps {
   /** Entities sent from a map box/lasso selection to pin as JSON context */
   incomingPinBatch?: PinnedChatEntity[] | null;
   onConsumedIncomingPinBatch?: () => void;
+  /** Open custom instructions, style preferences & user-editable chat modes */
+  onUpdateChatCustomInstructions?: (text: string) => void;
+  onUpdateChatStylePrefs?: (patch: Partial<ChatStylePrefs>) => void;
+  onUpsertCustomChatMode?: (mode: ChatModeDefinition) => void;
+  onDeleteOrResetCustomChatMode?: (modeId: string) => void;
 }
 
 const SESSION_KEY_STORAGE = 'atlas_map_chat_session_v1';
-const CHAT_PANEL_SIZE_STORAGE = 'atlas_map_chat_size_v1';
-
-function loadSavedChatPanelSize(): { width: number; height: number } {
-  const fallback = {
-    width: 440,
-    height: typeof window !== 'undefined' ? Math.max(460, Math.min(720, window.innerHeight - 132)) : 620,
-  };
-  try {
-    const raw = window.localStorage.getItem(CHAT_PANEL_SIZE_STORAGE);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<{ width: number; height: number }>;
-    const w = typeof parsed.width === 'number' && Number.isFinite(parsed.width) ? parsed.width : fallback.width;
-    const h = typeof parsed.height === 'number' && Number.isFinite(parsed.height) ? parsed.height : fallback.height;
-    return {
-      width: Math.max(340, Math.min(1120, Math.round(w))),
-      height: Math.max(360, Math.min(1100, Math.round(h))),
-    };
-  } catch {
-    return fallback;
-  }
-}
 
 const VALID_UNIT_TYPES = new Set<UnitType>([
   'inf',
@@ -261,7 +251,6 @@ const VALID_LINE_CATS = new Set<LineCategory>([
 
 const RADIUS_OPTIONS = [100, 200, 250, 400, 600, 800];
 
-const WORKSHOP_MODES: ChatWorkshopMode[] = ['discuss', 'narrative', 'in_universe', 'coauthor'];
 const IN_UNIVERSE_VOICES: InUniverseVoice[] = [
   'compact_command',
   'turkish_staff',
@@ -671,13 +660,6 @@ const ChatMarkdown: React.FC<{ content: string; editorialSerif?: boolean }> = Re
 );
 ChatMarkdown.displayName = 'ChatMarkdown';
 
-function renderModeIcon(mode: ChatWorkshopMode, className = 'h-3.5 w-3.5') {
-  if (mode === 'narrative') return <Feather className={className} />;
-  if (mode === 'in_universe') return <ScrollText className={className} />;
-  if (mode === 'coauthor') return <Compass className={className} />;
-  return <MessageSquare className={className} />;
-}
-
 export const MapChatPanel: React.FC<MapChatPanelProps> = ({
   open,
   world,
@@ -710,6 +692,10 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
   onWidthChange,
   incomingPinBatch = null,
   onConsumedIncomingPinBatch,
+  onUpdateChatCustomInstructions,
+  onUpdateChatStylePrefs,
+  onUpsertCustomChatMode,
+  onDeleteOrResetCustomChatMode,
 }) => {
   const activeAge = useMemo(
     () => world.ages.find((a) => a.id === activeAgeId && a.id !== 'age-guide') || null,
@@ -718,17 +704,43 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
 
   const activeAgeYear = activeAge?.meta?.year ?? 142;
 
-  // Layout, Free Resizing & Studio modes
-  const [panelSize, setPanelSize] = useState<{ width: number; height: number }>(() =>
-    loadSavedChatPanelSize()
-  );
-  const [resizingEdge, setResizingEdge] = useState<'left' | 'bottom' | 'corner' | null>(null);
-  const expanded = panelSize.width >= 640;
-  const [mode, setMode] = useState<ChatWorkshopMode>('discuss');
+  // Unified movable, resizable, minimizable floating window
+  const chatWin = useFloatingWindow({
+    id: 'map-chat',
+    defaultAnchor: 'top-right',
+    defaultWidth: 472,
+    defaultHeight: 'fill',
+    minWidth: 340,
+    maxWidth: 1120,
+    minHeight: 300,
+    topOffset: 64,
+    bottomOffset: 16,
+    rightOffset: 12,
+    baseZIndex: 35,
+  });
+
+  const expanded = chatWin.rect.width >= 640;
+  const [mode, setMode] = useState<string>('casual');
   const [voice, setVoice] = useState<InUniverseVoice>('compact_command');
   const [editorialSerif, setEditorialSerif] = useState(true);
   const [allowMapPatches, setAllowMapPatches] = useState(true);
   const [pinnedJsonEntities, setPinnedJsonEntities] = useState<PinnedChatEntity[]>([]);
+
+  const effectiveModes = useMemo(
+    () => getEffectiveChatModes(world.customChatModes),
+    [world.customChatModes]
+  );
+  const currentModeMeta = useMemo(
+    () => resolveChatMode(mode, world.customChatModes),
+    [mode, world.customChatModes]
+  );
+
+  // Keep active mode valid if a custom mode gets deleted
+  useEffect(() => {
+    if (!effectiveModes.some((m) => m.id === mode)) {
+      setMode('casual');
+    }
+  }, [effectiveModes, mode]);
 
   // Consume lasso/sector batch sent from the map into pinned JSON context
   useEffect(() => {
@@ -744,66 +756,26 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
     });
     setAllowMapPatches(true);
     setViewTab('chat');
+    chatWin.setMinimized(false);
     onConsumedIncomingPinBatch?.();
-  }, [open, incomingPinBatch, onConsumedIncomingPinBatch]);
+  }, [open, incomingPinBatch, onConsumedIncomingPinBatch, chatWin.setMinimized]);
 
   // Notify parent of panel width so sibling docks (like LivingWorldDock) avoid overlap
   useEffect(() => {
-    if (open) onWidthChange?.(panelSize.width);
-  }, [open, panelSize.width, onWidthChange]);
-
-  // Persist size when resize ends
-  useEffect(() => {
-    if (resizingEdge) return;
-    try {
-      window.localStorage.setItem(CHAT_PANEL_SIZE_STORAGE, JSON.stringify(panelSize));
-    } catch {
-      // ignore storage quota errors
-    }
-  }, [panelSize, resizingEdge]);
-
-  const startResize = useCallback(
-    (edge: 'left' | 'bottom' | 'corner', e: React.PointerEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const startX = e.clientX;
-      const startY = e.clientY;
-      const startW = panelSize.width;
-      const startH = panelSize.height;
-      setResizingEdge(edge);
-
-      const onMove = (ev: PointerEvent) => {
-        const maxW = Math.max(380, Math.min(1160, window.innerWidth - 24));
-        const maxH = Math.max(400, window.innerHeight - 84);
-        setPanelSize((prev) => ({
-          width:
-            edge === 'left' || edge === 'corner'
-              ? Math.max(340, Math.min(maxW, Math.round(startW + (startX - ev.clientX))))
-              : prev.width,
-          height:
-            edge === 'bottom' || edge === 'corner'
-              ? Math.max(360, Math.min(maxH, Math.round(startH + (ev.clientY - startY))))
-              : prev.height,
-        }));
-      };
-      const onUp = () => {
-        setResizingEdge(null);
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-      };
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-    },
-    [panelSize.width, panelSize.height]
-  );
+    if (!open) return;
+    onWidthChange?.(chatWin.minimized ? 0 : chatWin.rect.width);
+  }, [open, chatWin.minimized, chatWin.rect.width, onWidthChange]);
 
   const cyclePanelWidthPreset = useCallback(() => {
     const maxW = typeof window !== 'undefined' ? Math.max(420, window.innerWidth - 28) : 960;
-    setPanelSize((prev) => {
-      const nextW = prev.width < 560 ? Math.min(720, maxW) : prev.width < 840 ? Math.min(960, maxW) : 440;
-      return { ...prev, width: nextW };
-    });
-  }, []);
+    const nextW =
+      chatWin.rect.width < 560
+        ? Math.min(720, maxW)
+        : chatWin.rect.width < 840
+          ? Math.min(960, maxW)
+          : 448;
+    chatWin.setWidth(nextW);
+  }, [chatWin]);
 
   const handleTogglePinJsonEntity = useCallback((ent: PinnedChatEntity) => {
     setPinnedJsonEntities((prev) => {
@@ -833,9 +805,18 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
   const [savedTalks, setSavedTalks] = useState<SavedMapTalk[]>(() => loadSavedTalks(world.id));
   const [localMemories, setLocalMemories] = useState<WorldMemoryEntry[]>([]);
   const [activeTalkId, setActiveTalkId] = useState<string | null>(null);
-  const [viewTab, setViewTab] = useState<'chat' | 'json' | 'vault'>('chat');
+  const [activeBranchMeta, setActiveBranchMeta] = useState<{
+    parentThreadId?: string;
+    parentThreadTitle?: string;
+    branchedFromMessageId?: string;
+  } | null>(null);
+  const [viewTab, setViewTab] = useState<'chat' | 'json' | 'prompts' | 'vault'>('chat');
   const [vaultSubTab, setVaultSubTab] = useState<'chats' | 'memories' | 'import'>('chats');
   const [confirmDeleteTalkId, setConfirmDeleteTalkId] = useState<string | null>(null);
+
+  // Message inline editing state
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [editingMsgDraft, setEditingMsgDraft] = useState('');
 
   // Drawer search, filter, create & import states
   const [chatSearch, setChatSearch] = useState('');
@@ -1202,16 +1183,36 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
     (
       nextMessages: MapChatMessage[],
       nextHeld: SavedMapTalk['heldProposals'],
-      overrideTalkId?: string | null
+      overrideTalkId?: string | null,
+      overrideMeta?: {
+        title?: string;
+        parentThreadId?: string;
+        parentThreadTitle?: string;
+        branchedFromMessageId?: string;
+      }
     ) => {
       const id = overrideTalkId || activeTalkId || makeLocalId('talk');
       const existingThread = allThreads.find((t) => t.id === id);
       const firstUser = nextMessages.find((m) => m.role === 'user')?.text || '';
       const rawTitle =
+        overrideMeta?.title ||
         existingThread?.title ||
         (firstUser
           ? firstUser.replace(/\s+/g, ' ').slice(0, 48) + (firstUser.length > 48 ? '…' : '')
           : `${chatCtx.placeName} · Y${targetYear}`);
+
+      const parentThreadId =
+        overrideMeta?.parentThreadId ??
+        existingThread?.parentThreadId ??
+        activeBranchMeta?.parentThreadId;
+      const parentThreadTitle =
+        overrideMeta?.parentThreadTitle ??
+        existingThread?.parentThreadTitle ??
+        activeBranchMeta?.parentThreadTitle;
+      const branchedFromMessageId =
+        overrideMeta?.branchedFromMessageId ??
+        existingThread?.branchedFromMessageId ??
+        activeBranchMeta?.branchedFromMessageId;
 
       const nowIso = new Date().toISOString();
       const talk: SavedMapTalk = {
@@ -1230,6 +1231,9 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
         voice: mode === 'in_universe' ? voice : undefined,
         messages: nextMessages,
         olderSummary: olderSummary || undefined,
+        parentThreadId,
+        parentThreadTitle,
+        branchedFromMessageId,
         heldProposals: nextHeld,
         updatedAt: nowIso,
       };
@@ -1258,6 +1262,9 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
       });
     },
     [
+      activeBranchMeta?.branchedFromMessageId,
+      activeBranchMeta?.parentThreadId,
+      activeBranchMeta?.parentThreadTitle,
       activeTalkId,
       allThreads,
       chatCtx.placeName,
@@ -1279,6 +1286,9 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
 
   const handleNewTalk = () => {
     setActiveTalkId(null);
+    setActiveBranchMeta(null);
+    setEditingMsgId(null);
+    setEditingMsgDraft('');
     setMessages([]);
     setOlderSummary('');
     setHeldProposals([]);
@@ -1292,12 +1302,23 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
     const legacyMatch = savedTalks.find((t) => t.id === thread.id);
     const talk = threadRecordToTalk(thread, world.id);
     setActiveTalkId(thread.id);
+    setActiveBranchMeta(
+      thread.parentThreadId || thread.parentThreadTitle
+        ? {
+            parentThreadId: thread.parentThreadId,
+            parentThreadTitle: thread.parentThreadTitle,
+            branchedFromMessageId: thread.branchedFromMessageId,
+          }
+        : null
+    );
+    setEditingMsgId(null);
+    setEditingMsgDraft('');
     setMessages(talk.messages || []);
     setOlderSummary(talk.olderSummary || '');
     setHeldProposals(legacyMatch?.heldProposals || []);
     setTargetYear(talk.targetYear);
     setRadiusKm(talk.radiusKm || 250);
-    if (talk.mode) setMode(talk.mode);
+    if (talk.mode) setMode(normalizeChatModeId(talk.mode));
     if (talk.voice) setVoice(talk.voice);
     if (thread.pinnedDocId) setPinnedDocId(thread.pinnedDocId);
     onChangeAnchor(talk.anchor);
@@ -1529,17 +1550,27 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
   }, [passcode, sessionCfg.apiKey, sessionCfg.model, sessionCfg.provider]);
 
   const runOfflineDeskTurn = useCallback(
-    (promptText: string, clearComposer: boolean) => {
-      const userMsg: MapChatMessage = {
-        id: makeLocalId('msg'),
-        role: 'user',
-        text: promptText,
-        createdAt: new Date().toISOString(),
-        anchor: effectiveAnchor,
-        targetYear,
-        mode,
-        voice: mode === 'in_universe' ? voice : undefined,
-      };
+    (
+      promptText: string,
+      clearComposer: boolean,
+      opts?: { baseMessages?: MapChatMessage[]; skipAppendUser?: boolean }
+    ) => {
+      const base = opts?.baseMessages ?? messages;
+      const nextWithUser: MapChatMessage[] = opts?.skipAppendUser
+        ? base
+        : [
+            ...base,
+            {
+              id: makeLocalId('msg'),
+              role: 'user',
+              text: promptText,
+              createdAt: new Date().toISOString(),
+              anchor: effectiveAnchor,
+              targetYear,
+              mode,
+              voice: mode === 'in_universe' ? voice : undefined,
+            },
+          ];
 
       const offlinePatch = allowMapPatches
         ? buildOfflineCoAuthorPatch({
@@ -1581,7 +1612,7 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
         modelLabel: offlinePatch ? 'Co-Author Patch · Local' : 'Grounded Story Desk',
       };
 
-      const finalMsgs = [...messages, userMsg, assistantMsg];
+      const finalMsgs = [...nextWithUser, assistantMsg];
       setMessages(finalMsgs);
       if (clearComposer) setDraft('');
       setErrorMsg(null);
@@ -1610,18 +1641,27 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
     ]
   );
 
-  const handleSend = async (overrideText?: string, forceOffline = false) => {
+  const handleSend = async (
+    overrideText?: string,
+    forceOffline = false,
+    opts?: { baseMessages?: MapChatMessage[]; skipAppendUser?: boolean }
+  ) => {
     const rawText = (overrideText ?? draft).trim();
     if (!rawText || sending) return;
     setShowQuickPrompts(false);
 
     // Quick slash shortcuts right inside the chat composer
-    if (rawText === '/json') {
+    if (!opts?.skipAppendUser && rawText === '/json') {
       setViewTab('json');
       if (overrideText == null) setDraft('');
       return;
     }
-    if (rawText === '/pin') {
+    if (!opts?.skipAppendUser && rawText === '/prompts') {
+      setViewTab('prompts');
+      if (overrideText == null) setDraft('');
+      return;
+    }
+    if (!opts?.skipAppendUser && rawText === '/pin') {
       if (
         selectedEntity &&
         (selectedEntity.kind === 'unit' ||
@@ -1643,13 +1683,13 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
     }
 
     let text = rawText;
-    if (/^\/expand\b/i.test(rawText)) {
+    if (!opts?.skipAppendUser && /^\/expand\b/i.test(rawText)) {
       setAllowMapPatches(true);
       const extra = rawText.replace(/^\/expand\s*/i, '').trim();
       text = extra
         ? `Expand the map around ${chatCtx.placeName}: ${extra}. Propose concrete additions or upgrades in an \`\`\`atlas-patch block for my approval.`
         : `Expand the map around ${chatCtx.placeName} with a realistic fort, supply depot, unit, or corridor grounded in local geography. Propose an \`\`\`atlas-patch block for my approval.`;
-    } else if (/^\/patch\b/i.test(rawText)) {
+    } else if (!opts?.skipAppendUser && /^\/patch\b/i.test(rawText)) {
       setAllowMapPatches(true);
       const extra = rawText.replace(/^\/patch\s*/i, '').trim();
       text = `${extra || 'Propose grounded map edits for this sector'} — return a concrete \`\`\`atlas-patch JSON block for my approval.`;
@@ -1660,7 +1700,7 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
       setSending(true);
       try {
         await new Promise((r) => window.setTimeout(r, 120));
-        runOfflineDeskTurn(text, overrideText == null);
+        runOfflineDeskTurn(text, overrideText == null && !opts?.skipAppendUser, opts);
       } finally {
         setSending(false);
       }
@@ -1680,17 +1720,22 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
     setLastFailedPrompt(null);
     setSending(true);
 
-    const userMsg: MapChatMessage = {
-      id: makeLocalId('msg'),
-      role: 'user',
-      text,
-      createdAt: new Date().toISOString(),
-      anchor: effectiveAnchor,
-      targetYear,
-      mode,
-      voice: mode === 'in_universe' ? voice : undefined,
-    };
-    const nextHistory = [...messages, userMsg];
+    const baseHistory = opts?.baseMessages ?? messages;
+    const nextHistory: MapChatMessage[] = opts?.skipAppendUser
+      ? baseHistory
+      : [
+          ...baseHistory,
+          {
+            id: makeLocalId('msg'),
+            role: 'user',
+            text,
+            createdAt: new Date().toISOString(),
+            anchor: effectiveAnchor,
+            targetYear,
+            mode,
+            voice: mode === 'in_universe' ? voice : undefined,
+          },
+        ];
 
     try {
       const resp = await fetch('/api/chat', {
@@ -1738,7 +1783,7 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
       };
       const finalMsgs = [...nextHistory, assistantMsg];
       setMessages(finalMsgs);
-      if (overrideText == null) setDraft('');
+      if (overrideText == null && !opts?.skipAppendUser) setDraft('');
       persistTalk(finalMsgs, heldProposals);
     } catch (err) {
       setErrorMsg(
@@ -1750,19 +1795,129 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
     }
   };
 
+  // --- Message Edit, Regenerate, Branch & Delete ---
+
+  const handleStartEditMessage = (msg: MapChatMessage) => {
+    setEditingMsgId(msg.id);
+    setEditingMsgDraft(msg.text);
+  };
+
+  const handleSaveMessageEdit = (msgId: string, rerun: boolean) => {
+    const trimmed = editingMsgDraft.trim();
+    if (!trimmed) return;
+    const idx = messages.findIndex((m) => m.id === msgId);
+    if (idx < 0) return;
+
+    const nowIso = new Date().toISOString();
+    const updated = messages.map((m, i) =>
+      i === idx ? { ...m, text: trimmed, editedAt: nowIso } : m
+    );
+    setEditingMsgId(null);
+    setEditingMsgDraft('');
+
+    if (rerun && messages[idx].role === 'user') {
+      const truncated = updated.slice(0, idx + 1);
+      setMessages(truncated);
+      persistTalk(truncated, heldProposals);
+      onNotify('Prompt updated — regenerating reply…');
+      void handleSend(trimmed, false, { baseMessages: truncated, skipAppendUser: true });
+    } else {
+      setMessages(updated);
+      persistTalk(updated, heldProposals);
+      onNotify('Message updated.');
+    }
+  };
+
+  const handleRegenerateMessage = (assistantMsgId: string) => {
+    if (sending) return;
+    const idx = messages.findIndex((m) => m.id === assistantMsgId);
+    if (idx < 0) return;
+    let userIdx = -1;
+    for (let i = idx - 1; i >= 0; i--) {
+      if (messages[i].role === 'user') {
+        userIdx = i;
+        break;
+      }
+    }
+    if (userIdx < 0) {
+      onNotify('No preceding prompt found to regenerate from.');
+      return;
+    }
+    const upToUser = messages.slice(0, userIdx + 1);
+    setEditingMsgId(null);
+    setMessages(upToUser);
+    persistTalk(upToUser, heldProposals);
+    void handleSend(messages[userIdx].text, false, {
+      baseMessages: upToUser,
+      skipAppendUser: true,
+    });
+  };
+
+  const handleBranchFromMessage = (msgId: string) => {
+    const idx = messages.findIndex((m) => m.id === msgId);
+    if (idx < 0) return;
+    const sliced = messages.slice(0, idx + 1).map((m) => ({ ...m }));
+    const existing = activeTalkId ? allThreads.find((t) => t.id === activeTalkId) : null;
+    const firstUser = sliced.find((m) => m.role === 'user')?.text || '';
+    const baseTitle = (
+      existing?.title ||
+      (firstUser ? firstUser.replace(/\s+/g, ' ').slice(0, 42) : `${chatCtx.placeName} · Y${targetYear}`)
+    ).replace(/\s*·\s*Branch(?:\s*\d+)?$/i, '');
+
+    const existingBranches = allThreads.filter((t) =>
+      t.title.startsWith(`${baseTitle} · Branch`)
+    ).length;
+    const branchTitle =
+      existingBranches > 0
+        ? `${baseTitle} · Branch ${existingBranches + 1}`
+        : `${baseTitle} · Branch`;
+
+    const branchMeta = {
+      parentThreadId: activeTalkId || undefined,
+      parentThreadTitle: existing?.title || baseTitle,
+      branchedFromMessageId: msgId,
+    };
+    const newId = makeLocalId('talk');
+    setActiveBranchMeta(branchMeta);
+    setEditingMsgId(null);
+    setMessages(sliced);
+    setHeldProposals([]);
+    persistTalk(sliced, [], newId, {
+      title: branchTitle,
+      ...branchMeta,
+    });
+    onNotify(`Branched into "${branchTitle}" (${sliced.length} msg${sliced.length === 1 ? '' : 's'}).`);
+  };
+
+  const handleDeleteMessage = (msgId: string, trimFollowing = false) => {
+    const idx = messages.findIndex((m) => m.id === msgId);
+    if (idx < 0) return;
+    const nextMsgs = trimFollowing
+      ? messages.slice(0, idx)
+      : messages.filter((m) => m.id !== msgId);
+    if (editingMsgId === msgId || (trimFollowing && editingMsgId && !nextMsgs.some((m) => m.id === editingMsgId))) {
+      setEditingMsgId(null);
+      setEditingMsgDraft('');
+    }
+    setMessages(nextMsgs);
+    persistTalk(nextMsgs, heldProposals);
+    onNotify(trimFollowing ? 'Trimmed conversation from that message.' : 'Message deleted.');
+  };
+
   // --- Turn Chat Into World Canon Actions ---
 
   const handleSaveReplyToLibrary = (msg: MapChatMessage) => {
     const msgMode = msg.mode || mode;
+    const msgModeDef = resolveChatMode(msgMode, world.customChatModes);
     const msgVoice = msg.voice || voice;
     const msgYear = msg.targetYear ?? targetYear;
-    const fallbackTitle = `${CHAT_MODE_META[msgMode].shortLabel}: ${chatCtx.placeName} (Y${msgYear})`;
+    const fallbackTitle = `${msgModeDef.shortLabel}: ${chatCtx.placeName} (Y${msgYear})`;
     const { title } = extractTitleAndExcerptFromMarkdown(msg.text, fallbackTitle);
 
     const category: LibraryDocCategory =
       msgMode === 'in_universe'
         ? IN_UNIVERSE_VOICE_META[msgVoice].defaultCategory
-        : CHAT_MODE_META[msgMode].defaultLibraryCategory;
+        : msgModeDef.defaultLibraryCategory;
 
     const tags = Array.from(
       new Set(
@@ -1808,7 +1963,8 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
 
     const fallbackName = `${chatCtx.placeName} Story (Y${msgYear})`;
     const { title, excerpt } = extractTitleAndExcerptFromMarkdown(msg.text, fallbackName);
-    const notes = `[Year ${msgYear} · ${CHAT_MODE_META[msg.mode || mode].label}]\n\n${excerpt}`;
+    const msgModeDef = resolveChatMode(msg.mode || mode, world.customChatModes);
+    const notes = `[Year ${msgYear} · ${msgModeDef.label}]\n\n${excerpt}`;
 
     if (onStampStoryNode) {
       onStampStoryNode({
@@ -2016,67 +2172,102 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
 
   if (!open) return null;
 
-  const currentModeMeta = CHAT_MODE_META[mode];
   const worldLibraryDocs = world.libraryDocs || [];
+  const hasCustomPromptRules =
+    Boolean((world.chatCustomInstructions || '').trim()) ||
+    Boolean((world.customChatModes || []).length);
+
+  if (chatWin.minimized) {
+    return (
+      <aside
+        aria-label="Atlas Chat (Minimized)"
+        style={chatWin.containerStyle}
+        {...chatWin.focusProps}
+        className="glass-panel flex items-center justify-between gap-2 rounded-2xl border border-stone-900/18 px-3 py-2 text-stone-900 shadow-2xl dark:border-slate-300/20 dark:text-slate-100"
+      >
+        <div
+          {...chatWin.dragHandleProps}
+          title="Drag to move · Double-click to reset position"
+          className="flex min-w-0 flex-1 cursor-grab items-center gap-2 select-none active:cursor-grabbing"
+        >
+          <GripHorizontal className="h-3.5 w-3.5 shrink-0 text-stone-400 dark:text-slate-500" />
+          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-800/10 text-teal-900 dark:bg-[#c9b07d]/16 dark:text-[#dcc696]">
+            {renderChatModeIcon(currentModeMeta.iconHint, 'h-3.5 w-3.5')}
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="truncate font-display text-[12px] font-semibold text-stone-950 dark:text-slate-50">
+                Chat · {currentModeMeta.shortLabel}
+              </span>
+              <span
+                className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${
+                  usingOfflineDesk
+                    ? 'bg-amber-600 dark:bg-amber-400'
+                    : 'bg-emerald-600 dark:bg-emerald-400'
+                }`}
+              />
+            </div>
+            <div className="truncate font-mono-num text-[9.5px] text-stone-600 dark:text-slate-400">
+              {messages.length} msg{messages.length === 1 ? '' : 's'} · Y{targetYear}
+            </div>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={chatWin.toggleMinimized}
+            aria-label="Expand chat panel"
+            title="Restore chat window"
+            className="rounded-lg p-1.5 text-stone-700 transition-colors hover:bg-stone-900/10 hover:text-stone-950 dark:text-slate-200 dark:hover:bg-slate-200/12 dark:hover:text-white"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close chat panel"
+            title="Close Narrative Studio"
+            className="rounded-lg p-1.5 text-stone-600 transition-colors hover:bg-stone-900/10 hover:text-stone-950 dark:text-slate-300 dark:hover:bg-slate-200/12 dark:hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </aside>
+    );
+  }
 
   return (
     <aside
       aria-label="Narrative & Worldbuilding Studio"
-      style={{
-        width: panelSize.width,
-        height: panelSize.height,
-      }}
-      className={`glass-panel fixed top-16 right-3 z-30 flex flex-col overflow-hidden rounded-2xl border border-stone-900/15 shadow-2xl max-w-[calc(100vw-24px)] max-h-[calc(100vh-80px)] text-stone-900 dark:border-slate-300/16 dark:text-slate-100 ${
-        resizingEdge ? 'select-none' : 'transition-[width,height] duration-150 ease-out'
+      style={chatWin.containerStyle}
+      {...chatWin.focusProps}
+      className={`glass-panel flex flex-col overflow-hidden rounded-2xl border border-stone-900/15 shadow-2xl text-stone-900 dark:border-slate-300/16 dark:text-slate-100 ${
+        chatWin.dragging || chatWin.resizing ? 'select-none' : ''
       }`}
     >
-      {/* Interactive Resize Handles (Left edge = width, Bottom edge = height, Bottom-left corner = both) */}
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Drag to resize chat width"
-        title="Drag left or right to resize chat window width"
-        onPointerDown={(e) => startResize('left', e)}
-        className={`group absolute inset-y-3 left-0 z-40 flex w-2.5 cursor-ew-resize items-center justify-center ${
-          resizingEdge === 'left' ? 'bg-amber-600/20 dark:bg-[#c9b07d]/25' : 'hover:bg-amber-600/10 dark:hover:bg-[#c9b07d]/15'
-        }`}
-      >
-        <div className="h-10 w-0.5 rounded-full bg-stone-500/35 transition-colors group-hover:bg-amber-700 dark:bg-slate-400/35 dark:group-hover:bg-[#dcc696]" />
-      </div>
-      <div
-        role="separator"
-        aria-orientation="horizontal"
-        aria-label="Drag to resize chat height"
-        title="Drag up or down to resize chat window height"
-        onPointerDown={(e) => startResize('bottom', e)}
-        className={`group absolute inset-x-4 bottom-0 z-40 flex h-2.5 cursor-ns-resize items-center justify-center ${
-          resizingEdge === 'bottom' ? 'bg-amber-600/20 dark:bg-[#c9b07d]/25' : 'hover:bg-amber-600/10 dark:hover:bg-[#c9b07d]/15'
-        }`}
-      >
-        <div className="h-0.5 w-10 rounded-full bg-stone-500/35 transition-colors group-hover:bg-amber-700 dark:bg-slate-400/35 dark:group-hover:bg-[#dcc696]" />
-      </div>
-      <div
-        aria-label="Drag corner to resize chat window"
-        title="Drag corner to resize width & height"
-        onPointerDown={(e) => startResize('corner', e)}
-        className="absolute bottom-0 left-0 z-50 h-4 w-4 cursor-nesw-resize rounded-bl-2xl hover:bg-amber-600/25 dark:hover:bg-[#c9b07d]/30"
-      />
-      {resizingEdge && (
+      <FloatingWindowHandles onResizeStart={chatWin.startResize} disabled={chatWin.minimized} />
+
+      {chatWin.resizing && (
         <div className="pointer-events-none absolute top-2 left-3 z-50 rounded-md bg-slate-900/90 px-2 py-0.5 font-mono-num text-[10px] font-semibold text-white shadow">
-          {panelSize.width} × {panelSize.height}px
+          {Math.round(chatWin.rect.width)} × {Math.round(chatWin.rect.height)}px
         </div>
       )}
 
-      {/* ── Header ──────────────────────────────────────────────────────────── */}
-      <div className="flex items-center justify-between gap-2 border-b border-stone-900/10 bg-stone-100/90 px-3.5 py-2.5 dark:border-slate-300/12 dark:bg-[#141b24]/95">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-800/10 text-teal-900 dark:bg-[#c9b07d]/16 dark:text-[#dcc696]">
-            {renderModeIcon(mode, 'h-4 w-4')}
+      {/* ── Draggable Header ────────────────────────────────────────────────── */}
+      <div
+        {...chatWin.dragHandleProps}
+        title="Drag header to move · Double-click header to reset position & size"
+        className="flex cursor-grab items-center justify-between gap-1.5 border-b border-stone-900/10 bg-stone-100/90 px-2.5 py-2 select-none active:cursor-grabbing dark:border-slate-300/12 dark:bg-[#141b24]/95"
+      >
+        <div className="flex min-w-[116px] flex-1 items-center gap-1.5">
+          <GripHorizontal className="h-3.5 w-3.5 shrink-0 text-stone-400 dark:text-slate-500" />
+          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-800/10 text-teal-900 dark:bg-[#c9b07d]/16 dark:text-[#dcc696]">
+            {renderChatModeIcon(currentModeMeta.iconHint, 'h-3.5 w-3.5')}
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="truncate font-display text-[13.5px] font-semibold tracking-tight text-stone-950 dark:text-slate-50">
-                Narrative Studio
+              <span className="truncate font-display text-[12.5px] font-semibold tracking-tight text-stone-950 dark:text-slate-50">
+                Atlas Chat
               </span>
               <span
                 className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${
@@ -2087,18 +2278,18 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
                 title={activeEngineLabel}
               />
             </div>
-            <div className="truncate font-mono-num text-[10px] text-stone-600 dark:text-slate-400">
-              {activeEngineLabel}
+            <div className="truncate font-mono-num text-[9.5px] text-stone-600 dark:text-slate-400">
+              {usingOfflineDesk ? 'Story Desk · Local' : activeEngineLabel}
             </div>
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-0.5">
           <button
             type="button"
             onClick={() => setEditorialSerif((v) => !v)}
             title={editorialSerif ? 'Switch prose to clean Sans' : 'Switch prose to Editorial Serif'}
-            className={`rounded-lg px-1.5 py-1 text-[10.5px] font-medium transition-colors ${
+            className={`rounded-lg p-1 text-[10.5px] font-medium transition-colors ${
               editorialSerif
                 ? 'bg-amber-800/14 text-amber-950 dark:bg-[#c9b07d]/20 dark:text-[#ecd8ac]'
                 : 'text-stone-600 hover:bg-stone-900/8 hover:text-stone-900 dark:text-slate-400 dark:hover:bg-slate-200/10 dark:hover:text-slate-100'
@@ -2109,23 +2300,19 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
 
           <button
             type="button"
-            onClick={cyclePanelWidthPreset}
-            title={`Cycle panel width (440 / 720 / 960px) or drag edges to resize freely (${panelSize.width}px)`}
-            className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors ${
-              expanded
-                ? 'bg-slate-800 text-stone-50 dark:bg-[#c9b07d] dark:text-[#11161d]'
+            onClick={() => setViewTab((v) => (v === 'prompts' ? 'chat' : 'prompts'))}
+            title="Inspect & Edit Custom Instructions, Style Prefs, and Chat Modes (/prompts)"
+            aria-label="Prompts"
+            className={`relative flex items-center gap-1 rounded-lg px-1.5 py-1 text-[11px] font-semibold transition-colors ${
+              viewTab === 'prompts'
+                ? 'bg-amber-700 text-white dark:bg-[#c9b07d] dark:text-[#11161d]'
                 : 'text-stone-600 hover:bg-stone-900/8 hover:text-stone-950 dark:text-slate-300 dark:hover:bg-slate-200/10 dark:hover:text-white'
             }`}
           >
-            {panelSize.width >= 840 ? (
-              <Minimize2 className="h-3.5 w-3.5" />
-            ) : (
-              <Maximize2 className="h-3.5 w-3.5" />
-            )}
-            {panelSize.width >= 520 && (
-              <span>
-                {panelSize.width >= 840 ? 'Compact' : panelSize.width >= 560 ? 'Wide' : 'Workshop'}
-              </span>
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            {chatWin.rect.width >= 540 && <span>Prompts</span>}
+            {hasCustomPromptRules && viewTab !== 'prompts' && (
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-600 dark:bg-[#dcc696]" />
             )}
           </button>
 
@@ -2133,14 +2320,15 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
             type="button"
             onClick={() => setViewTab((v) => (v === 'json' ? 'chat' : 'json'))}
             title="Unit & Node JSON Inspector, Direct Patch Injector & Context Pinner (/json)"
-            className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
+            aria-label="JSON Injector"
+            className={`flex items-center gap-1 rounded-lg px-1.5 py-1 text-[11px] font-semibold transition-colors ${
               viewTab === 'json'
                 ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950'
                 : 'text-stone-600 hover:bg-stone-900/8 hover:text-stone-950 dark:text-slate-300 dark:hover:bg-slate-200/10 dark:hover:text-white'
             }`}
           >
             <Code2 className="h-3.5 w-3.5" />
-            <span>JSON</span>
+            {chatWin.rect.width >= 580 && <span>JSON</span>}
             {pinnedJsonEntities.length > 0 && (
               <span className="rounded-full bg-amber-500/25 px-1 font-mono-num text-[9.5px] font-bold">
                 {pinnedJsonEntities.length}
@@ -2159,14 +2347,14 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
               }
             }}
             title="World Memory Vault & Expiration"
-            className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors ${
+            className={`flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-[11px] font-medium transition-colors ${
               viewTab === 'vault' && vaultSubTab === 'memories'
                 ? 'bg-slate-800 text-stone-50 dark:bg-[#c9b07d] dark:text-[#11161d]'
                 : 'text-stone-600 hover:bg-stone-900/8 hover:text-stone-950 dark:text-slate-300 dark:hover:bg-slate-200/10 dark:hover:text-white'
             }`}
           >
             <Brain className="h-3.5 w-3.5" />
-            <span className="font-mono-num">{activeNonArchivedMemoryCount}</span>
+            <span className="font-mono-num text-[10px]">{activeNonArchivedMemoryCount}</span>
           </button>
 
           <button
@@ -2179,60 +2367,109 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
                 setViewTab('vault');
               }
             }}
-            title="Previous Chats & Transcripts"
-            className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors ${
+            title="Previous Chats, Branches & Transcripts"
+            className={`flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-[11px] font-medium transition-colors ${
               viewTab === 'vault' && vaultSubTab === 'chats'
                 ? 'bg-slate-800 text-stone-50 dark:bg-[#c9b07d] dark:text-[#11161d]'
                 : 'text-stone-600 hover:bg-stone-900/8 hover:text-stone-950 dark:text-slate-300 dark:hover:bg-slate-200/10 dark:hover:text-white'
             }`}
           >
             <History className="h-3.5 w-3.5" />
-            <span className="font-mono-num">{allThreads.length}</span>
+            <span className="font-mono-num text-[10px]">{allThreads.length}</span>
           </button>
 
           <button
             type="button"
             onClick={handleNewTalk}
             title="Start a new talk"
-            className="rounded-lg p-1.5 text-stone-600 transition-colors hover:bg-stone-900/8 hover:text-stone-950 dark:text-slate-300 dark:hover:bg-slate-200/10 dark:hover:text-white"
+            className="rounded-lg p-1 text-stone-600 transition-colors hover:bg-stone-900/8 hover:text-stone-950 dark:text-slate-300 dark:hover:bg-slate-200/10 dark:hover:text-white"
           >
             <Plus className="h-3.5 w-3.5" />
+          </button>
+
+          {chatWin.rect.width >= 520 && (
+            <button
+              type="button"
+              onClick={cyclePanelWidthPreset}
+              title={`Cycle width preset (472 / 720 / 960px) · current ${Math.round(chatWin.rect.width)}px`}
+              className={`rounded-lg p-1 transition-colors ${
+                expanded
+                  ? 'bg-slate-800/12 text-slate-900 dark:bg-[#c9b07d]/20 dark:text-[#ecd8ac]'
+                  : 'text-stone-600 hover:bg-stone-900/8 hover:text-stone-950 dark:text-slate-300 dark:hover:bg-slate-200/10 dark:hover:text-white'
+              }`}
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+            </button>
+          )}
+
+          {chatWin.isCustomized && (
+            <button
+              type="button"
+              onClick={chatWin.resetWindow}
+              title="Reset chat window position & size"
+              className="rounded-lg p-1 text-stone-500 transition-colors hover:bg-stone-900/8 hover:text-stone-950 dark:text-slate-400 dark:hover:bg-slate-200/10 dark:hover:text-white"
+            >
+              <RotateCcw className="h-3 w-3" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={chatWin.toggleMinimized}
+            aria-label="Minimize chat panel"
+            title="Minimize chat to compact floating pill"
+            className="rounded-lg p-1 text-stone-600 transition-colors hover:bg-stone-900/8 hover:text-stone-950 dark:text-slate-300 dark:hover:bg-slate-200/10 dark:hover:text-white"
+          >
+            <Minimize2 className="h-3.5 w-3.5" />
           </button>
 
           <button
             type="button"
             onClick={onClose}
-            title="Close Narrative Studio"
-            className="rounded-lg p-1.5 text-stone-600 transition-colors hover:bg-stone-900/8 hover:text-stone-950 dark:text-slate-300 dark:hover:bg-slate-200/10 dark:hover:text-white"
+            aria-label="Close chat panel"
+            title="Close Atlas Chat"
+            className="rounded-lg p-1 text-stone-600 transition-colors hover:bg-stone-900/8 hover:text-stone-950 dark:text-slate-300 dark:hover:bg-slate-200/10 dark:hover:text-white"
           >
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
 
-      {/* ── Mode Selector Bar ───────────────────────────────────────────────── */}
+      {/* ── Open Mode Selector Bar (Built-in + User Custom Modes) ──────────── */}
       <div className="border-b border-stone-900/10 bg-stone-100/80 px-3 py-2 dark:border-slate-300/12 dark:bg-[#151c26]/95">
-        <div className="grid grid-cols-4 gap-1 rounded-xl border border-stone-900/10 bg-stone-200/55 p-0.5 dark:border-slate-300/12 dark:bg-[#10161e]">
-          {WORKSHOP_MODES.map((m) => {
-            const meta = CHAT_MODE_META[m];
-            const active = mode === m;
+        <div className="flex flex-wrap items-center gap-1 rounded-xl border border-stone-900/10 bg-stone-200/55 p-1 dark:border-slate-300/12 dark:bg-[#10161e]">
+          {effectiveModes.map((m) => {
+            const active = mode === m.id;
             return (
               <button
-                key={m}
+                key={m.id}
                 type="button"
-                onClick={() => setMode(m)}
-                title={meta.description}
-                className={`flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-all ${
+                onClick={() => setMode(m.id)}
+                title={m.description}
+                className={`flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-semibold transition-all ${
                   active
                     ? 'bg-slate-800 text-stone-50 shadow-xs dark:bg-[#c9b07d] dark:text-[#11161d]'
                     : 'text-stone-700 hover:bg-stone-900/6 hover:text-stone-950 dark:text-slate-300 dark:hover:bg-slate-200/8 dark:hover:text-white'
                 }`}
               >
-                {renderModeIcon(m, 'h-3 w-3 shrink-0')}
-                <span className="truncate">{meta.shortLabel}</span>
+                {renderChatModeIcon(m.iconHint, 'h-3 w-3 shrink-0')}
+                <span className="truncate">{m.shortLabel}</span>
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setViewTab((v) => (v === 'prompts' ? 'chat' : 'prompts'))}
+            title="Customize instructions, edit modes, or add your own chat mode"
+            className={`ml-auto inline-flex items-center gap-1 rounded-lg border px-1.5 py-1 text-[10px] font-semibold transition-colors ${
+              viewTab === 'prompts'
+                ? 'border-amber-700/40 bg-amber-700/15 text-amber-950 dark:border-[#c9b07d]/50 dark:bg-[#c9b07d]/20 dark:text-[#f0ddb4]'
+                : 'border-dashed border-stone-900/20 text-stone-600 hover:border-stone-900/35 hover:text-stone-950 dark:border-slate-400/25 dark:text-slate-300 dark:hover:border-slate-300/45 dark:hover:text-white'
+            }`}
+          >
+            <Plus className="h-2.5 w-2.5" />
+            <span>Modes &amp; Rules</span>
+          </button>
         </div>
 
         {/* Secondary In-Universe Voice Picker */}
@@ -2740,8 +2977,51 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
         </div>
       )}
 
-      {/* ── Body: JSON Injector OR Memory & Past Chats Drawer OR Chat Thread ─ */}
-      {viewTab === 'json' ? (
+      {/* ── Body: Prompts & Modes OR JSON Injector OR Memory & Past Chats OR Chat Thread ─ */}
+      {viewTab === 'prompts' ? (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="flex items-center justify-between gap-2 border-b border-stone-900/10 bg-stone-100/80 px-3 py-2 dark:border-slate-300/12 dark:bg-[#141b24]/95">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-900 dark:text-slate-100">
+              <SlidersHorizontal className="h-3.5 w-3.5 text-amber-800 dark:text-[#dcc696]" />
+              <span>Custom Instructions &amp; Chat Modes</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setViewTab('chat')}
+              className="rounded-lg border border-stone-900/14 bg-stone-50 px-2 py-1 text-[10.5px] font-medium text-stone-800 hover:bg-stone-200/70 dark:border-slate-300/18 dark:bg-[#1a222e] dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              Back to Chat
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto p-3">
+            <ChatPromptsManagerView
+              activeModeId={mode}
+              customModes={world.customChatModes || []}
+              customInstructions={world.chatCustomInstructions || ''}
+              stylePrefs={world.chatStylePrefs}
+              compiledSystemPrompt={chatCtx.systemPrompt}
+              onSelectMode={(modeId) => {
+                setMode(modeId);
+                onNotify(`Switched chat mode to ${resolveChatMode(modeId, world.customChatModes).label}.`);
+              }}
+              onUpdateCustomInstructions={(text) => {
+                onUpdateChatCustomInstructions?.(text);
+              }}
+              onUpdateStylePrefs={(patch) => {
+                onUpdateChatStylePrefs?.(patch);
+              }}
+              onUpsertMode={(nextMode) => {
+                onUpsertCustomChatMode?.(nextMode);
+                onNotify(`Saved chat mode "${nextMode.label}".`);
+              }}
+              onDeleteOrResetMode={(modeId) => {
+                onDeleteOrResetCustomChatMode?.(modeId);
+                onNotify('Updated chat mode library.');
+              }}
+            />
+          </div>
+        </div>
+      ) : viewTab === 'json' ? (
         <ChatJsonInjectorView
           age={activeAge}
           anchor={effectiveAnchor}
@@ -2861,6 +3141,7 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
 
                 return filtered.map((thread) => {
                   const dateLabel = (thread.updatedAt || thread.createdAt || '').slice(0, 10);
+                  const threadModeMeta = resolveChatMode(thread.mode, world.customChatModes);
                   return (
                     <div
                       key={thread.id}
@@ -2882,7 +3163,16 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
                           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono-num text-[10px] text-stone-600 dark:text-slate-400">
                             {thread.mode && (
                               <span className="rounded bg-stone-900/8 px-1.5 py-0.2 font-sans text-[9.5px] font-semibold text-stone-800 dark:bg-slate-200/12 dark:text-slate-200">
-                                {CHAT_MODE_META[thread.mode]?.shortLabel || thread.mode}
+                                {threadModeMeta.shortLabel}
+                              </span>
+                            )}
+                            {thread.parentThreadTitle && (
+                              <span
+                                title={`Branched from ${thread.parentThreadTitle}`}
+                                className="inline-flex items-center gap-0.5 rounded bg-violet-700/12 px-1.5 py-0.2 font-sans text-[9.5px] font-medium text-violet-900 dark:bg-violet-400/18 dark:text-violet-200"
+                              >
+                                <GitBranch className="h-2.5 w-2.5" />
+                                <span>Branch</span>
                               </span>
                             )}
                             {thread.importedFrom && (
@@ -3384,22 +3674,57 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
         </div>
       ) : (
         <div className="flex-1 space-y-3.5 overflow-y-auto px-3.5 py-3.5">
+          {/* Active Branch Lineage Banner */}
+          {activeBranchMeta?.parentThreadTitle && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-violet-700/25 bg-violet-600/10 px-2.5 py-1.5 text-[11px] text-violet-950 dark:border-violet-400/30 dark:bg-violet-500/15 dark:text-violet-200">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <GitBranch className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  Branched from <strong>{activeBranchMeta.parentThreadTitle}</strong>
+                </span>
+              </span>
+              {activeBranchMeta.parentThreadId &&
+                allThreads.some((t) => t.id === activeBranchMeta.parentThreadId) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const parent = allThreads.find((t) => t.id === activeBranchMeta.parentThreadId);
+                      if (parent) handleOpenThread(parent);
+                    }}
+                    className="shrink-0 rounded-md border border-violet-700/30 bg-white/70 px-2 py-0.5 text-[10px] font-semibold hover:bg-white dark:border-violet-300/35 dark:bg-violet-950/50 dark:hover:bg-violet-900/60"
+                  >
+                    Open Parent
+                  </button>
+                )}
+            </div>
+          )}
+
           {/* Empty State with Mode Descriptor & Smart Starter Prompts */}
           {messages.length === 0 && (
             <div className="space-y-3">
               <div className="rounded-2xl border border-stone-900/12 bg-stone-50/90 p-3.5 dark:border-slate-300/14 dark:bg-[#1a222f]/90">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-amber-800/12 text-amber-900 dark:bg-[#c9b07d]/18 dark:text-[#dcc696]">
-                    {renderModeIcon(mode, 'h-3.5 w-3.5')}
-                  </span>
-                  <div className="font-display text-[14px] font-semibold text-stone-950 dark:text-slate-50">
-                    {currentModeMeta.label}
-                    {mode === 'in_universe' && (
-                      <span className="ml-1.5 font-sans text-[11px] font-medium text-amber-800 dark:text-[#dcc696]">
-                        · {IN_UNIVERSE_VOICE_META[voice].shortLabel}
-                      </span>
-                    )}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-amber-800/12 text-amber-900 dark:bg-[#c9b07d]/18 dark:text-[#dcc696]">
+                      {renderChatModeIcon(currentModeMeta.iconHint, 'h-3.5 w-3.5')}
+                    </span>
+                    <div className="font-display text-[14px] font-semibold text-stone-950 dark:text-slate-50">
+                      {currentModeMeta.label}
+                      {mode === 'in_universe' && (
+                        <span className="ml-1.5 font-sans text-[11px] font-medium text-amber-800 dark:text-[#dcc696]">
+                          · {IN_UNIVERSE_VOICE_META[voice].shortLabel}
+                        </span>
+                      )}
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setViewTab('prompts')}
+                    className="inline-flex items-center gap-1 rounded-lg border border-stone-900/12 bg-stone-100/90 px-2 py-0.5 text-[10px] font-semibold text-stone-700 hover:border-amber-700/40 hover:text-stone-950 dark:border-slate-300/15 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:text-white"
+                  >
+                    <SlidersHorizontal className="h-2.5 w-2.5" />
+                    <span>Edit Instructions</span>
+                  </button>
                 </div>
                 <p className="mt-1.5 text-[12px] leading-relaxed text-stone-700 dark:text-slate-300">
                   {currentModeMeta.description}
@@ -3454,23 +3779,105 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
           )}
 
           {/* Conversation Messages */}
-          {messages.map((m) => {
+          {messages.map((m, msgIdx) => {
             const isUser = m.role === 'user';
             const msgMode = m.mode || mode;
+            const msgModeMeta = resolveChatMode(msgMode, world.customChatModes);
             const msgVoice = m.voice;
+            const isEditing = editingMsgId === m.id;
+            const hasFollowing = msgIdx < messages.length - 1;
             const useSerifForMsg =
               editorialSerif && (msgMode === 'narrative' || msgMode === 'in_universe');
 
             if (isUser) {
               return (
-                <div key={m.id} className="flex justify-end">
+                <div key={m.id} className="group flex flex-col items-end gap-1">
                   <div
                     className={`rounded-2xl rounded-br-md border border-slate-900/20 bg-slate-800 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-stone-50 shadow-xs dark:border-sky-300/25 dark:bg-[#243447] dark:text-[#f0f5fa] ${
-                      expanded ? 'max-w-[78%]' : 'max-w-[88%]'
+                      isEditing ? 'w-full' : expanded ? 'max-w-[78%]' : 'max-w-[88%]'
                     }`}
                   >
-                    <div className="whitespace-pre-wrap break-words">{m.text}</div>
+                    {isEditing ? (
+                      <div className="space-y-2">
+                        <textarea
+                          rows={3}
+                          value={editingMsgDraft}
+                          onChange={(e) => setEditingMsgDraft(e.target.value)}
+                          className="w-full resize-y rounded-lg border border-slate-500/50 bg-slate-900/70 p-2 text-[12px] leading-relaxed text-white focus:border-amber-300 focus:outline-none"
+                        />
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingMsgId(null);
+                              setEditingMsgDraft('');
+                            }}
+                            className="rounded-lg px-2 py-1 text-[10.5px] font-medium text-slate-300 hover:bg-white/10 hover:text-white"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSaveMessageEdit(m.id, false)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/25 bg-white/10 px-2.5 py-1 text-[10.5px] font-semibold text-white hover:bg-white/20"
+                          >
+                            <Check className="h-3 w-3" />
+                            <span>Save Only</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={sending}
+                            onClick={() => handleSaveMessageEdit(m.id, true)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#c9b07d] px-2.5 py-1 text-[10.5px] font-semibold text-[#11161d] hover:bg-[#dcc696] disabled:opacity-50"
+                          >
+                            <RefreshCw className="h-3 w-3" />
+                            <span>Save &amp; Re-Run</span>
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="whitespace-pre-wrap break-words">{m.text}</div>
+                        {m.editedAt && (
+                          <div className="mt-1 text-right font-mono-num text-[9px] text-slate-300/75">
+                            edited
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
+
+                  {!isEditing && (
+                    <div className="flex items-center gap-1 pr-1 text-[10px] text-stone-500 opacity-80 transition-opacity group-hover:opacity-100 dark:text-slate-400">
+                      <button
+                        type="button"
+                        onClick={() => handleStartEditMessage(m)}
+                        title="Edit prompt (save in place or re-run from here)"
+                        className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 hover:bg-stone-900/8 hover:text-stone-900 dark:hover:bg-slate-200/10 dark:hover:text-slate-100"
+                      >
+                        <Pencil className="h-2.5 w-2.5" />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleBranchFromMessage(m.id)}
+                        title="Fork a new conversation branch up to this prompt"
+                        className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 hover:bg-violet-700/12 hover:text-violet-900 dark:hover:bg-violet-400/15 dark:hover:text-violet-200"
+                      >
+                        <GitBranch className="h-2.5 w-2.5" />
+                        <span>Branch</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteMessage(m.id, false)}
+                        title="Delete this message"
+                        className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 hover:bg-rose-700/12 hover:text-rose-800 dark:hover:bg-rose-400/15 dark:hover:text-rose-300"
+                      >
+                        <Trash2 className="h-2.5 w-2.5" />
+                        <span>Delete</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             }
@@ -3487,12 +3894,12 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
                 key={m.id}
                 className="rounded-2xl border border-stone-900/12 bg-stone-50/95 px-4 py-3 text-stone-900 shadow-xs dark:border-slate-300/15 dark:bg-[#1b232f]/95 dark:text-slate-100"
               >
-                {/* Assistant Card Metadata Strip */}
+                {/* Assistant Card Metadata Strip + Message Controls */}
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 border-b border-stone-900/8 pb-1.5 text-[10px] dark:border-slate-300/10">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="inline-flex items-center gap-1 rounded-md bg-stone-900/7 px-1.5 py-0.5 font-semibold text-stone-800 dark:bg-slate-200/10 dark:text-slate-200">
-                      {renderModeIcon(msgMode, 'h-2.5 w-2.5')}
-                      <span>{CHAT_MODE_META[msgMode].shortLabel}</span>
+                      {renderChatModeIcon(msgModeMeta.iconHint, 'h-2.5 w-2.5')}
+                      <span>{msgModeMeta.shortLabel}</span>
                     </span>
                     {msgMode === 'in_universe' && msgVoice && (
                       <span className="rounded-md bg-amber-800/12 px-1.5 py-0.5 font-medium text-amber-950 dark:bg-[#c9b07d]/18 dark:text-[#ebd8ae]">
@@ -3510,58 +3917,138 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
                         ? 'Story Desk · Local'
                         : m.modelLabel || 'Live AI'}
                     </span>
+                    {m.editedAt && (
+                      <span className="rounded bg-stone-900/6 px-1 py-0.2 font-mono-num text-[9px] text-stone-500 dark:bg-slate-200/10 dark:text-slate-400">
+                        edited
+                      </span>
+                    )}
                   </div>
-                  {m.targetYear != null && (
-                    <span className="font-mono-num text-stone-500 dark:text-slate-400">
-                      Y{m.targetYear}
-                    </span>
-                  )}
+
+                  <div className="flex items-center gap-0.5 text-stone-500 dark:text-slate-400">
+                    {m.targetYear != null && (
+                      <span className="mr-1 font-mono-num">Y{m.targetYear}</span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleStartEditMessage(m)}
+                      title="Edit this reply in place"
+                      className="rounded p-1 hover:bg-stone-900/8 hover:text-stone-900 dark:hover:bg-slate-200/10 dark:hover:text-white"
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={sending}
+                      onClick={() => handleRegenerateMessage(m.id)}
+                      title="Regenerate this reply using the current mode & custom instructions"
+                      className="rounded p-1 hover:bg-stone-900/8 hover:text-stone-900 disabled:opacity-40 dark:hover:bg-slate-200/10 dark:hover:text-white"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleBranchFromMessage(m.id)}
+                      title="Branch into a new saved chat thread from this message"
+                      className="rounded p-1 hover:bg-violet-700/12 hover:text-violet-900 dark:hover:bg-violet-400/15 dark:hover:text-violet-200"
+                    >
+                      <GitBranch className="h-3 w-3" />
+                    </button>
+                    {hasFollowing && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteMessage(m.id, true)}
+                        title="Trim this message and everything below it"
+                        className="rounded px-1 py-0.5 text-[9.5px] font-medium hover:bg-rose-700/12 hover:text-rose-800 dark:hover:bg-rose-400/15 dark:hover:text-rose-300"
+                      >
+                        Trim
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteMessage(m.id, false)}
+                      title="Delete this reply"
+                      className="rounded p-1 hover:bg-rose-700/12 hover:text-rose-800 dark:hover:bg-rose-400/15 dark:hover:text-rose-300"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
                 </div>
 
-                {/* Pure-React Markdown Body + Inline Approval-Gated Map Patch Card */}
-                {(() => {
-                  const extracted = activeAge
-                    ? extractPatchBlocksFromMarkdown(
-                        m.text,
-                        activeAge,
-                        m.anchor || effectiveAnchor,
-                        world.livingWorld?.faction || 'compact'
-                      )
-                    : { displayMarkdown: m.text, ops: [], rawBlocks: [], errors: [] };
-                  return (
-                    <>
-                      <ChatMarkdown
-                        content={extracted.displayMarkdown || m.text}
-                        editorialSerif={useSerifForMsg}
-                      />
-                      {extracted.ops.length > 0 && (
-                        <ChatPatchApprovalCard
-                          messageId={m.id}
-                          initialOps={extracted.ops}
-                          initialRawJson={extracted.rawBlocks.join('\n\n')}
-                          age={activeAge}
-                          fallbackAnchor={m.anchor || effectiveAnchor}
-                          defaultFaction={world.livingWorld?.faction || 'compact'}
-                          onPreviewGhosts={(ghosts) => onPreviewGhosts?.(ghosts)}
-                          onFlyTo={onFlyTo}
-                          onApproveOps={(ops, label) => handleApprovePatchOps(ops, label, 'ai')}
-                          onForkWhatIf={
-                            onForkWhatIf
-                              ? (ops, branchTitle) => {
-                                  const batch = ops
-                                    .filter((o) => Boolean(o.command || (o.recipes && o.recipes.length)))
-                                    .map((o) => ({ command: o.command, recipes: o.recipes }));
-                                  if (batch.length) onForkWhatIf(batch, branchTitle, { source: 'ai' });
-                                }
-                              : undefined
-                          }
-                          onStageOps={handleStagePatchOps}
-                          onUndo={onUndo}
+                {/* Inline Reply Editor OR Pure-React Markdown Body + Inline Patch Card */}
+                {isEditing ? (
+                  <div className="space-y-2">
+                    <textarea
+                      rows={6}
+                      value={editingMsgDraft}
+                      onChange={(e) => setEditingMsgDraft(e.target.value)}
+                      className="w-full resize-y rounded-xl border border-stone-900/18 bg-white p-2.5 text-[12px] leading-relaxed text-stone-900 focus:border-teal-800/50 focus:outline-none dark:border-slate-300/20 dark:bg-[#111720] dark:text-slate-100 dark:focus:border-[#c9b07d]/60"
+                    />
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingMsgId(null);
+                          setEditingMsgDraft('');
+                        }}
+                        className="rounded-lg px-2.5 py-1 text-[10.5px] font-medium text-stone-600 hover:bg-stone-200/70 dark:text-slate-300 dark:hover:bg-slate-700"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveMessageEdit(m.id, false)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-[10.5px] font-semibold text-stone-50 hover:bg-slate-700 dark:bg-[#c9b07d] dark:text-[#11161d] dark:hover:bg-[#dcc696]"
+                      >
+                        <Check className="h-3 w-3" />
+                        <span>Save Edit</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  (() => {
+                    const extracted = activeAge
+                      ? extractPatchBlocksFromMarkdown(
+                          m.text,
+                          activeAge,
+                          m.anchor || effectiveAnchor,
+                          world.livingWorld?.faction || 'compact'
+                        )
+                      : { displayMarkdown: m.text, ops: [], rawBlocks: [], errors: [] };
+                    return (
+                      <>
+                        <ChatMarkdown
+                          content={extracted.displayMarkdown || m.text}
+                          editorialSerif={useSerifForMsg}
                         />
-                      )}
-                    </>
-                  );
-                })()}
+                        {extracted.ops.length > 0 && (
+                          <ChatPatchApprovalCard
+                            messageId={m.id}
+                            initialOps={extracted.ops}
+                            initialRawJson={extracted.rawBlocks.join('\n\n')}
+                            age={activeAge}
+                            fallbackAnchor={m.anchor || effectiveAnchor}
+                            defaultFaction={world.livingWorld?.faction || 'compact'}
+                            onPreviewGhosts={(ghosts) => onPreviewGhosts?.(ghosts)}
+                            onFlyTo={onFlyTo}
+                            onApproveOps={(ops, label) => handleApprovePatchOps(ops, label, 'ai')}
+                            onForkWhatIf={
+                              onForkWhatIf
+                                ? (ops, branchTitle) => {
+                                    const batch = ops
+                                      .filter((o) => Boolean(o.command || (o.recipes && o.recipes.length)))
+                                      .map((o) => ({ command: o.command, recipes: o.recipes }));
+                                    if (batch.length) onForkWhatIf(batch, branchTitle, { source: 'ai' });
+                                  }
+                                : undefined
+                            }
+                            onStageOps={handleStagePatchOps}
+                            onUndo={onUndo}
+                          />
+                        )}
+                      </>
+                    );
+                  })()
+                )}
 
                 {/* Turn Chat Into World Canon Action Bar */}
                 <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-stone-900/10 pt-2 dark:border-slate-300/12">
@@ -3913,7 +4400,7 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
                   void handleSend();
                 }
               }}
-              placeholder={`${currentModeMeta.placeholderHint} (try /expand, /patch, /json, /pin)`}
+              placeholder={`${currentModeMeta.placeholderHint} (try /expand, /patch, /prompts, /json, /pin)`}
               className="min-h-[38px] max-h-36 flex-1 resize-none bg-transparent text-[12.5px] leading-relaxed text-stone-900 placeholder:text-stone-500 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-400"
             />
 

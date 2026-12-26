@@ -5,8 +5,12 @@ import {
   Copy,
   Crosshair,
   ExternalLink,
+  GripHorizontal,
   Link2,
+  Maximize2,
+  Minimize2,
   Plus,
+  RotateCcw,
   Trash2,
   X,
 } from 'lucide-react';
@@ -19,6 +23,8 @@ import {
   SERV_LABELS,
   UNIT_TYPE_LABELS,
 } from '../../data/seedWorld';
+import { useFloatingWindow } from '../../hooks/useFloatingWindow';
+import { FloatingWindowHandles } from '../ui/FloatingWindowHandles';
 import { getEntityEdges, RELATION_META, resolveEntityLabel } from '../../engine/graph';
 import { findEntityLineage } from '../../engine/identity';
 import {
@@ -154,6 +160,20 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
 }) => {
   const [inspectorTab, setInspectorTab] = useState<'details' | 'engine' | 'review'>('details');
 
+  const win = useFloatingWindow({
+    id: 'entity-inspector',
+    defaultAnchor: 'top-right',
+    defaultWidth: 320,
+    defaultHeight: 'fill',
+    minWidth: 276,
+    maxWidth: 640,
+    minHeight: 240,
+    topOffset: 64,
+    bottomOffset: 16,
+    rightOffset: 12,
+    baseZIndex: 28,
+  });
+
   if (!selection) return null;
 
   const unit = selection.kind === 'unit' ? age.units.find((u) => u.id === selection.id) : null;
@@ -220,9 +240,18 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
     : null;
 
   return (
-    <aside className="glass-panel absolute top-16 right-3 bottom-4 z-20 flex w-[312px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl text-[#2c2f33]">
-      {/* Header */}
-      <div className="flex items-start justify-between border-b border-[#2c2f33]/10 px-4 py-3">
+    <aside
+      {...win.focusProps}
+      style={win.containerStyle}
+      className="glass-panel dark-adapt-ui flex max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-2xl text-[#2c2f33] shadow-xl"
+    >
+      <FloatingWindowHandles onResizeStart={win.startResize} disabled={win.minimized} />
+      {/* Draggable Header */}
+      <div
+        {...win.dragHandleProps}
+        title="Drag to move · Double-click to reset position"
+        className="flex items-start justify-between border-b border-[#2c2f33]/10 px-4 py-3 cursor-grab active:cursor-grabbing select-none"
+      >
         <div className="min-w-0 pr-2">
           <div className="flex items-center gap-1.5 text-[11px] text-[#8c7042] capitalize">
             <span>
@@ -252,16 +281,39 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
               'Relational Link'}
           </h3>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="p-1 text-[#5f6367] hover:text-[#2c2f33]"
-          title="Close Inspector"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-0.5 shrink-0">
+          <GripHorizontal className="h-3.5 w-3.5 mr-0.5 text-[#7b7f82] opacity-60" />
+          {win.isCustomized && (
+            <button
+              type="button"
+              onClick={win.resetWindow}
+              className="rounded-lg p-1 text-[#5f6367] hover:bg-black/6 hover:text-[#2c2f33]"
+              title="Reset position & size"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={win.toggleMinimized}
+            className="rounded-lg p-1 text-[#5f6367] hover:bg-black/6 hover:text-[#2c2f33]"
+            title={win.minimized ? 'Restore Inspector' : 'Minimize Inspector'}
+          >
+            {win.minimized ? <Maximize2 className="h-3.5 w-3.5" /> : <Minimize2 className="h-3.5 w-3.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1 text-[#5f6367] hover:bg-black/6 hover:text-[#2c2f33]"
+            title="Close Inspector"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
+      {!win.minimized && (
+      <>
       {/* Progressive Disclosure 3-Tab Switcher */}
       <div className="grid grid-cols-3 border-b border-[#2c2f33]/10 bg-[#ece8df] px-2 pt-2">
         <button
@@ -1523,6 +1575,8 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
           {group ? 'Ungroup' : 'Delete'}
         </button>
       </div>
+      </>
+      )}
     </aside>
   );
 };

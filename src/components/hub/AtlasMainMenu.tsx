@@ -13,6 +13,7 @@ import {
   Download,
   FileJson,
   FolderOpen,
+  GitBranch,
   Globe,
   HardDrive,
   KeyRound,
@@ -21,6 +22,7 @@ import {
   Map as MapIcon,
   MessageSquare,
   Moon,
+  Pencil,
   Pin,
   Play,
   Plus,
@@ -29,6 +31,7 @@ import {
   Settings,
   Shield,
   Sliders,
+  SlidersHorizontal,
   Sparkles,
   Sun,
   Swords,
@@ -60,13 +63,15 @@ import {
 } from '../../engine/knowledgeIO';
 import {
   buildMapChatContext,
-  CHAT_MODE_META,
   generateOfflineStoryDeskDraft,
+  getEffectiveChatModes,
   IN_UNIVERSE_VOICE_META,
-  type ChatWorkshopMode,
+  normalizeChatModeId,
+  resolveChatMode,
   type InUniverseVoice,
 } from '../../engine/mapChatContext';
 import { COMBAT_ALGORITHM_META } from '../../engine/registry';
+import type { ChatModeDefinition, ChatStylePrefs } from '../../engine/types';
 import type {
   AgeEra,
   ChatThreadMessage,
@@ -80,6 +85,7 @@ import type {
   WorkspaceTab,
 } from '../../types/world';
 import { makeId } from '../../utils/geo';
+import { ChatPromptsManagerView, renderChatModeIcon } from '../map/ChatPromptsManagerView';
 import { MarkdownArticle } from '../studios/MarkdownArticle';
 
 export type HubSectionId = 'worlds' | 'chat' | 'diagnostics' | 'knowledge' | 'settings';
@@ -121,6 +127,10 @@ export interface AtlasMainMenuProps {
     threads: ChatThreadRecord[];
     memories: Omit<WorldMemoryEntry, 'id' | 'createdAt' | 'updatedAt'>[];
   }) => void;
+  onUpdateChatCustomInstructions?: (text: string) => void;
+  onUpdateChatStylePrefs?: (patch: Partial<ChatStylePrefs>) => void;
+  onUpsertCustomChatMode?: (mode: ChatModeDefinition) => void;
+  onDeleteOrResetCustomChatMode?: (modeId: string) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -128,9 +138,9 @@ const HERO_IMAGE = './assets/images/horizon_regions_vista_1797789281298.jpg';
 
 const HUB_STARTER_PROMPTS = [
   'What are the sharpest political & logistical fault lines across this world right now?',
-  'Brainstorm 3 realistic technological breakthroughs grounded in our current industry and map infrastructure.',
+  'Give me a sharp frontline war report on our current force posture and exposed flanks.',
   'Draft a short atmospheric opening scene set at a strategic border crossing or harbor.',
-  'Audit our active canon memories and suggest 2 compelling world-progression crises for the next era.',
+  'Just kick around a few wild "what if" ideas for how the next decade could unfold.',
 ];
 
 function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8') {
@@ -196,6 +206,10 @@ export const AtlasMainMenu: React.FC<AtlasMainMenuProps> = ({
   onSweepExpiredMemories,
   onAddLibraryDoc,
   onImportKnowledgeBundle,
+  onUpdateChatCustomInstructions,
+  onUpdateChatStylePrefs,
+  onUpsertCustomChatMode,
+  onDeleteOrResetCustomChatMode,
   onNotify,
 }) => {
   const [section, setSection] = useState<HubSectionId>(initialSection);
@@ -216,17 +230,35 @@ export const AtlasMainMenu: React.FC<AtlasMainMenuProps> = ({
   // Standalone Hub AI Chat state
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const [chatSearch, setChatSearch] = useState('');
-  const [chatMode, setChatMode] = useState<ChatWorkshopMode>('discuss');
+  const [chatMode, setChatMode] = useState<string>('casual');
   const [chatVoice, setChatVoice] = useState<InUniverseVoice>('compact_command');
   const [includeMemory, setIncludeMemory] = useState(true);
   const [preferLocalDesk, setPreferLocalDesk] = useState(false);
   const [chatDraft, setChatDraft] = useState('');
   const [chatSending, setChatSending] = useState(false);
   const [showKeyBox, setShowKeyBox] = useState(false);
+  const [showPromptsDrawer, setShowPromptsDrawer] = useState(false);
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [editingMsgDraft, setEditingMsgDraft] = useState('');
   const [sessionAiCfg, setSessionAiCfg] = useState<HubSessionAiConfig>(() => loadHubSessionAiConfig());
   const [serverAiConfigured, setServerAiConfigured] = useState(false);
   const [serverAiLabel, setServerAiLabel] = useState('Local Story Desk');
   const chatBottomRef = useRef<HTMLDivElement>(null);
+
+  const effectiveModes = useMemo(
+    () => getEffectiveChatModes(world.customChatModes),
+    [world.customChatModes]
+  );
+  const activeModeDef = useMemo(
+    () => resolveChatMode(chatMode, world.customChatModes),
+    [chatMode, world.customChatModes]
+  );
+
+  useEffect(() => {
+    if (!effectiveModes.some((m) => m.id === chatMode)) {
+      setChatMode('casual');
+    }
+  }, [effectiveModes, chatMode]);
 
   // Knowledge Hub Universal Import state
   const [ioText, setIoText] = useState('');
@@ -324,25 +356,54 @@ export const AtlasMainMenu: React.FC<AtlasMainMenuProps> = ({
     });
   };
 
-  const handleSendHubChat = async (promptOverride?: string) => {
+  const hubSystemPromptPreview = useMemo(() => {
+    const anchor = activeThread?.anchor || ([26.56, 41.68] as [number, number]);
+    const targetYear = activeThread?.targetYear || activeAge.meta.year;
+    return buildMapChatContext({
+      world,
+      activeAgeId: activeAge.id,
+      anchor,
+      targetYear,
+      radiusKm: activeThread?.radiusKm || 600,
+      history: [],
+      mode: chatMode,
+      voice: chatVoice,
+      includeStrategicTelemetry: true,
+      includeMemory,
+    }).systemPrompt;
+  }, [world, activeAge.id, activeAge.meta.year, activeThread?.anchor, activeThread?.targetYear, activeThread?.radiusKm, chatMode, chatVoice, includeMemory]);
+
+  const handleSendHubChat = async (
+    promptOverride?: string,
+    opts?: {
+      baseMessages?: ChatThreadMessage[];
+      skipAppendUser?: boolean;
+      threadOverride?: ChatThreadRecord | null;
+    }
+  ) => {
     const text = (promptOverride ?? chatDraft).trim();
     if (!text || chatSending) return;
 
     const nowIso = new Date().toISOString();
-    const userMsg: ChatThreadMessage = {
-      id: makeId('msg'),
-      role: 'user',
-      text,
-      at: nowIso,
-      mode: chatMode,
-      voice: chatMode === 'in_universe' ? chatVoice : undefined,
-    };
-
-    const existing = activeThread;
+    const existing = opts?.threadOverride !== undefined ? opts.threadOverride : activeThread;
     const threadId = existing?.id || makeId('talk');
     const anchor = existing?.anchor || [26.56, 41.68];
     const targetYear = existing?.targetYear || activeAge.meta.year;
-    const baseMessages = existing ? [...existing.messages, userMsg] : [userMsg];
+    const prior = opts?.baseMessages ?? existing?.messages ?? [];
+    const baseMessages: ChatThreadMessage[] = opts?.skipAppendUser
+      ? prior
+      : [
+          ...prior,
+          {
+            id: makeId('msg'),
+            role: 'user',
+            text,
+            at: nowIso,
+            mode: chatMode,
+            voice: chatMode === 'in_universe' ? chatVoice : undefined,
+          },
+        ];
+
     const title =
       existing?.title ||
       (text.replace(/\s+/g, ' ').slice(0, 52) + (text.length > 52 ? '…' : ''));
@@ -359,13 +420,16 @@ export const AtlasMainMenu: React.FC<AtlasMainMenuProps> = ({
       startingVersion: existing?.startingVersion || `${activeAge.name} · Y${activeAge.meta.year}`,
       mode: chatMode,
       voice: chatMode === 'in_universe' ? chatVoice : undefined,
+      parentThreadId: existing?.parentThreadId,
+      parentThreadTitle: existing?.parentThreadTitle,
+      branchedFromMessageId: existing?.branchedFromMessageId,
       tags: Array.from(new Set([...(existing?.tags || []), 'hub-chat', chatMode, `y${targetYear}`])),
       messages: baseMessages,
     };
 
     onUpsertChatThread(draftThread);
     setSelectedThreadId(threadId);
-    setChatDraft('');
+    if (!opts?.skipAppendUser && promptOverride == null) setChatDraft('');
     setChatSending(true);
 
     try {
@@ -463,6 +527,122 @@ export const AtlasMainMenu: React.FC<AtlasMainMenuProps> = ({
     } finally {
       setChatSending(false);
     }
+  };
+
+  const handleHubSaveEdit = (msgId: string, rerun: boolean) => {
+    if (!activeThread) return;
+    const trimmed = editingMsgDraft.trim();
+    if (!trimmed) return;
+    const idx = activeThread.messages.findIndex((m) => m.id === msgId);
+    if (idx < 0) return;
+
+    const nowIso = new Date().toISOString();
+    const updatedMsgs = activeThread.messages.map((m, i) =>
+      i === idx ? { ...m, text: trimmed, editedAt: nowIso } : m
+    );
+    setEditingMsgId(null);
+    setEditingMsgDraft('');
+
+    if (rerun && activeThread.messages[idx].role === 'user') {
+      const truncated = updatedMsgs.slice(0, idx + 1);
+      const updatedThread: ChatThreadRecord = {
+        ...activeThread,
+        updatedAt: nowIso,
+        messages: truncated,
+      };
+      onUpsertChatThread(updatedThread);
+      onNotify('Prompt updated — regenerating reply…');
+      void handleSendHubChat(trimmed, {
+        baseMessages: truncated,
+        skipAppendUser: true,
+        threadOverride: updatedThread,
+      });
+    } else {
+      onUpsertChatThread({
+        ...activeThread,
+        updatedAt: nowIso,
+        messages: updatedMsgs,
+      });
+      onNotify('Message edited.');
+    }
+  };
+
+  const handleHubRegenerate = (assistantMsgId: string) => {
+    if (!activeThread || chatSending) return;
+    const idx = activeThread.messages.findIndex((m) => m.id === assistantMsgId);
+    if (idx < 0) return;
+    let userIdx = -1;
+    for (let i = idx - 1; i >= 0; i--) {
+      if (activeThread.messages[i].role === 'user') {
+        userIdx = i;
+        break;
+      }
+    }
+    if (userIdx < 0) return;
+    const upToUser = activeThread.messages.slice(0, userIdx + 1);
+    const updatedThread: ChatThreadRecord = {
+      ...activeThread,
+      updatedAt: new Date().toISOString(),
+      messages: upToUser,
+    };
+    setEditingMsgId(null);
+    onUpsertChatThread(updatedThread);
+    void handleSendHubChat(activeThread.messages[userIdx].text, {
+      baseMessages: upToUser,
+      skipAppendUser: true,
+      threadOverride: updatedThread,
+    });
+  };
+
+  const handleHubBranchFromMessage = (msgId: string) => {
+    if (!activeThread) return;
+    const idx = activeThread.messages.findIndex((m) => m.id === msgId);
+    if (idx < 0) return;
+    const nowIso = new Date().toISOString();
+    const sliced = activeThread.messages.slice(0, idx + 1).map((m) => ({ ...m }));
+    const baseTitle = activeThread.title.replace(/\s*·\s*Branch(?:\s*\d+)?$/i, '');
+    const existingBranches = (world.chatThreads || []).filter((t) =>
+      t.title.startsWith(`${baseTitle} · Branch`)
+    ).length;
+    const branchTitle =
+      existingBranches > 0
+        ? `${baseTitle} · Branch ${existingBranches + 1}`
+        : `${baseTitle} · Branch`;
+
+    const branched: ChatThreadRecord = {
+      ...activeThread,
+      id: makeId('talk'),
+      title: branchTitle,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      parentThreadId: activeThread.id,
+      parentThreadTitle: activeThread.title,
+      branchedFromMessageId: msgId,
+      messages: sliced,
+    };
+    onUpsertChatThread(branched);
+    setSelectedThreadId(branched.id);
+    setEditingMsgId(null);
+    onNotify(`Branched into "${branchTitle}" (${sliced.length} msg${sliced.length === 1 ? '' : 's'}).`);
+  };
+
+  const handleHubDeleteMessage = (msgId: string, trimFollowing = false) => {
+    if (!activeThread) return;
+    const idx = activeThread.messages.findIndex((m) => m.id === msgId);
+    if (idx < 0) return;
+    const nextMsgs = trimFollowing
+      ? activeThread.messages.slice(0, idx)
+      : activeThread.messages.filter((m) => m.id !== msgId);
+    if (editingMsgId === msgId) {
+      setEditingMsgId(null);
+      setEditingMsgDraft('');
+    }
+    onUpsertChatThread({
+      ...activeThread,
+      updatedAt: new Date().toISOString(),
+      messages: nextMsgs,
+    });
+    onNotify(trimFollowing ? 'Trimmed conversation below that message.' : 'Message deleted.');
   };
 
   const handleCreateWorldSubmit = async () => {
@@ -1089,7 +1269,10 @@ export const AtlasMainMenu: React.FC<AtlasMainMenuProps> = ({
                   <span className="font-display text-xs font-semibold">World Discussions</span>
                   <button
                     type="button"
-                    onClick={() => setSelectedThreadId(null)}
+                    onClick={() => {
+                      setSelectedThreadId(null);
+                      setEditingMsgId(null);
+                    }}
                     className="inline-flex items-center gap-1 rounded-lg bg-[#2c2f33] px-2 py-1 text-[10.5px] font-semibold text-[#faf7f0] dark:bg-[#c99f57] dark:text-[#141210]"
                   >
                     <Plus className="h-3 w-3" />
@@ -1111,6 +1294,7 @@ export const AtlasMainMenu: React.FC<AtlasMainMenuProps> = ({
                 ) : (
                   sortedThreads.map((t) => {
                     const active = activeThread?.id === t.id;
+                    const tModeMeta = resolveChatMode(t.mode, world.customChatModes);
                     return (
                       <div
                         key={t.id}
@@ -1119,7 +1303,11 @@ export const AtlasMainMenu: React.FC<AtlasMainMenuProps> = ({
                             ? 'border-[#8c7042] bg-[#8c7042]/14 dark:border-[#c99f57] dark:bg-[#c99f57]/15'
                             : 'border-[#2c2f33]/10 bg-white/75 hover:border-[#8c7042]/40 dark:border-slate-800 dark:bg-[#151e2a]'
                         }`}
-                        onClick={() => setSelectedThreadId(t.id)}
+                        onClick={() => {
+                          setSelectedThreadId(t.id);
+                          setEditingMsgId(null);
+                          if (t.mode) setChatMode(normalizeChatModeId(t.mode));
+                        }}
                       >
                         <div className="flex items-start justify-between gap-1">
                           <div className="line-clamp-2 text-[11.5px] font-semibold leading-snug">
@@ -1138,9 +1326,21 @@ export const AtlasMainMenu: React.FC<AtlasMainMenuProps> = ({
                             <Trash2 className="h-3 w-3" />
                           </button>
                         </div>
-                        <div className="mt-1 flex items-center justify-between text-[10px] text-[#64686c] dark:text-slate-400">
+                        <div className="mt-1 flex flex-wrap items-center gap-1 text-[9.5px] text-[#64686c] dark:text-slate-400">
+                          <span className="rounded bg-black/6 px-1 py-0.2 font-semibold text-[#2c2f33] dark:bg-white/10 dark:text-slate-200">
+                            {tModeMeta.shortLabel}
+                          </span>
+                          {t.parentThreadTitle && (
+                            <span
+                              title={`Branched from ${t.parentThreadTitle}`}
+                              className="inline-flex items-center gap-0.5 rounded bg-violet-700/14 px-1 py-0.2 font-medium text-violet-900 dark:bg-violet-400/18 dark:text-violet-200"
+                            >
+                              <GitBranch className="h-2.5 w-2.5" />
+                              Branch
+                            </span>
+                          )}
                           <span className="truncate">{t.placeName} · Y{t.targetYear}</span>
-                          <span className="font-mono">{t.messages.length}m</span>
+                          <span className="ml-auto font-mono">{t.messages.length}m</span>
                         </div>
                       </div>
                     );
@@ -1157,23 +1357,23 @@ export const AtlasMainMenu: React.FC<AtlasMainMenuProps> = ({
                   <span className="font-display text-sm font-semibold">
                     {activeThread ? activeThread.title : `New Discussion · ${world.title}`}
                   </span>
-                  <div className="flex items-center gap-1 rounded-xl border border-[#2c2f33]/12 bg-white/80 p-0.5 dark:border-slate-700 dark:bg-[#0f1620]">
-                    {(['discuss', 'narrative', 'in_universe', 'coauthor'] as ChatWorkshopMode[]).map(
-                      (m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          onClick={() => setChatMode(m)}
-                          className={`rounded-lg px-2 py-1 text-[10.5px] font-medium transition ${
-                            chatMode === m
-                              ? 'bg-[#2c2f33] text-[#faf7f0] dark:bg-[#c99f57] dark:text-[#141210]'
-                              : 'text-[#5e6266] hover:text-[#232629] dark:text-slate-400 dark:hover:text-slate-200'
-                          }`}
-                        >
-                          {CHAT_MODE_META[m].shortLabel}
-                        </button>
-                      )
-                    )}
+                  <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[#2c2f33]/12 bg-white/80 p-0.5 dark:border-slate-700 dark:bg-[#0f1620]">
+                    {effectiveModes.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setChatMode(m.id)}
+                        title={m.description}
+                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium transition ${
+                          chatMode === m.id
+                            ? 'bg-[#2c2f33] text-[#faf7f0] dark:bg-[#c99f57] dark:text-[#141210]'
+                            : 'text-[#5e6266] hover:text-[#232629] dark:text-slate-400 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        {renderChatModeIcon(m.iconHint, 'h-3 w-3 shrink-0')}
+                        <span>{m.shortLabel}</span>
+                      </button>
+                    ))}
                   </div>
                   {chatMode === 'in_universe' && (
                     <select
@@ -1191,6 +1391,19 @@ export const AtlasMainMenu: React.FC<AtlasMainMenuProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setShowPromptsDrawer((v) => !v)}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-semibold transition ${
+                      showPromptsDrawer
+                        ? 'border-[#8c7042] bg-[#8c7042] text-white dark:border-[#c99f57] dark:bg-[#c99f57] dark:text-[#141210]'
+                        : 'border-[#2c2f33]/15 bg-white/80 text-[#3c4045] hover:border-[#8c7042]/50 dark:border-slate-700 dark:bg-[#0f1620] dark:text-slate-200'
+                    }`}
+                    title="Inspect & edit custom instructions, style preferences, and custom chat modes"
+                  >
+                    <SlidersHorizontal className="h-3 w-3" />
+                    <span>Prompts &amp; Modes</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => setIncludeMemory((v) => !v)}
@@ -1240,6 +1453,35 @@ export const AtlasMainMenu: React.FC<AtlasMainMenuProps> = ({
                   )}
                 </div>
               </div>
+
+              {/* Optional Collapsible Prompts & Modes Drawer */}
+              {showPromptsDrawer && (
+                <div className="max-h-[48vh] overflow-y-auto border-b border-[#2c2f33]/12 bg-[#f6f1e6] px-4 py-3 dark:border-slate-800 dark:bg-[#141c28]">
+                  <div className="mx-auto max-w-3xl">
+                    <ChatPromptsManagerView
+                      activeModeId={chatMode}
+                      customModes={world.customChatModes || []}
+                      customInstructions={world.chatCustomInstructions || ''}
+                      stylePrefs={world.chatStylePrefs}
+                      compiledSystemPrompt={hubSystemPromptPreview}
+                      onSelectMode={(modeId) => {
+                        setChatMode(modeId);
+                        onNotify(`Switched Hub Chat mode to ${resolveChatMode(modeId, world.customChatModes).label}.`);
+                      }}
+                      onUpdateCustomInstructions={(txt) => onUpdateChatCustomInstructions?.(txt)}
+                      onUpdateStylePrefs={(patch) => onUpdateChatStylePrefs?.(patch)}
+                      onUpsertMode={(nextMode) => {
+                        onUpsertCustomChatMode?.(nextMode);
+                        onNotify(`Saved chat mode "${nextMode.label}".`);
+                      }}
+                      onDeleteOrResetMode={(modeId) => {
+                        onDeleteOrResetCustomChatMode?.(modeId);
+                        onNotify('Updated chat mode library.');
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
 
               {/* Optional Collapsible AI Key Box */}
               {showKeyBox && (
@@ -1304,16 +1546,14 @@ export const AtlasMainMenu: React.FC<AtlasMainMenuProps> = ({
                 {!activeThread || activeThread.messages.length === 0 ? (
                   <div className="mx-auto max-w-2xl py-8 text-center space-y-5">
                     <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#8c7042]/16 text-[#8c7042] dark:bg-[#c99f57]/18 dark:text-[#f3dfb6]">
-                      <Sparkles className="h-6 w-6" />
+                      {renderChatModeIcon(activeModeDef.iconHint, 'h-6 w-6')}
                     </div>
                     <div>
                       <h2 className="font-display text-lg font-semibold">
-                        Worldbuilding &amp; Lore AI Chat Hub
+                        {activeModeDef.label} · {world.title}
                       </h2>
                       <p className="mt-1 text-xs text-[#5e6266] dark:text-slate-400">
-                        Discuss canon, design techs and events, write narrative dispatches, or brainstorm
-                        without needing to open the map first. Every thread shares your Memory Vault and
-                        syncs directly into Library &amp; Map Chat.
+                        {activeModeDef.description} Every thread shares your Memory Vault, Custom Instructions, and Modes across Map Chat, Hub, and Voice.
                       </p>
                     </div>
                     <div className="grid gap-2 text-left sm:grid-cols-2">
@@ -1331,68 +1571,198 @@ export const AtlasMainMenu: React.FC<AtlasMainMenuProps> = ({
                   </div>
                 ) : (
                   <div className="mx-auto max-w-3xl space-y-4">
-                    {activeThread.messages.map((m) => (
-                      <div
-                        key={m.id}
-                        className={`rounded-2xl border p-4 ${
-                          m.role === 'user'
-                            ? 'ml-10 border-[#8c7042]/30 bg-[#f2ebdc] dark:border-[#c99f57]/35 dark:bg-[#1a2636]'
-                            : 'mr-6 border-[#2c2f33]/12 bg-white/90 dark:border-slate-700/60 dark:bg-[#151e2a]'
-                        }`}
-                      >
-                        <div className="mb-2 flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-[#64686c] dark:text-slate-400">
+                    {activeThread.parentThreadTitle && (
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-violet-700/25 bg-violet-600/10 px-3 py-1.5 text-xs text-violet-950 dark:border-violet-400/30 dark:bg-violet-500/15 dark:text-violet-200">
+                        <span className="flex items-center gap-1.5">
+                          <GitBranch className="h-3.5 w-3.5 shrink-0" />
                           <span>
-                            {m.role === 'user' ? 'Creator' : m.modelLabel || 'Story Desk / AI Hub'}
+                            Branched from <strong>{activeThread.parentThreadTitle}</strong>
                           </span>
-                          <div className="flex items-center gap-1.5">
-                            {m.role === 'assistant' && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    onAddMemoryEntry({
-                                      title: `${activeThread.title} (Hub Note)`,
-                                      body: m.text.slice(0, 600),
-                                      kind: 'canon_fact',
-                                      lifecycle: 'pinned',
-                                      scope: 'world',
-                                      ageId: activeAge.id,
-                                      sourceThreadId: activeThread.id,
-                                      tags: ['hub-chat', chatMode],
-                                    })
-                                  }
-                                  className="inline-flex items-center gap-1 rounded-md border border-[#8c7042]/35 px-1.5 py-0.5 text-[10px] normal-case text-[#6e542a] hover:bg-[#8c7042]/12 dark:text-[#e8c47a]"
-                                >
-                                  <Pin className="h-2.5 w-2.5" />
-                                  Pin Memory
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    onAddLibraryDoc({
-                                      title: activeThread.title,
-                                      category: 'lore' as LibraryDocCategory,
-                                      body: m.text,
-                                      yearTag: `Y${activeAge.meta.year}`,
-                                      tags: ['hub-chat'],
-                                    })
-                                  }
-                                  className="inline-flex items-center gap-1 rounded-md border border-[#2c2f33]/15 px-1.5 py-0.5 text-[10px] normal-case hover:bg-black/5 dark:border-slate-700 dark:hover:bg-white/10"
-                                >
-                                  <BookOpen className="h-2.5 w-2.5" />
-                                  Save Doc
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                        <MarkdownArticle content={m.text} />
+                        </span>
+                        {activeThread.parentThreadId &&
+                          (world.chatThreads || []).some((t) => t.id === activeThread.parentThreadId) && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedThreadId(activeThread.parentThreadId!)}
+                              className="rounded-md border border-violet-700/30 bg-white/75 px-2 py-0.5 text-[10.5px] font-semibold hover:bg-white dark:border-violet-300/35 dark:bg-violet-950/50"
+                            >
+                              Open Parent
+                            </button>
+                          )}
                       </div>
-                    ))}
+                    )}
+
+                    {activeThread.messages.map((m, idx) => {
+                      const isEditing = editingMsgId === m.id;
+                      const hasFollowing = idx < activeThread.messages.length - 1;
+                      const msgModeMeta = resolveChatMode(m.mode || activeThread.mode, world.customChatModes);
+                      return (
+                        <div
+                          key={m.id}
+                          className={`rounded-2xl border p-4 ${
+                            m.role === 'user'
+                              ? 'ml-10 border-[#8c7042]/30 bg-[#f2ebdc] dark:border-[#c99f57]/35 dark:bg-[#1a2636]'
+                              : 'mr-6 border-[#2c2f33]/12 bg-white/90 dark:border-slate-700/60 dark:bg-[#151e2a]'
+                          }`}
+                        >
+                          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-[#64686c] dark:text-slate-400">
+                            <div className="flex items-center gap-1.5">
+                              <span>
+                                {m.role === 'user' ? 'Creator' : m.modelLabel || 'Story Desk / AI Hub'}
+                              </span>
+                              <span className="rounded bg-black/6 px-1.5 py-0.2 normal-case text-[9.5px] font-semibold text-[#3c4045] dark:bg-white/10 dark:text-slate-200">
+                                {msgModeMeta.shortLabel}
+                              </span>
+                              {m.editedAt && (
+                                <span className="rounded bg-black/5 px-1 py-0.2 normal-case font-mono text-[9px] opacity-75 dark:bg-white/10">
+                                  edited
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1 normal-case">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingMsgId(m.id);
+                                  setEditingMsgDraft(m.text);
+                                }}
+                                title="Edit message"
+                                className="inline-flex items-center gap-0.5 rounded-md border border-[#2c2f33]/14 px-1.5 py-0.5 text-[10px] hover:bg-black/6 dark:border-slate-700 dark:hover:bg-white/10"
+                              >
+                                <Pencil className="h-2.5 w-2.5" />
+                                Edit
+                              </button>
+                              {m.role === 'assistant' && (
+                                <button
+                                  type="button"
+                                  disabled={chatSending}
+                                  onClick={() => handleHubRegenerate(m.id)}
+                                  title="Regenerate reply using active mode & instructions"
+                                  className="inline-flex items-center gap-0.5 rounded-md border border-[#2c2f33]/14 px-1.5 py-0.5 text-[10px] hover:bg-black/6 disabled:opacity-40 dark:border-slate-700 dark:hover:bg-white/10"
+                                >
+                                  <RefreshCw className="h-2.5 w-2.5" />
+                                  Regenerate
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleHubBranchFromMessage(m.id)}
+                                title="Fork a new conversation branch from this message"
+                                className="inline-flex items-center gap-0.5 rounded-md border border-violet-700/25 px-1.5 py-0.5 text-[10px] text-violet-900 hover:bg-violet-600/12 dark:border-violet-400/30 dark:text-violet-200 dark:hover:bg-violet-400/15"
+                              >
+                                <GitBranch className="h-2.5 w-2.5" />
+                                Branch
+                              </button>
+                              {hasFollowing && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleHubDeleteMessage(m.id, true)}
+                                  title="Trim this message and everything below it"
+                                  className="rounded-md border border-rose-600/20 px-1.5 py-0.5 text-[10px] text-rose-700 hover:bg-rose-500/10 dark:text-rose-300"
+                                >
+                                  Trim
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleHubDeleteMessage(m.id, false)}
+                                title="Delete message"
+                                className="rounded-md p-1 text-rose-600/80 hover:bg-rose-500/12 hover:text-rose-700 dark:text-rose-300"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                              {m.role === 'assistant' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onAddMemoryEntry({
+                                        title: `${activeThread.title} (Hub Note)`,
+                                        body: m.text.slice(0, 600),
+                                        kind: 'canon_fact',
+                                        lifecycle: 'pinned',
+                                        scope: 'world',
+                                        ageId: activeAge.id,
+                                        sourceThreadId: activeThread.id,
+                                        tags: ['hub-chat', chatMode],
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 rounded-md border border-[#8c7042]/35 px-1.5 py-0.5 text-[10px] text-[#6e542a] hover:bg-[#8c7042]/12 dark:text-[#e8c47a]"
+                                  >
+                                    <Pin className="h-2.5 w-2.5" />
+                                    Pin Memory
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onAddLibraryDoc({
+                                        title: activeThread.title,
+                                        category: msgModeMeta.defaultLibraryCategory as LibraryDocCategory,
+                                        body: m.text,
+                                        yearTag: `Y${activeAge.meta.year}`,
+                                        tags: ['hub-chat', msgModeMeta.id],
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 rounded-md border border-[#2c2f33]/15 px-1.5 py-0.5 text-[10px] hover:bg-black/5 dark:border-slate-700 dark:hover:bg-white/10"
+                                  >
+                                    <BookOpen className="h-2.5 w-2.5" />
+                                    Save Doc
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          {isEditing ? (
+                            <div className="space-y-2">
+                              <textarea
+                                rows={m.role === 'user' ? 3 : 6}
+                                value={editingMsgDraft}
+                                onChange={(e) => setEditingMsgDraft(e.target.value)}
+                                className={`${inputCls} resize-y`}
+                              />
+                              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingMsgId(null);
+                                    setEditingMsgDraft('');
+                                  }}
+                                  className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-[#5e6266] hover:bg-black/6 dark:text-slate-300 dark:hover:bg-white/10"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleHubSaveEdit(m.id, false)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[#2c2f33]/20 bg-white/80 px-2.5 py-1 text-[11px] font-semibold hover:bg-white dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+                                >
+                                  <Check className="h-3 w-3" />
+                                  Save Only
+                                </button>
+                                {m.role === 'user' && (
+                                  <button
+                                    type="button"
+                                    disabled={chatSending}
+                                    onClick={() => handleHubSaveEdit(m.id, true)}
+                                    className="inline-flex items-center gap-1 rounded-lg bg-[#8c7042] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#775d34] disabled:opacity-45 dark:bg-[#c99f57] dark:text-[#141210]"
+                                  >
+                                    <RefreshCw className="h-3 w-3" />
+                                    Save &amp; Re-Run
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ) : (
+                            <MarkdownArticle content={m.text} />
+                          )}
+                        </div>
+                      );
+                    })}
                     {chatSending && (
                       <div className="flex items-center gap-2 text-xs text-[#64686c] dark:text-slate-400">
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        Synthesizing grounded response…
+                        Synthesizing grounded response ({activeModeDef.shortLabel})…
                       </div>
                     )}
                     <div ref={chatBottomRef} />
@@ -1413,7 +1783,7 @@ export const AtlasMainMenu: React.FC<AtlasMainMenuProps> = ({
                         void handleSendHubChat();
                       }
                     }}
-                    placeholder={`Ask, theorize, or write about ${world.title} (Enter to send, Shift+Enter for newline)…`}
+                    placeholder={`${activeModeDef.placeholderHint} (Enter to send, Shift+Enter for newline)`}
                     className={`${inputCls} resize-none`}
                   />
                   <button

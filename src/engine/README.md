@@ -20,15 +20,15 @@ Pure TypeScript **Layer 0 Invariant Core** and **Layer 1 Headless Engines** — 
 | `worldManifest.ts` | Living World manifestation engine: open `ManifestRecipe[]` schema, deterministic terrain-aware siting (`planManifestation`) with coastal/frontier/corridor placement and rationale text, `applyManifestPlan`, built-in choice recipes, 11 data-driven `LivingGrowthLaw` rules, seasonal unfolding pulses, and AI recipe prompt/sanitizer |
 | `simulation.ts` | Open turn-based wargame engine integrating painted `TerrainArtPatch` cells, 4 combat algorithms (`operational`, `lanchester`, `crt` with retreat pushback, `custom_formula`), IF-THEN custom rules, `CalcTrace` battle breakdowns, supply, and AI turns |
 | `knowledgeIO.ts` | Memory Vault expiration & archival lifecycle, top-K relevance retrieval, chat-to-memory distillation, Obsidian Markdown & Atlas Knowledge Pack JSON exporters, and universal auto-detecting importer (ChatGPT, Claude, Obsidian, transcripts) |
-| `mapChatContext.ts` | Spatial + chronological + memory-injected chat context builder (exposing exact entity IDs & pinned JSON snapshots) and grounded Offline Story Desk generator across 4 workshop modes and 5 in-universe voices |
+| `mapChatContext.ts` | Spatial + chronological + memory-injected chat context builder (exposing exact entity IDs & pinned JSON snapshots), 5 open editable built-in modes (`Casual`, `War Report`, `Scene`, `In-Universe`, `Co-Author`) + custom user modes, global custom instructions, style preferences (`freeform`, `verbosity`, `includeGroundRules`), thread branch lineage conversion, and grounded Offline Story Desk |
 | `chatPatchEngine.ts` | Forgiving JSON patch parser (single entity, `AtlasCommand[]`, `{ units, nodes }`, terrain-sited `ManifestRecipe`, plus world-system authoring for Growth Laws, Dilemmas, Custom Techs & Wargame Rules), relational auto-link suggester (`suggestRelationalAutoLinks`), field-by-field diffing, markdown `atlas-patch` extractor, entity JSON exporter, and offline co-author patch synthesizer |
 | `voiceCompanion.ts` | Cross-pane Voice Companion core: Web Speech API STT/TTS capability detection, persistent voice preferences, markdown-to-speech sanitizer (`markdownToSpokenText`), and hands-free studio/pane navigation intent parser (`parseVoiceIntent`) |
 | `hubDiagnostics.ts` | Live Backend + Frontend Greenlight/Amber/Red health diagnostic runner, browser storage/Canvas probes, and hub launch preferences |
 | `identity.ts` | Canonical entity ID assignment, duplicate cluster detection & lossless merging, co-located stack linking, cross-age propagation, and Age Diff computation |
 | `graph.ts` | Typed relational edges (`commands`, `supplies`, `allied`, etc.), Dijkstra corridor pathfinding, network choke-point bottleneck detection, and auto-wiring |
 | `terrainPainter.ts` | Regional elevation + ground-cover scanner (`/api/regional-terrain-grid` with procedural atlas fallback) and interactive terrain brush painting |
-| `mapRenderer.ts` | High-res Canvas cartography renderer (9 map styles, high-zoom strategy-art detail overlays, textures, terrain patches, animated supply flows, age diffs) |
-| `tileUnderlay.ts` | Satellite / Topo / Relief tile pyramid manager for high-zoom real-world underlays |
+| `mapRenderer.ts` | High-res Canvas cartography renderer (9 map styles, 1.45× overscanned native-DPI cached high-zoom art detail overlay with crisp borders/topo sub-contours/survey graticule, textures, terrain patches, animated supply flows, age diffs) |
+| `tileUnderlay.ts` | High-zoom (`z<=15`, 220-tile LRU, interaction-deferred fetching) Satellite / Topo / Relief tile pyramid manager |
 | `localPlans.ts` & `localBackdrop.ts` | Metre-scale Local Plan Studio geometry, readiness scoring (fed directly into wargame fort defense), templates, and OSM/DEM imports |
 | `commands.ts`, `commandBus.ts`, `kernel.ts` | Fast deterministic Verd-Bar parser, unified command dispatcher (entities + world-system laws/dilemmas/techs/rules), and AI Co-Pilot client |
 | `topology.ts`, `math.ts`, `scenarios.ts`, `storage.ts`, `merge.ts` | Coupled frontline geometry, growth curves, starter scenarios, IndexedDB multi-world persistence, and selective stage merging |
@@ -40,4 +40,4 @@ Pure TypeScript **Layer 0 Invariant Core** and **Layer 1 Headless Engines** — 
 - `voiceCompanion.test.ts`: Markdown-to-speech sanitization and hands-free cross-pane voice intent routing
 - `identityAndGraph.test.ts`: Deduplication, lineage, Age Diff, pathfinding, choke points, auto-wire
 - `strategyAndSim.test.ts`: Tech modifiers, build materialization, simulation rules
-- `terrainAndChat.test.ts`: Regional terrain grids, painting, offline Story Desk modes
+- `terrainAndChat.test.ts`: Regional terrain grids, painting, 5 built-in + custom chat modes, custom instructions & style prefs, War Report/Casual/Scene offline drafts, and thread branch lineage round-trips

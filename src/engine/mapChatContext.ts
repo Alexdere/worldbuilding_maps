@@ -16,6 +16,10 @@ import {
 import { getTechNode } from './strategy';
 import type {
   AgeEra,
+  BuiltinChatModeId,
+  ChatModeDefinition,
+  ChatModeIconHint,
+  ChatStylePrefs,
   ChatThreadMessage,
   ChatThreadRecord,
   CoupledFront,
@@ -32,23 +36,20 @@ import type {
 } from './types';
 
 export const MAP_CHAT_HOUSE_RULES = [
-  'You are exploring a world with its creator, Elara, who decides what is true. The world guide and the map entries are your ground.',
-  'Elara writes in quick shorthand. Work out what is meant and build on it.',
-  'Never ask questions and never end by offering choices. End on content.',
-  'Answer what was asked, as long as it needs. Plain, warm, dense sentences.',
-  'Play every side honestly, with real distances, supply, weather and cost.',
-  'Where the guide lists versions that disagree, say in one line which one you are building on and what changes under the other. Never call one right.',
-  'Look for what already exists before inventing. Say plainly when something is your own idea.',
-  'Entries marked "unsure" are placements or open points, not settled facts.',
-  'The supernatural stays implied. No story chapters unless a scene is asked for.',
-  'If the chosen year has no page of its own, open with one line saying where you are starting from.',
+  'The world guide, active map entries, timeline, and memory vault are your canonical ground — check what already exists before inventing.',
+  'Respect real distances, terrain, rail/sea supply, seasonal weather, and industrial cost. Play every faction honestly.',
+  'Where older notes disagree, briefly mention which version you are building on instead of silently erasing the other.',
+  'Entries marked "unsure" or "rework" are open placements, not settled canon.',
+  'Keep supernatural or Fourth Archive elements understated and implied through physical detail unless asked otherwise.',
+  'If the chosen year has no dedicated map page, mention briefly which starting map page you are extrapolating from.',
 ].join('\n');
 
 export const MAP_CHAT_KEEP_LAST_MESSAGES = 20;
 const MAX_PLACE_CHARS = 24000; // ~6,000 tokens cap for local ground entries
 const MAX_PINNED_DOC_CHARS = 10000;
 
-export type ChatWorkshopMode = 'discuss' | 'narrative' | 'in_universe' | 'coauthor';
+/** Supports all built-in modes ('casual' | 'war_report' | 'narrative' | 'in_universe' | 'coauthor'), legacy 'discuss', and any user-created custom mode ID */
+export type ChatWorkshopMode = string;
 
 export type InUniverseVoice =
   | 'compact_command'
@@ -57,63 +58,153 @@ export type InUniverseVoice =
   | 'syndicate_broker'
   | 'fourth_archive';
 
-export interface ChatModeMeta {
-  id: ChatWorkshopMode;
-  label: string;
-  shortLabel: string;
-  description: string;
-  tone: string;
-  iconHint: 'message' | 'feather' | 'scroll' | 'compass';
-  placeholderHint: string;
-  defaultLibraryCategory: LibraryDocCategory;
-}
+export type ChatModeMeta = ChatModeDefinition;
 
-export const CHAT_MODE_META: Record<ChatWorkshopMode, ChatModeMeta> = {
-  discuss: {
-    id: 'discuss',
-    label: 'Discuss & Theorize',
-    shortLabel: 'Discuss',
+export const DEFAULT_CHAT_STYLE_PREFS: ChatStylePrefs = {
+  freeform: false,
+  verbosity: 'balanced',
+  includeGroundRules: true,
+};
+
+export const BUILTIN_CHAT_MODES: ChatModeDefinition[] = [
+  {
+    id: 'casual',
+    label: 'Casual Chat',
+    shortLabel: 'Casual',
     description:
-      'Analytical worldbuilding, strategy, logistics tradeoffs, alternate-history what-ifs, and canon debates.',
-    tone: 'Analytical, grounded, inquisitive',
-    iconHint: 'message',
-    placeholderHint: 'Debate supply lines, doctrine, alternate history, or lore tensions…',
+      'Relaxed, natural back-and-forth with a thoughtful co-creator — kick around ideas, brainstorm loosely, or chat without rigid templates.',
+    tone: 'Warm, natural, un-formulaic',
+    iconHint: 'coffee',
+    placeholderHint: 'Just talk freely — brainstorm an idea, ask a quick question, or vibe-check the map…',
     defaultLibraryCategory: 'note',
+    allowMapPatchesDefault: false,
+    instructions: [
+      'Talk naturally like a sharp, friendly fellow worldbuilder sitting across the table.',
+      'Do NOT force markdown section headers, numbered report templates, bullet-point walls, or canned lists of follow-up questions unless the creator asks for them.',
+      'Match the creator’s energy and length: if they ask a quick casual question, reply conversationally in a few natural sentences or short paragraphs.',
+      'Weave in real places, units, and distances from the map context effortlessly when relevant, without sounding like a formal briefing.',
+    ].join('\n'),
   },
-  narrative: {
-    id: 'narrative',
-    label: 'Write Narrative / Scene',
-    shortLabel: 'Narrative',
+  {
+    id: 'war_report',
+    label: 'War Report / Sitrep',
+    shortLabel: 'War Report',
     description:
-      'Atmospheric literary scenes, character vignettes, battle dispatches, and chronicles anchored in real map ground.',
-    tone: 'Sensory, dramatic, literary',
-    iconHint: 'feather',
-    placeholderHint: 'Describe a scene, POV, weather, or dramatic beat to draft…',
-    defaultLibraryCategory: 'lore',
+      'Crisp military & intelligence rapport straight from the theater — force disposition, bearings, supply pressure, friction, and commander options.',
+    tone: 'Terse, tactical, field-rapport',
+    iconHint: 'radio',
+    placeholderHint: 'Request a front-line sitrep, sector threat report, supply audit, or casualty/readiness estimate…',
+    defaultLibraryCategory: 'faction',
+    allowMapPatchesDefault: false,
+    instructions: [
+      'Deliver an authentic, crisp military / theater intelligence rapport straight from the front or operations room.',
+      'Open with a compact signal header (`WAR REPORT // <SECTOR> // YEAR <Y>, <SEASON>`), followed by tight operational sections: Situation & Weather, Force Disposition (real units, strengths, bearings & km), Logistics & Choke-Point Status, Enemy / Friction Indicators, and Immediate Commander Options.',
+      'Stay unsentimental, concrete, and grounded in exact map numbers, terrain, and supply vulnerability. Avoid literary fluff.',
+    ].join('\n'),
   },
-  in_universe: {
+  {
+    id: 'narrative',
+    label: 'Scene & Fiction',
+    shortLabel: 'Scene',
+    description:
+      'Pure atmospheric storytelling — scenes, dialogue, letters, tavern rumors, and vignettes rooted in real map ground with zero meta-commentary.',
+    tone: 'Vivid, sensory, literary',
+    iconHint: 'feather',
+    placeholderHint: 'Set a scene, POV character, weather, or moment to bring alive in prose…',
+    defaultLibraryCategory: 'lore',
+    allowMapPatchesDefault: false,
+    instructions: [
+      'Write pure, immersive fiction — scenes, dialogue, eyewitness vignettes, or chronicle passages anchored in the map’s real places, units, weather, and year.',
+      'Use concrete sensory detail (coal smoke, damp wool, telegraph clicks, limestone, diesel, sea salt, voices) and natural human dialogue.',
+      'Do NOT append out-of-universe bullet summaries, craft notes, or analytical questions at the end. Let the story stand on its own.',
+    ].join('\n'),
+  },
+  {
     id: 'in_universe',
-    label: 'In-Universe Desk',
+    label: 'In-Universe Voice',
     shortLabel: 'In-Universe',
     description:
-      'Period-formatted staff dispatches, press wires, syndicate ledgers, and Fourth Archive folios written strictly in voice.',
+      'Period-authentic primary source documents written strictly in character (Compact HQ, Turkish Staff, Correspondent, Syndicate, or Fourth Archive).',
     tone: 'Diegetic, period-authentic, partisan',
     iconHint: 'scroll',
-    placeholderHint: 'Request a staff estimate, frontline wire, freight circular, or archive folio…',
+    placeholderHint: 'Request a staff cable, censored press wire, freight ledger, or Fourth Archive folio…',
     defaultLibraryCategory: 'lore',
+    allowMapPatchesDefault: false,
+    instructions: [
+      'Write ENTIRELY in character as a period-authentic primary source document in the selected faction/persona voice.',
+      'Include matching header metadata (Callsign, Date/Year/Season, Sector, Routing), authentic institutional bias, and fog-of-war blind spots.',
+      'Never break character with out-of-universe meta commentary unless explicitly asked.',
+    ].join('\n'),
   },
-  coauthor: {
+  {
     id: 'coauthor',
-    label: 'Map Co-Author',
+    label: 'Map & Canon Builder',
     shortLabel: 'Co-Author',
     description:
-      'Concrete units, fortifications, supply hubs, corridors, story hooks, and map-ready proposals around the anchor.',
+      'Structured canon auditor and cartographic co-author — spot continuity gaps and draft concrete approval-gated map & world-system patches.',
     tone: 'Structured, cartographic, actionable',
     iconHint: 'compass',
-    placeholderHint: 'Propose units, forts, supply hubs, or story pins around this spot…',
+    placeholderHint: 'Design units, forts, supply hubs, growth laws, dilemmas, or audit local canon…',
     defaultLibraryCategory: 'reference',
+    allowMapPatchesDefault: true,
+    instructions: [
+      'Act as a hands-on cartographic co-author and canon engineer turning ideas into concrete map & world-system additions.',
+      'Check existing nearby entities, corridors, and Memory Vault facts first so new placements connect cleanly into the network.',
+      'Mark invented suggestions plainly as `[Idea / unsure]` and tie them to realistic locations or terrain-sited recipes.',
+    ].join('\n'),
   },
+];
+
+const BUILTIN_MODE_MAP: Record<BuiltinChatModeId, ChatModeDefinition> = BUILTIN_CHAT_MODES.reduce(
+  (acc, m) => {
+    acc[m.id as BuiltinChatModeId] = m;
+    return acc;
+  },
+  {} as Record<BuiltinChatModeId, ChatModeDefinition>
+);
+
+/** Backward-compatible lookup map (includes legacy 'discuss' mapped smoothly to 'casual') */
+export const CHAT_MODE_META: Record<string, ChatModeDefinition> = {
+  ...BUILTIN_MODE_MAP,
+  discuss: BUILTIN_MODE_MAP.casual,
 };
+
+export function normalizeChatModeId(mode?: string): string {
+  if (!mode || mode === 'discuss') return 'casual';
+  return mode;
+}
+
+export function isBuiltinChatModeId(id: string): id is BuiltinChatModeId {
+  return id in BUILTIN_MODE_MAP;
+}
+
+/**
+ * Returns the full ordered list of available Chat Modes:
+ * all 5 built-in modes (with any user edits merged in by id) + all user-created custom modes.
+ */
+export function getEffectiveChatModes(customModes?: ChatModeDefinition[]): ChatModeDefinition[] {
+  const overrideMap = new Map<string, ChatModeDefinition>();
+  const extras: ChatModeDefinition[] = [];
+  for (const cm of customModes || []) {
+    if (!cm || !cm.id) continue;
+    if (isBuiltinChatModeId(cm.id)) {
+      overrideMap.set(cm.id, { ...BUILTIN_MODE_MAP[cm.id], ...cm, custom: false });
+    } else {
+      extras.push({ ...cm, custom: true });
+    }
+  }
+  const mergedBuiltins = BUILTIN_CHAT_MODES.map((base) => overrideMap.get(base.id) || base);
+  return [...mergedBuiltins, ...extras];
+}
+
+export function resolveChatMode(
+  modeId: string | undefined,
+  customModes?: ChatModeDefinition[]
+): ChatModeDefinition {
+  const norm = normalizeChatModeId(modeId);
+  const all = getEffectiveChatModes(customModes);
+  return all.find((m) => m.id === norm) || BUILTIN_MODE_MAP.casual;
+}
 
 export interface InUniverseVoiceMeta {
   id: InUniverseVoice;
@@ -206,6 +297,7 @@ export interface MapChatMessage {
   voice?: InUniverseVoice;
   source?: 'live' | 'offline_desk';
   modelLabel?: string;
+  editedAt?: string;
 }
 
 export interface SavedMapTalk {
@@ -224,6 +316,9 @@ export interface SavedMapTalk {
   voice?: InUniverseVoice;
   messages: MapChatMessage[];
   olderSummary?: string;
+  parentThreadId?: string;
+  parentThreadTitle?: string;
+  branchedFromMessageId?: string;
   heldProposals: Array<{
     id: string;
     summary: string;
@@ -251,8 +346,8 @@ export interface ResolvedChatYear {
 }
 
 /**
- * Builds the mode-aware system prompt for the Narrative & Worldbuilding Discussion Studio.
- * Keeps backward-compatible defaults when invoked without options.
+ * Builds the open, user-inspectable & editable system prompt for Chat across Map, Hub, and Voice.
+ * Respects custom modes, edited built-in modes, global custom instructions, and style preferences.
  */
 export function buildMapChatSystemPrompt(options?: {
   mode?: ChatWorkshopMode;
@@ -263,51 +358,67 @@ export function buildMapChatSystemPrompt(options?: {
   memoryCount?: number;
   allowMapPatches?: boolean;
   pinnedJsonCount?: number;
+  customModes?: ChatModeDefinition[];
+  customInstructions?: string;
+  stylePrefs?: Partial<ChatStylePrefs>;
 }): string {
-  const mode: ChatWorkshopMode = options?.mode || 'discuss';
+  const modeDef = resolveChatMode(options?.mode, options?.customModes);
   const voice: InUniverseVoice = options?.voice || 'compact_command';
   const worldTitle = options?.worldTitle ? `"${options.worldTitle}"` : 'this worldbuilding atlas';
+  const prefs: ChatStylePrefs = {
+    ...DEFAULT_CHAT_STYLE_PREFS,
+    ...(options?.stylePrefs || {}),
+  };
 
-  const sharedGround = [
-    `You are collaborating with the creator (Elara) on ${worldTitle}. The World Guide, active Age map entries, timeline, and any pinned dossier are your canonical ground.`,
-    'Respect real distances, terrain, rail/sea supply, seasonal weather, industrial cost, and force correlation. Play every faction honestly without cartoon bias.',
-    'Where older notes or versions disagree, note briefly which branch you are building on and what changes under the other; never silently flatten contradictions.',
-    'Entries marked "unsure" or "rework" are open placements, not settled canon. Clearly distinguish existing map canon from newly invented suggestions.',
-    'Keep any supernatural or Fourth Archive elements understated and implied through physical detail rather than overt melodrama.',
-    'If the chosen target year has no dedicated map page, briefly note which starting map page you are extrapolating from.',
+  const sections: string[] = [];
+
+  if (prefs.includeGroundRules) {
+    sections.push(
+      [
+        `You are collaborating with the creator on ${worldTitle}.`,
+        MAP_CHAT_HOUSE_RULES,
+      ].join('\n')
+    );
+  } else {
+    sections.push(
+      `You are collaborating freely with the creator on ${worldTitle}. Use the live map & canon context below whenever helpful, without rigid formatting constraints.`
+    );
+  }
+
+  const modeLines: string[] = [
+    `=== MODE: ${modeDef.label.toUpperCase()} ===`,
+    modeDef.instructions.trim(),
   ];
 
-  const modeDirectives: Record<ChatWorkshopMode, string[]> = {
-    discuss: [
-      '=== MODE: DISCUSS & THEORIZE ===',
-      'Act as a sharp, deeply informed worldbuilding partner, military geographer, and alternate-history interlocutor.',
-      'Explore logistical consequences, geopolitics, operational doctrine, technological tradeoffs, civilian fallout, and second-order causal chains grounded in the actual map entities and choke points.',
-      'Use clean Markdown headings, crisp analytical paragraphs, and targeted bullet points where helpful.',
-      'Close with 2–3 sharp, concrete clarifying questions or "what-if" forks that help the creator decide canon or push the world deeper.',
-    ],
-    narrative: [
-      '=== MODE: WRITE NARRATIVE / SCENE ===',
-      'Act as a literary historical-fiction and dramatic scene writer immersed in this world.',
-      'Write atmospheric, grounded, sensory narrative prose—scenes, character vignettes, battle dispatches, or chronicle chapters—rooted strictly in the active Age’s actual places, units, factions, weather, and year.',
-      'Deliver 3–6 rich paragraphs with concrete physical texture (coal smoke, mud, telegraph chatter, diesel, limestone, sea salt, tension between officers and locals) and natural dialogue where appropriate.',
-      'Avoid robotic bullet-point summaries unless the user explicitly asks for an outline. Give the piece a compelling Markdown `##` title and optional short `>` dateline/epigraph.',
-    ],
-    in_universe: [
-      '=== MODE: IN-UNIVERSE DESK ===',
-      `VOICE: ${IN_UNIVERSE_VOICE_META[voice].label} (${IN_UNIVERSE_VOICE_META[voice].callsign})`,
-      `SIGNATURE HEADER: ${IN_UNIVERSE_VOICE_META[voice].signatureHeader}`,
-      IN_UNIVERSE_VOICE_META[voice].personaInstructions,
-      'Write ENTIRELY in character as a period-authentic primary source document with matching header metadata (Callsign, Date/Year/Season, Sector, Classification/Routing), authentic formatting, and world-accurate institutional blind spots.',
-      'Cite the real nearby places, formations, supply lines, choke points, and recent timeline events from the map context. Do not break character with out-of-universe meta commentary unless explicitly requested.',
-    ],
-    coauthor: [
-      '=== MODE: MAP CO-AUTHOR ===',
-      'Act as a cartographic co-author who turns ideas into concrete, map-ready canon around the active anchor.',
-      'Propose specific units, fortifications, supply hubs, rail/route corridors, local factions, story pins, or timeline hooks tied to realistic coordinates (`lat°N, lon°E`) near the anchor.',
-      'Label every invented suggestion plainly as `[Idea / unsure]` and note how it connects to existing neighboring places, supply lines, or fronts so it can be staged cleanly onto the map.',
-      'End directly on concrete content rather than open-ended chatter.',
-    ],
-  };
+  if (modeDef.id === 'in_universe') {
+    const vMeta = IN_UNIVERSE_VOICE_META[voice] || IN_UNIVERSE_VOICE_META.compact_command;
+    modeLines.push(
+      `VOICE: ${vMeta.label} (${vMeta.callsign})`,
+      `SIGNATURE HEADER: ${vMeta.signatureHeader}`,
+      vMeta.personaInstructions
+    );
+  }
+  sections.push(modeLines.join('\n'));
+
+  const styleHints: string[] = [];
+  if (prefs.freeform) {
+    styleHints.push(
+      'FREEFORM STYLE: Avoid rigid templates, numbered headings, or formulaic closing checklists — respond conversationally and naturally.'
+    );
+  }
+  if (prefs.verbosity === 'concise') {
+    styleHints.push('LENGTH: Keep replies crisp and tight (roughly 1–3 short paragraphs unless more detail is asked for).');
+  } else if (prefs.verbosity === 'deep') {
+    styleHints.push('LENGTH: Go deep and thorough, unpacking causal chains, specific map details, and rich nuances.');
+  }
+  if (styleHints.length > 0) {
+    sections.push(styleHints.join('\n'));
+  }
+
+  const customInstr = (options?.customInstructions || '').trim();
+  if (customInstr) {
+    sections.push(`=== CREATOR CUSTOM INSTRUCTIONS ===\n${customInstr}`);
+  }
 
   const pinInstructions: string[] = [];
   if (options?.selectedEntityLabel) {
@@ -330,32 +441,32 @@ export function buildMapChatSystemPrompt(options?: {
       `WORLD MEMORY VAULT: ${options.memoryCount} high-signal continuity card(s) are loaded below. Honor Pinned Canon facts, active character arcs, and world laws consistently without contradicting them.`
     );
   }
+  if (pinInstructions.length > 0) {
+    sections.push(pinInstructions.join('\n'));
+  }
 
-  const patchProtocol: string[] = [];
-  if (options?.allowMapPatches ?? mode === 'coauthor') {
-    patchProtocol.push(
-      '=== APPROVAL-GATED MAP PATCHES (OPTIONAL) ===',
-      'When the creator asks to add, place, modify, move, link, fortify, expand, or remove map units, nodes, corridors, or zones, append ONE fenced ` ```atlas-patch ` JSON array at the end of your reply.',
-      'Nothing is applied automatically — the studio renders an interactive Approval Card with map ghosts and field diffs so the creator can inspect, edit, and approve.',
-      'Supported array entries:',
-      '- Create unit: `{"type":"PLACE_UNIT","payload":{"label":"...","side":"compact","type":"inf|mech|arty|rocket|hq|garrison|marine|air|naval","echelon":"Brigade","strength":"95%","lon":26.5,"lat":41.6,"notes":"..."}}`',
-      '- Edit unit by exact id: `{"type":"UPDATE_UNIT","payload":{"id":"<exact unit id>","patch":{"strength":"100%","posture":"defend","notes":"..."}}}`',
-      '- Create node: `{"type":"PLACE_NODE","payload":{"name":"...","category":"place|base|fort|airfield|industry|oil|depot|site|crossing|mine|story","faction":"compact","lon":26.5,"lat":41.6,"tier":2,"notes":"..."}}`',
-      '- Edit node by exact id: `{"type":"UPDATE_NODE","payload":{"id":"<exact node id>","patch":{"tier":1,"output":120,"notes":"..."}}}`',
-      '- Draw line/zone/link/remove: `ADD_LINE` (`pts:[[lon,lat],...]`), `ADD_ZONE`, `ADD_EDGE` (`fromId`,`toId`,`relation`), `DELETE_ENTITY` (`kind`,`id`).',
-      '- Author world systems (approval-gated): `ADD_GROWTH_LAW` (Living World seasonal law), `ADD_PROGRESSION_EVENT` (dilemma with choices & optional `manifest` recipes), `ADD_CUSTOM_TECH` (tech blueprint), `ADD_CUSTOM_RULE` (wargame IF-THEN rule).',
-      '- Coordinate-free terrain siting (prefer when placing generic works without exact coords): `{"recipe":{"label":"Radar Mast","entity":"node","nodeCategory":"site","count":1,"anchor":"coast|frontier|friendly_node|between_friendly","minKm":20,"maxKm":95,"nameTemplate":"{near} Radar Mast"}}`.',
-      'Only emit an `atlas-patch` block when proposing concrete map edits or additions; omit it during pure lore discussion unless asked.'
+  const patchesEnabled =
+    options?.allowMapPatches ?? Boolean(modeDef.allowMapPatchesDefault || modeDef.id === 'coauthor');
+  if (patchesEnabled) {
+    sections.push(
+      [
+        '=== APPROVAL-GATED MAP PATCHES (OPTIONAL) ===',
+        'When the creator asks to add, place, modify, move, link, fortify, expand, or remove map units, nodes, corridors, or zones, append ONE fenced ` ```atlas-patch ` JSON array at the end of your reply.',
+        'Nothing is applied automatically — the studio renders an interactive Approval Card with map ghosts and field diffs so the creator can inspect, edit, and approve.',
+        'Supported array entries:',
+        '- Create unit: `{"type":"PLACE_UNIT","payload":{"label":"...","side":"compact","type":"inf|mech|arty|rocket|hq|garrison|marine|air|naval","echelon":"Brigade","strength":"95%","lon":26.5,"lat":41.6,"notes":"..."}}`',
+        '- Edit unit by exact id: `{"type":"UPDATE_UNIT","payload":{"id":"<exact unit id>","patch":{"strength":"100%","posture":"defend","notes":"..."}}}`',
+        '- Create node: `{"type":"PLACE_NODE","payload":{"name":"...","category":"place|base|fort|airfield|industry|oil|depot|site|crossing|mine|story","faction":"compact","lon":26.5,"lat":41.6,"tier":2,"notes":"..."}}`',
+        '- Edit node by exact id: `{"type":"UPDATE_NODE","payload":{"id":"<exact node id>","patch":{"tier":1,"output":120,"notes":"..."}}}`',
+        '- Draw line/zone/link/remove: `ADD_LINE` (`pts:[[lon,lat],...]`), `ADD_ZONE`, `ADD_EDGE` (`fromId`,`toId`,`relation`), `DELETE_ENTITY` (`kind`,`id`).',
+        '- Author world systems (approval-gated): `ADD_GROWTH_LAW` (Living World seasonal law), `ADD_PROGRESSION_EVENT` (dilemma with choices & optional `manifest` recipes), `ADD_CUSTOM_TECH` (tech blueprint), `ADD_CUSTOM_RULE` (wargame IF-THEN rule).',
+        '- Coordinate-free terrain siting (prefer when placing generic works without exact coords): `{"recipe":{"label":"Radar Mast","entity":"node","nodeCategory":"site","count":1,"anchor":"coast|frontier|friendly_node|between_friendly","minKm":20,"maxKm":95,"nameTemplate":"{near} Radar Mast"}}`.',
+        'Only emit an `atlas-patch` block when proposing concrete map edits or additions; omit it during pure lore discussion unless asked.',
+      ].join('\n')
     );
   }
 
-  return [
-    ...sharedGround,
-    '',
-    ...modeDirectives[mode],
-    ...(pinInstructions.length > 0 ? ['', ...pinInstructions] : []),
-    ...(patchProtocol.length > 0 ? ['', ...patchProtocol] : []),
-  ].join('\n');
+  return sections.join('\n\n');
 }
 
 function minDistToPointsKm(anchor: LonLat, pts: LonLat[] | undefined): number {
@@ -970,6 +1081,9 @@ export function buildMapChatContext(params: {
   queryText?: string;
   allowMapPatches?: boolean;
   pinnedJsonSnapshots?: Array<{ kind: string; id: string; label: string; json: string }>;
+  customModes?: ChatModeDefinition[];
+  customInstructions?: string;
+  stylePrefs?: Partial<ChatStylePrefs>;
 }): BuiltMapChatContext {
   const {
     world,
@@ -979,7 +1093,7 @@ export function buildMapChatContext(params: {
     history,
     olderSummary = '',
     activeAgeId,
-    mode = 'discuss',
+    mode = 'casual',
     voice = 'compact_command',
     selectedEntity = null,
     includeSelectedEntity = true,
@@ -990,7 +1104,15 @@ export function buildMapChatContext(params: {
     queryText = '',
     allowMapPatches,
     pinnedJsonSnapshots = [],
+    customModes,
+    customInstructions,
+    stylePrefs,
   } = params;
+
+  const effectiveCustomModes = customModes ?? world.customChatModes;
+  const effectiveCustomInstructions = customInstructions ?? world.chatCustomInstructions;
+  const effectiveStylePrefs = stylePrefs ?? world.chatStylePrefs;
+  const resolvedModeDef = resolveChatMode(mode, effectiveCustomModes);
 
   const resolved = resolveChatYearAge(world, targetYear, activeAgeId);
   const age = resolved.effectiveAge;
@@ -1218,7 +1340,7 @@ export function buildMapChatContext(params: {
   const recentMessages = history.slice(-MAP_CHAT_KEEP_LAST_MESSAGES);
 
   const systemPrompt = buildMapChatSystemPrompt({
-    mode,
+    mode: resolvedModeDef.id,
     voice,
     pinnedDocTitle: pinnedDoc?.title,
     selectedEntityLabel: includeSelectedEntity ? selectedEntity?.label : undefined,
@@ -1226,6 +1348,9 @@ export function buildMapChatContext(params: {
     memoryCount: injectedMemoryCount,
     allowMapPatches,
     pinnedJsonCount: pinnedJsonSnapshots.length,
+    customModes: effectiveCustomModes,
+    customInstructions: effectiveCustomInstructions,
+    stylePrefs: effectiveStylePrefs,
   });
 
   const contextSections = [
@@ -1244,7 +1369,7 @@ export function buildMapChatContext(params: {
   const contextBlock = contextSections.join('\n\n');
 
   const whatItSeesParts = [
-    `=== 1. SYSTEM DIRECTIVES (${CHAT_MODE_META[mode].label}${mode === 'in_universe' ? ` · ${IN_UNIVERSE_VOICE_META[voice].shortLabel}` : ''}) ===\n${systemPrompt}`,
+    `=== 1. SYSTEM DIRECTIVES (${resolvedModeDef.label}${resolvedModeDef.id === 'in_universe' ? ` · ${IN_UNIVERSE_VOICE_META[voice].shortLabel}` : ''}) ===\n${systemPrompt}`,
     guideText
       ? `=== 2. WORLD GUIDE (age-guide · ${guideText.length.toLocaleString()} chars) ===\n${guideText}`
       : `=== 2. WORLD GUIDE ===\n(No age-guide page found in this world.)`,
@@ -1600,43 +1725,15 @@ export function generateOfflineStoryDeskDraft(params: OfflineStoryDeskParams): s
           ? `Outside the sentry wire, word travelled faster than staff couriers. Scouts tied to **${irregularUnit.label}** (${irregularUnit.posture || 'local network'}) knew which siding was short of fuel and which bridge guard took silver over scrip. By first light, every whisper in the yard turned back to *${promptFocus.slice(0, 120)}*—the one hinge nobody wanted to test before the relief train arrived.`
           : `At the edge of the yard, a liaison runner stamped mud from his boots and handed over a folded dispatch regarding *${promptFocus.slice(0, 130)}*. Nobody answered immediately. Out beyond ${prosePlace}, a single locomotive whistle cut short into the damp air, leaving only the hum of the generator and the certainty that morning orders would redraw whatever truce tonight still held.`;
 
-    const beats: string[] = [];
-    if (selectedEntity) {
-      beats.push(`- **Focal Anchor:** \`${selectedEntity.kind}\` **${selectedEntity.label}**${selectedEntity.summary ? ` — ${selectedEntity.summary}` : ''}`);
-    }
-    if (nearestChoke) {
-      const d = Math.round(haversineKm(focusAnchor, [nearestChoke.lon, nearestChoke.lat]));
-      beats.push(
-        `- **Logistics Pressure:** **${nearestChoke.label}** (${d} km away, criticality \`${nearestChoke.criticalityScore}\`) — ${nearestChoke.reason}.`
-      );
-    }
-    if (nearbyEvents[0]) {
-      beats.push(
-        `- **Chronicle Resonance:** Year ${nearbyEvents[0].year} — *${nearbyEvents[0].title}*: ${nearbyEvents[0].text.slice(0, 150)}${nearbyEvents[0].text.length > 150 ? '…' : ''}`
-      );
-    }
-    if (refSnippets[0]) {
-      beats.push(`- **Grounded Reference (${refSnippets[0].source}):** "${refSnippets[0].snippet}"`);
-    }
-
     return [
       `## ${sceneTitle}`,
-      `> **Year ${targetYear}, ${atmo.seasonLabel}** · ${placeName} (\`${coordStr}\`) · *Grounded Story Desk Draft*`,
+      `> *Year ${targetYear}, ${atmo.seasonLabel} — ${placeName}*`,
       '',
       `${yearJumpNote}${p1}`,
       '',
       p2,
       '',
       p3,
-      '',
-      '---',
-      '### Continuity & Craft Notes',
-      ...(beats.length > 0
-        ? beats
-        : [
-            `- **Nearby Ground:** ${nearbyNodes.length} mapped node(s) and ${nearbyUnits.length} formation(s) within ${radiusKm} km.`,
-          ]),
-      `- **Next Beat Ideas:** Escalate into a tense checkpoint confrontation at **${infraNode?.name || cleanPlace}**, shift POV to ${opposingUnit ? `an observer inside **${opposingUnit.label}**` : 'a civilian railwayman'}, or click **Stamp Story Pin** below to anchor this episode on the map.`,
     ].join('\n');
   }
 
@@ -1846,75 +1943,119 @@ export function generateOfflineStoryDeskDraft(params: OfflineStoryDeskParams): s
     ].join('\n');
   }
 
-  // ── 4. DISCUSS & THEORIZE MODE (DEFAULT) ─────────────────────────────────
-  const powerLines = (age?.powers || [])
-    .slice(0, 3)
-    .map((p) => `**${p.n}** (out ${p.out}, steel ${p.steel}, oil ${p.oil})`)
-    .join(' · ');
+  // ── 4. WAR REPORT / SITREP MODE ──────────────────────────────────────────
+  const normalizedMode = normalizeChatModeId(mode);
+  const resolvedModeDef = resolveChatMode(normalizedMode, world.customChatModes);
 
-  const activeBuildCount = (age?.strategy?.buildQueue || []).filter(
-    (b) => b.status === 'building' || b.status === 'planned'
-  ).length;
-  const totalUnlockedTechs = Object.values(age?.strategy?.unlockedTechs || {}).reduce(
-    (acc, list) => acc + (list?.length || 0),
-    0
-  );
+  if (normalizedMode === 'war_report') {
+    const activeBuildCount = (age?.strategy?.buildQueue || []).filter(
+      (b) => b.status === 'building' || b.status === 'planned'
+    ).length;
+    const totalUnlockedTechs = Object.values(age?.strategy?.unlockedTechs || {}).reduce(
+      (acc, list) => acc + (list?.length || 0),
+      0
+    );
+    const threatLevel =
+      nearbyFronts.length > 0 || (leadUnit && opposingUnit)
+        ? 'ELEVATED — ACTIVE CONTACT'
+        : nearestChoke
+          ? 'GUARDED — LOGISTICS EXPOSURE'
+          : 'ROUTINE — REAR / GARRISON WATCH';
 
-  const whatIfs: string[] = [
-    nearestChoke
-      ? `**What if \`${nearestChoke.label}\` goes offline for three weeks?** With ${nearestChoke.dependentUnits} dependent unit(s) and criticality \`${nearestChoke.criticalityScore}\`, which nearby faction pivots first—and does it improvise coastal coasters, horse-drawn columns, or a tactical withdrawal?`
-      : `**What breaks first in a prolonged stalemate around ${cleanPlace}?** Is the limiting factor fuel, rail wagons, local scrip trust, or political patience in the capital?`,
-    opposingUnit && leadUnit
-      ? `**Force asymmetry between ${leadUnit.label} and ${opposingUnit.label}:** If ${prettyFaction(leadUnit.side)} commits to a local push in ${atmo.seasonLabel.toLowerCase()} weather, does ${prettyFaction(opposingUnit.side)} trade space along **${primaryCorridor?.label || cleanPlace}** or counter-punch the flank?`
-      : `**Who actually runs ${cleanPlace} after dark?** When regular command is thin or stretched, which local syndicate, municipal council, or partisan broker sets the real terms of supply?`,
-    nearbyEvents[0]
-      ? `**Causal shadow of Year ${nearbyEvents[0].year} (${nearbyEvents[0].title}):** How are commanders or civilians in Year ${targetYear} still over-correcting for that shock—fighting the last crisis instead of the next one?`
-      : `**Unintended second-order fallout:** If your premise (*"${promptClean.slice(0, 90)}"*) becomes settled canon in Year ${targetYear}, what neighboring Age or faction treaty has to bend to absorb it?`,
-    selectedEntity
-      ? `**Spotlight on ${selectedEntity.label}:** Should this ${selectedEntity.kind} remain a quiet background anchor, or become the named flashpoint that forces an operational turn in the next season?`
-      : `**Information fog & quiet archives:** What does the official map show here that locals—or the Fourth Archive—quietly know is inaccurate?`,
-  ];
+    const unitLines =
+      nearbyUnits.length > 0
+        ? nearbyUnits.slice(0, 6).map((x) => {
+            const bearing = compassBearing(focusAnchor, [x.unit.lon, x.unit.lat]);
+            return `- **${x.unit.label}** (${titleCaseFaction(x.unit.side)} · ${x.unit.echelon || x.unit.type}${x.unit.strength ? ` · ${x.unit.strength}` : ''}) — ${Math.round(x.distKm)} km ${bearing}`;
+          })
+        : [`- No regular formations plotted inside ${radiusKm} km; sector covered by picket/militia screen.`];
 
-  return [
-    `## Discussion Brief: ${focusSubject} (Year ${targetYear})`,
-    `> *Topic:* ${promptClean} · *Anchor:* ${placeName} (\`${coordStr}\`, ${radiusKm} km radius)`,
-    '',
-    `${yearJumpNote}### 1. Ground Reality & Force Balance`,
-    `- **Local Footprint:** **${nearbyUnits.length}** unit(s), **${nearbyNodes.length}** landmark/facility node(s), and **${nearbyLines.length}** corridor/front line(s) inside ${radiusKm} km.`,
-    `- **Faction Presence:** ${
-      rankedFactions.length > 0
-        ? rankedFactions.map(([s, c]) => `**${titleCaseFaction(s)}** (${c} unit${c === 1 ? '' : 's'})`).join(' vs. ')
-        : 'No regular military units inside this immediate radius — ripe for frontier politics, smuggling, or rapid staging.'
-    }`,
-    selectedEntity
-      ? `- **Pinned Entity Focus:** \`${selectedEntity.kind}\` **${selectedEntity.label}**${selectedEntity.summary ? ` — ${selectedEntity.summary}` : ''}.`
-      : '',
-    primaryCorridor
-      ? `- **Key Spine:** **${primaryCorridor.label}** (${primaryCorridor.category}${primaryCorridor.side ? `, ${prettyFaction(primaryCorridor.side)}` : ''}) shapes movement tempo across this sector.`
-      : '',
-    '',
-    `### 2. Logistics, Choke Points & Doctrine`,
-    nearestChoke
-      ? `- **Nearest Critical Bottleneck:** **${nearestChoke.label}** (${Math.round(haversineKm(focusAnchor, [nearestChoke.lon, nearestChoke.lat]))} km away, criticality \`${nearestChoke.criticalityScore}\`) — ${nearestChoke.reason}.`
-      : `- **Network Topology:** No acute single-point graph bottleneck detected nearby; vulnerability shifts to road/rail capacity and weather.`,
-    `- **Strategic Posture:** ${totalUnlockedTechs} unlocked tech doctrine(s) and ${activeBuildCount} queued construction order(s) active in this Age.${powerLines ? ` Top power indices: ${powerLines}.` : ''}`,
+    return [
+      `## WAR REPORT // ${focusSubject.toUpperCase()} SECTOR`,
+      `> **DTG:** Year ${targetYear} (${seasonCap}) · **GRID:** \`${coordStr}\` (${radiusKm} km envelope) · **STATUS:** \`${threatLevel}\``,
+      '',
+      `${yearJumpNote}**1. SITUATION & WEATHER**`,
+      `Sector watch around **${focusSubject}** reports ${atmo.weather}. Plotted contact picture: **${nearbyUnits.length}** formation(s), **${nearbyNodes.length}** strategic site(s), **${nearbyLines.length}** corridor/front line(s), and **${nearbyFronts.length}** active coupled front(s).`,
+      '',
+      `**2. FORCE DISPOSITION (${rankedFactions.map(([s, c]) => `${titleCaseFaction(s)}: ${c}`).join(' vs. ') || 'Uncontested'})**`,
+      ...unitLines,
+      '',
+      `**3. LOGISTICS, CHOKE POINTS & READINESS**`,
+      nearestChoke
+        ? `- **Critical Bottleneck:** **${nearestChoke.label}** (${Math.round(haversineKm(focusAnchor, [nearestChoke.lon, nearestChoke.lat]))} km · criticality \`${nearestChoke.criticalityScore}\` · ${nearestChoke.dependentUnits} dependent unit(s)) — ${nearestChoke.reason}.`
+        : `- **Network Integrity:** No single-point graph bottleneck flagged in immediate radius.`,
+      primaryCorridor
+        ? `- **Primary Artery:** **${primaryCorridor.label}** (${primaryCorridor.category}) carries sector sustainment.`
+        : `- **Primary Artery:** Secondary roads only — sustainment tempo degrades rapidly in wet weather.`,
+      `- **Theatre Doctrine:** ${totalUnlockedTechs} unlocked tech doctrine(s), ${activeBuildCount} active build order(s).${unsureEntries.length > 0 ? ` Unverified intel: ${unsureEntries.join('; ')}.` : ''}`,
+      '',
+      `**4. COMMANDER OPTIONS (RE: "${promptClean.slice(0, 90)}")**`,
+      `- **Hold & Reinforce:** Anchor reserves on **${infraNode?.name || cleanPlace}** and screen **${nearestChoke?.label || primaryCorridor?.label || 'trunk approaches'}**.`,
+      opposingUnit
+        ? `- **Spoiling Pressure:** Probe **${opposingUnit.label}** (${Math.round(haversineKm(focusAnchor, [opposingUnit.lon, opposingUnit.lat]))} km ${compassBearing(focusAnchor, [opposingUnit.lon, opposingUnit.lat])}) to pin opposing reserves before weather turns.`
+        : `- **Forward Expansion:** Push reconnaissance and a forward depot outward while opposing deployment remains thin.`,
+    ].join('\n');
+  }
+
+  // ── 5. CUSTOM USER MODE (if user authored a bespoke persona/mode) ────────
+  if (resolvedModeDef.custom) {
+    return [
+      `${yearJumpNote}*(${resolvedModeDef.label} · ${resolvedModeDef.tone || 'Custom mode'})*`,
+      '',
+      `Looking at **${focusSubject}** in Year ${targetYear} (${atmo.seasonLabel}) around **${cleanPlace}** — with your prompt (*"${promptClean.slice(0, 120)}"*) in mind, the live map shows **${nearbyUnits.length}** unit(s) and **${nearbyNodes.length}** site(s) within ${radiusKm} km${
+        leadUnit ? `, led nearby by **${leadUnit.label}** (${prettyFaction(leadUnit.side)})` : ''
+      }${opposingUnit ? ` facing **${opposingUnit.label}** across the approaches` : ''}.`,
+      '',
+      nearestChoke
+        ? `The biggest pressure point here is **${nearestChoke.label}** (${nearestChoke.reason.toLowerCase()}), which immediately shapes how things play out under your custom instructions. Connect a live AI key in Chat Settings to have an LLM follow your full custom prompt verbatim, or keep riffing offline here!`
+        : primaryCorridor
+          ? `Everything in this pocket flows along **${primaryCorridor.label}**, giving you a clean spine to build on. Connect a live AI key anytime for full LLM adherence to your custom mode instructions.`
+          : `This sector is still fairly open on the map, so you have plenty of room to invent freely without stepping on existing canon.`,
+    ].join('\n');
+  }
+
+  // ── 6. CASUAL CHAT MODE (DEFAULT — WARM, NATURAL, UN-FORMULAIC) ──────────
+  const factionSummary =
+    rankedFactions.length >= 2
+      ? `${titleCaseFaction(rankedFactions[0][0])} and ${titleCaseFaction(rankedFactions[1][0])} are practically breathing down each other's necks here`
+      : rankedFactions.length === 1
+        ? `${titleCaseFaction(rankedFactions[0][0])} mostly has the run of this stretch right now`
+        : `this part of the map is still wide open with no standing divisions parked nearby`;
+
+  const p1 = `${yearJumpNote}Honestly, around **${focusSubject}** in Year ${targetYear}, ${factionSummary} — you've got ${
+    nearbyUnits.length > 0 ? `${nearbyUnits.length} formation${nearbyUnits.length === 1 ? '' : 's'}` : 'no regular units yet'
+  } and ${nearbyNodes.length} mapped place${nearbyNodes.length === 1 ? '' : 's'} within ${radiusKm} km.${
+    leadUnit && opposingUnit
+      ? ` Having **${leadUnit.label}** sitting only about ${Math.round(
+          haversineKm([leadUnit.lon, leadUnit.lat], [opposingUnit.lon, opposingUnit.lat])
+        )} km from **${opposingUnit.label}** gives this whole corner a really tense, coiled-spring energy.`
+      : leadUnit
+        ? ` **${leadUnit.label}** is the main presence holding things down right around here.`
+        : ''
+  }`;
+
+  const p2 = nearestChoke
+    ? `What really jumps out to me about your idea (*"${promptClean.slice(0, 110)}"*) is how much everything here hinges on **${nearestChoke.label}** — ${nearestChoke.reason.toLowerCase()}. If you tug on that thread, the whole ${cleanPlace} pocket starts reacting right away, from military timetables down to black-market prices in town.`
+    : primaryCorridor
+      ? `Thinking about *"${promptClean.slice(0, 110)}"* — since **${primaryCorridor.label}** is the main artery cutting through ${prosePlace}, any change you drop here ripples straight up and down the line.${
+          nearbyEvents[0]
+            ? ` Especially with everyone still remembering **${nearbyEvents[0].title}** from Year ${nearbyEvents[0].year}.`
+            : ''
+        }`
+      : `For *"${promptClean.slice(0, 110)}"*, you've got great breathing room around ${prosePlace} — ${atmo.weather} sets a nice mood, and there's nothing overcrowded in the local canon to box you in.${
+          nearbyEvents[0]
+            ? ` You could easily echo **${nearbyEvents[0].title}** (Year ${nearbyEvents[0].year}) if you want it to feel tied into the wider history.`
+            : ''
+        }`;
+
+  const p3 =
     unsureEntries.length > 0
-      ? `- **Unsettled Canon Nearby:** ${unsureEntries.join(' · ')} (marked unsure/rework — ideal discussion points).`
-      : '',
-    refSnippets.length > 0
-      ? `\n### 3. Pinned Reference & Lore Echoes\n${refSnippets.map((r) => `> **${r.source}:** ${r.snippet}`).join('\n>\n')}`
-      : nearbyEvents.length > 0
-        ? `\n### 3. Surrounding Chronicle Anchors\n${nearbyEvents
-            .slice(0, 3)
-            .map((ev) => `- **Year ${ev.year}${ev.season ? ` (${ev.season})` : ''} — ${ev.title}:** ${ev.text}`)
-            .join('\n')}`
-        : '',
-    '',
-    `### Sharp "What-If" Questions to Develop Canon`,
-    ...whatIfs.map((q, idx) => `${idx + 1}. ${q}`),
-  ]
-    .filter((line) => line !== '')
-    .join('\n');
+      ? `By the way, ${unsureEntries[0]} is still marked as open/unsure nearby, so if you want to bend or reshape that piece to fit where this conversation goes, it's totally fair game.`
+      : refSnippets[0]
+        ? `That also meshes nicely with your notes in *${refSnippets[0].source}* — *"${refSnippets[0].snippet.slice(0, 140)}"*. Want to riff on the human side of it, or turn part of this into a map change?`
+        : `If you want to push this further, we can just keep talking it through loosely, flip to **War Report** for a hard sitrep, or drop something straight onto the map when an idea clicks.`;
+
+  return [p1, '', p2, '', p3].join('\n');
 }
 
 // ---------------------------------------------------------------------------
@@ -1937,6 +2078,8 @@ export function buildModeStarterPrompts(params: {
   selectedEntity?: ChatSelectedEntityContext | null;
 }): StarterPromptItem[] {
   const { world, anchor, targetYear, radiusKm, mode, voice, activeAgeId, selectedEntity } = params;
+  const normMode = normalizeChatModeId(mode);
+  const modeDef = resolveChatMode(normMode, world.customChatModes);
   const resolved = resolveChatYearAge(world, targetYear, activeAgeId);
   const age = resolved.effectiveAge;
   const placeRaw = findNearestPlaceName(age, anchor);
@@ -1953,24 +2096,41 @@ export function buildModeStarterPrompts(params: {
     .filter((ev) => Math.abs(ev.year - targetYear) <= 12)
     .sort((a, b) => Math.abs(a.year - targetYear) - Math.abs(b.year - targetYear))[0];
 
-  if (mode === 'narrative') {
+  if (normMode === 'war_report') {
     return [
       {
-        label: `Night dispatch from ${place}`,
-        prompt: `Write a rain-soaked night scene near ${focus} in Year ${targetYear}${leadUnit ? ` as ${leadUnit.label} holds the line` : ''}, focused on quiet tension and physical sensory detail.`,
+        label: `Sector Sitrep: ${focus}`,
+        prompt: `Give me an urgent War Report / Sitrep on the ${focus} sector for Year ${targetYear} — force balance, readiness, supply strain, and immediate threats.`,
       },
       {
-        label: `Checkpoint vignette`,
-        prompt: `Draft a dramatic checkpoint or railway siding vignette at ${focus} where military orders clash with civilian realities and local rumours.`,
+        label: `Bottleneck Threat Report`,
+        prompt: `File a field intelligence estimate on what happens to the front if ${choke?.label || `the ${place} railhead`} is cut for 10 days.`,
       },
       {
-        label: `Chronicle chapter opener`,
-        prompt: `Open a literary historical chronicle chapter set in ${place} during Year ${targetYear}, weaving in the terrain, weather, and unspoken dread of the coming season.`,
+        label: `Offensive Readiness Check`,
+        prompt: `Assess whether ${leadUnit?.label || `our forces near ${place}`} can realistically mount a local offensive this season, with real distances and attrition risks.`,
       },
     ];
   }
 
-  if (mode === 'in_universe') {
+  if (normMode === 'narrative') {
+    return [
+      {
+        label: `Night scene at ${place}`,
+        prompt: `Write a rain-soaked night scene near ${focus} in Year ${targetYear}${leadUnit ? ` as ${leadUnit.label} holds the line` : ''}, focused on quiet tension and sensory detail.`,
+      },
+      {
+        label: `Checkpoint vignette`,
+        prompt: `Write a short human vignette at a railway siding or checkpoint in ${focus} where military orders rub up against ordinary local life.`,
+      },
+      {
+        label: `Overheard in a tavern`,
+        prompt: `Write a lively, overheard conversation in a back-street cafe in ${place} during Year ${targetYear} about rumours from the front.`,
+      },
+    ];
+  }
+
+  if (normMode === 'in_universe') {
     const voiceSpecific: Record<InUniverseVoice, StarterPromptItem[]> = {
       compact_command: [
         {
@@ -2046,15 +2206,15 @@ export function buildModeStarterPrompts(params: {
     return voiceSpecific[voice];
   }
 
-  if (mode === 'coauthor') {
+  if (normMode === 'coauthor') {
     return [
       {
         label: `3 canon additions near ${place}`,
         prompt: `Propose 3 concrete map additions (a supply depot or fort, a local irregular faction, and a story pin) with coordinates around ${focus} in Year ${targetYear}.`,
       },
       {
-        label: `Flesh out local tensions`,
-        prompt: `Design a grounded local political/logistical conflict around ${focus} that connects existing nearby units, rail lines, and settlements.`,
+        label: `Author a growth law & dilemma`,
+        prompt: `Create a new Living World growth law and progression dilemma tailored to ${focus} in Year ${targetYear}.`,
       },
       {
         label: `Resolve unsure entries`,
@@ -2063,21 +2223,34 @@ export function buildModeStarterPrompts(params: {
     ];
   }
 
-  // discuss
+  if (modeDef.custom) {
+    return [
+      {
+        label: `Explore ${focus}`,
+        prompt: `Let's look at ${focus} in Year ${targetYear} through this "${modeDef.label}" lens — what stands out most here?`,
+      },
+      {
+        label: `Riff on local tension`,
+        prompt: `What's the most interesting tension or hidden story simmering around ${place} right now?`,
+      },
+    ];
+  }
+
+  // casual (default)
   return [
     {
-      label: `Debate holding ${focus}`,
-      prompt: `Debate whether the defending side can realistically hold ${focus} in Year ${targetYear} if ${choke?.label || 'primary rail supply'} comes under pressure.`,
+      label: `Vibe-check ${focus}`,
+      prompt: `Hey, what's the feel of ${focus} right now in Year ${targetYear}? What's working well on the map and what feels like it wants more life?`,
     },
     {
-      label: `Logistics & force audit`,
-      prompt: `Analyze the force balance, terrain advantages, and supply bottlenecks within ${radiusKm} km of ${place}, and surface the sharpest strategic dilemmas.`,
-    },
-    {
-      label: nearEvent ? `Aftermath of Year ${nearEvent.year}` : `Alternate-history fork`,
+      label: `Kick around a what-if`,
       prompt: nearEvent
-        ? `Discuss how "${nearEvent.title}" (Year ${nearEvent.year}) ripples into Year ${targetYear} around ${focus}, and what changes if a different choice had been made.`
-        : `Explore a plausible alternate-history turning point around ${focus} in Year ${targetYear} and trace its logistical and political consequences.`,
+        ? `What if "${nearEvent.title}" (Year ${nearEvent.year}) had gone sideways — how weird would ${place} look by Year ${targetYear}?`
+        : `Let's brainstorm a wild but believable twist that could shake up ${focus} over the next couple of seasons.`,
+    },
+    {
+      label: `Everyday life in ${place}`,
+      prompt: `Forget the grand strategy for a minute — what's everyday life actually like for someone living in ${place} right now?`,
     },
   ];
 }
@@ -2219,12 +2392,13 @@ export function saveSavedTalks(worldId: string, talks: SavedMapTalk[]): void {
   }
 }
 
-export function formatTalkAsText(talk: SavedMapTalk): string {
-  const modeLabel = talk.mode ? CHAT_MODE_META[talk.mode]?.label : undefined;
+export function formatTalkAsText(talk: SavedMapTalk, customModes?: ChatModeDefinition[]): string {
+  const modeLabel = talk.mode ? resolveChatMode(talk.mode, customModes).label : undefined;
   const voiceLabel =
     talk.mode === 'in_universe' && talk.voice ? IN_UNIVERSE_VOICE_META[talk.voice]?.label : undefined;
   const header = [
     `# ${talk.title}`,
+    talk.parentThreadTitle ? `Branched from: ${talk.parentThreadTitle}` : '',
     `Place: ${talk.placeName} (${talk.anchor[1].toFixed(3)}°N, ${talk.anchor[0].toFixed(3)}°E)`,
     `Year: ${talk.targetYear} (starting from ${talk.startingAgeName}, Year ${talk.startingYear}${talk.startingTurnLabel ? ` · ${talk.startingTurnLabel}` : ''})`,
     modeLabel ? `Mode: ${modeLabel}${voiceLabel ? ` (${voiceLabel})` : ''}` : '',
@@ -2235,7 +2409,7 @@ export function formatTalkAsText(talk: SavedMapTalk): string {
     .filter((l, idx, arr) => l !== '' || idx === arr.length - 1)
     .join('\n');
   const body = talk.messages
-    .map((m) => `**${m.role === 'user' ? 'Elara' : m.source === 'offline_desk' ? 'Story Desk (Local)' : 'Narrative Studio'}**:\n${m.text}`)
+    .map((m) => `**${m.role === 'user' ? 'Creator' : m.source === 'offline_desk' ? 'Story Desk (Local)' : 'Atlas Chat'}**:\n${m.text}`)
     .join('\n\n---\n\n');
   const held =
     talk.heldProposals.length > 0
@@ -2269,6 +2443,7 @@ export function talkToThreadRecord(talk: SavedMapTalk): ChatThreadRecord {
     voice: m.voice,
     source: m.source === 'offline_desk' ? 'local' : m.source === 'live' ? 'ai' : undefined,
     modelLabel: m.modelLabel,
+    editedAt: m.editedAt,
   }));
 
   const createdAt = messages[0]?.at || talk.updatedAt || new Date().toISOString();
@@ -2289,6 +2464,9 @@ export function talkToThreadRecord(talk: SavedMapTalk): ChatThreadRecord {
     mode: talk.mode,
     voice: talk.voice,
     olderSummary: talk.olderSummary,
+    parentThreadId: talk.parentThreadId,
+    parentThreadTitle: talk.parentThreadTitle,
+    branchedFromMessageId: talk.branchedFromMessageId,
     messages,
   };
 }
@@ -2317,6 +2495,7 @@ export function threadRecordToTalk(thread: ChatThreadRecord, worldId: string): S
         : undefined,
     source: m.source === 'local' ? 'offline_desk' : m.source === 'ai' ? 'live' : undefined,
     modelLabel: m.modelLabel,
+    editedAt: m.editedAt,
   }));
 
   return {
@@ -2334,6 +2513,9 @@ export function threadRecordToTalk(thread: ChatThreadRecord, worldId: string): S
     voice,
     messages,
     olderSummary: thread.olderSummary,
+    parentThreadId: thread.parentThreadId,
+    parentThreadTitle: thread.parentThreadTitle,
+    branchedFromMessageId: thread.branchedFromMessageId,
     heldProposals: [],
     updatedAt: thread.updatedAt || thread.createdAt,
   };
