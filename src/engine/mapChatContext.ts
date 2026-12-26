@@ -343,6 +343,7 @@ export function buildMapChatSystemPrompt(options?: {
       '- Create node: `{"type":"PLACE_NODE","payload":{"name":"...","category":"place|base|fort|airfield|industry|oil|depot|site|crossing|mine|story","faction":"compact","lon":26.5,"lat":41.6,"tier":2,"notes":"..."}}`',
       '- Edit node by exact id: `{"type":"UPDATE_NODE","payload":{"id":"<exact node id>","patch":{"tier":1,"output":120,"notes":"..."}}}`',
       '- Draw line/zone/link/remove: `ADD_LINE` (`pts:[[lon,lat],...]`), `ADD_ZONE`, `ADD_EDGE` (`fromId`,`toId`,`relation`), `DELETE_ENTITY` (`kind`,`id`).',
+      '- Author world systems (approval-gated): `ADD_GROWTH_LAW` (Living World seasonal law), `ADD_PROGRESSION_EVENT` (dilemma with choices & optional `manifest` recipes), `ADD_CUSTOM_TECH` (tech blueprint), `ADD_CUSTOM_RULE` (wargame IF-THEN rule).',
       '- Coordinate-free terrain siting (prefer when placing generic works without exact coords): `{"recipe":{"label":"Radar Mast","entity":"node","nodeCategory":"site","count":1,"anchor":"coast|frontier|friendly_node|between_friendly","minKm":20,"maxKm":95,"nameTemplate":"{near} Radar Mast"}}`.',
       'Only emit an `atlas-patch` block when proposing concrete map edits or additions; omit it during pure lore discussion unless asked.'
     );

@@ -112,6 +112,7 @@ export interface VerdBarProps {
   onGroupMultiSelection: () => void;
   onBulkFactionMultiSelection: (side: FactionId) => void;
   onBulkFlagMultiSelection: () => void;
+  onSendMultiSelectionToChat?: () => void;
   onClearMultiSelection: () => void;
   canUndo: boolean;
   canRedo: boolean;
@@ -277,6 +278,7 @@ export const VerdBar: React.FC<VerdBarProps> = ({
   onGroupMultiSelection,
   onBulkFactionMultiSelection,
   onBulkFlagMultiSelection,
+  onSendMultiSelectionToChat,
   onClearMultiSelection,
   canUndo,
   canRedo,
@@ -944,6 +946,17 @@ export const VerdBar: React.FC<VerdBarProps> = ({
               />
             ))}
           </div>
+          {onSendMultiSelectionToChat && (
+            <button
+              type="button"
+              onClick={onSendMultiSelectionToChat}
+              title="Pin all selected units & nodes as live JSON into AI Chat to discuss or batch-edit"
+              className="flex items-center gap-1 rounded-xl bg-emerald-600/14 px-2.5 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-600/24 dark:bg-emerald-400/18 dark:text-emerald-200 transition-colors"
+            >
+              <Sparkles className="h-3 w-3" />
+              <span>Send to Chat</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onBulkFlagMultiSelection}

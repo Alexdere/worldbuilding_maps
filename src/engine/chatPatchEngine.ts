@@ -3,9 +3,12 @@ import { clampLonLat } from './invariants';
 import type {
   AgeEra,
   AtlasCommand,
+  CustomRuleCard,
+  CustomTechBlueprint,
   FactionId,
   GraphEntityKind,
   LineCategory,
+  LivingGrowthLaw,
   LonLat,
   ManifestRecipe,
   MapLine,
@@ -13,9 +16,13 @@ import type {
   MapZone,
   MilitaryUnit,
   NodeCategory,
+  PowerTech,
+  ProgressionEventChoice,
   RelationType,
   ReviewStatus,
+  RuleHook,
   UnitType,
+  WorldProgressionEvent,
   ZoneCategory,
 } from './types';
 import { hashSeed, parseAiManifestRecipes, planManifestation } from './worldManifest';
@@ -35,8 +42,8 @@ export interface PatchFieldDiff {
 export interface ChatPatchOp {
   /** Local stable key for UI selection checkboxes */
   opId: string;
-  action: 'create' | 'update' | 'move' | 'delete' | 'link' | 'manifest';
-  entityKind: 'unit' | 'node' | 'line' | 'zone' | 'edge' | 'group' | 'recipe';
+  action: 'create' | 'update' | 'move' | 'delete' | 'link' | 'manifest' | 'system';
+  entityKind: 'unit' | 'node' | 'line' | 'zone' | 'edge' | 'group' | 'recipe' | 'law' | 'event' | 'tech' | 'rule';
   targetId?: string;
   label: string;
   summary: string;
@@ -794,6 +801,248 @@ function normalizeSingleItem(
     };
   }
 
+  // 2b. World-System Authoring Commands (Living Growth Law, Progression Dilemma, Tech Blueprint, Wargame IF-THEN Rule)
+  const lawSrc =
+    cmdType === 'ADD_GROWTH_LAW' && payloadObj
+      ? payloadObj
+      : obj.growthLaw && typeof obj.growthLaw === 'object'
+        ? (obj.growthLaw as Record<string, unknown>)
+        : null;
+  if (lawSrc) {
+    const label = asStr(lawSrc.label) || 'Custom Growth Law';
+    const rawRecipe = lawSrc.recipe && typeof lawSrc.recipe === 'object' ? (lawSrc.recipe as Record<string, unknown>) : null;
+    const flatRecipe = rawRecipe
+      ? {
+          ...rawRecipe,
+          ...((rawRecipe.siting && typeof rawRecipe.siting === 'object'
+            ? (rawRecipe.siting as Record<string, unknown>)
+            : {}) as Record<string, unknown>),
+        }
+      : { label, entity: 'node', nodeCategory: 'site', count: 1, anchor: 'friendly_node' };
+    const parsedRec = parseAiManifestRecipes(JSON.stringify([flatRecipe]))[0];
+    const law: LivingGrowthLaw = {
+      id: asStr(lawSrc.id) || `law-ai-${Date.now().toString(36)}-${idx}`,
+      label,
+      description: asStr(lawSrc.description) || `Seasonal growth law authored in chat: ${label}.`,
+      weight: Math.max(1, Math.min(5, Math.round(asNum(lawSrc.weight) ?? 2))),
+      enabled: typeof lawSrc.enabled === 'boolean' ? lawSrc.enabled : true,
+      condition:
+        lawSrc.condition && typeof lawSrc.condition === 'object'
+          ? (lawSrc.condition as LivingGrowthLaw['condition'])
+          : { kind: 'all', items: [] },
+      recipe: parsedRec,
+    };
+    return {
+      op: {
+        opId,
+        action: 'system',
+        entityKind: 'law',
+        targetId: law.id,
+        label: law.label,
+        summary: `Install Living Growth Law "${law.label}" (weight ${law.weight} · +${law.recipe.count} ${law.recipe.label})`,
+        command: { type: 'ADD_GROWTH_LAW', payload: law },
+        rawJson: obj,
+      },
+    };
+  }
+
+  const eventSrc =
+    cmdType === 'ADD_PROGRESSION_EVENT' && payloadObj
+      ? payloadObj
+      : obj.progressionEvent && typeof obj.progressionEvent === 'object'
+        ? (obj.progressionEvent as Record<string, unknown>)
+        : null;
+  if (eventSrc) {
+    const title = asStr(eventSrc.title) || 'New World Dilemma';
+    const rawCat = asStr(eventSrc.category);
+    const category: WorldProgressionEvent['category'] =
+      rawCat === 'tech' || rawCat === 'political' || rawCat === 'economic' || rawCat === 'military' || rawCat === 'lore'
+        ? rawCat
+        : 'political';
+    const rawChoices = Array.isArray(eventSrc.choices) ? eventSrc.choices : [];
+    const choices: ProgressionEventChoice[] =
+      rawChoices.length > 0
+        ? rawChoices.slice(0, 4).map((c, ci) => {
+            const co = (c && typeof c === 'object' ? c : {}) as Record<string, unknown>;
+            const manifest = Array.isArray(co.manifest)
+              ? parseAiManifestRecipes(
+                  JSON.stringify(
+                    co.manifest.map((mr) => {
+                      const m = (mr && typeof mr === 'object' ? mr : {}) as Record<string, unknown>;
+                      return {
+                        ...m,
+                        ...((m.siting && typeof m.siting === 'object' ? m.siting : {}) as Record<string, unknown>),
+                      };
+                    })
+                  )
+                )
+              : undefined;
+            return {
+              id: asStr(co.id) || `ch-ai-${Date.now().toString(36)}-${ci}`,
+              label: asStr(co.label) || `Option ${ci + 1}`,
+              description: asStr(co.description) || 'Shape how the realm responds.',
+              varUpdates:
+                co.varUpdates && typeof co.varUpdates === 'object'
+                  ? (co.varUpdates as Record<string, number | string | boolean>)
+                  : undefined,
+              timelineTitle: asStr(co.timelineTitle),
+              timelineText: asStr(co.timelineText),
+              memoryNote: asStr(co.memoryNote),
+              manifest: manifest && manifest.length ? manifest : undefined,
+            };
+          })
+        : [
+            {
+              id: `ch-ai-${Date.now().toString(36)}-a`,
+              label: 'Commit Resources & Expand',
+              description: 'Invest immediately and manifest works on the map.',
+            },
+            {
+              id: `ch-ai-${Date.now().toString(36)}-b`,
+              label: 'Hold Reserves & Consolidate',
+              description: 'Conserve strength for later seasons.',
+            },
+          ];
+    const ev: WorldProgressionEvent = {
+      id: asStr(eventSrc.id) || `ev-ai-${Date.now().toString(36)}-${idx}`,
+      title,
+      category,
+      summary: asStr(eventSrc.summary) || 'A reactive milestone authored from your worldbuilding session.',
+      trigger:
+        eventSrc.trigger && typeof eventSrc.trigger === 'object'
+          ? (eventSrc.trigger as WorldProgressionEvent['trigger'])
+          : { kind: 'all', items: [] },
+      choices,
+      custom: true,
+    };
+    return {
+      op: {
+        opId,
+        action: 'system',
+        entityKind: 'event',
+        targetId: ev.id,
+        label: ev.title,
+        summary: `Author ${ev.category} dilemma "${ev.title}" (${ev.choices.length} choices)`,
+        command: { type: 'ADD_PROGRESSION_EVENT', payload: ev },
+        rawJson: obj,
+      },
+    };
+  }
+
+  const techSrc =
+    cmdType === 'ADD_CUSTOM_TECH' && payloadObj
+      ? payloadObj
+      : obj.customTech && typeof obj.customTech === 'object'
+        ? (obj.customTech as Record<string, unknown>)
+        : null;
+  if (techSrc) {
+    const name = asStr(techSrc.name) || 'Custom Doctrine Blueprint';
+    const rawBranch = asStr(techSrc.branch);
+    const branch: keyof PowerTech =
+      rawBranch === 'signals' ||
+      rawBranch === 'air' ||
+      rawBranch === 'naval' ||
+      rawBranch === 'armour' ||
+      rawBranch === 'engines' ||
+      rawBranch === 'chemistry'
+        ? rawBranch
+        : 'signals';
+    const tierNum = Math.max(1, Math.min(3, Math.round(asNum(techSrc.tier) ?? 2))) as 1 | 2 | 3;
+    const tech: CustomTechBlueprint = {
+      id: asStr(techSrc.id) || `tech-ai-${Date.now().toString(36)}-${idx}`,
+      branch,
+      tier: tierNum,
+      name,
+      short: asStr(techSrc.short) || name.slice(0, 18),
+      eraHint: asStr(techSrc.eraHint) || 'Year 124+',
+      prereqIds: Array.isArray(techSrc.prereqIds) ? techSrc.prereqIds.map(String) : [],
+      minBranchLevel: Math.max(1, Math.min(10, Math.round(asNum(techSrc.minBranchLevel) ?? 4))),
+      researchCost: Math.max(20, Math.min(400, Math.round(asNum(techSrc.researchCost) ?? 90))),
+      summary: asStr(techSrc.summary) || 'Custom doctrine blueprint authored via AI Chat.',
+      conceptualPremise: asStr(techSrc.conceptualPremise),
+      effectLabels: Array.isArray(techSrc.effectLabels)
+        ? techSrc.effectLabels.map(String)
+        : ['+10% operational readiness'],
+      modifiers:
+        techSrc.modifiers && typeof techSrc.modifiers === 'object'
+          ? (techSrc.modifiers as Record<string, number>)
+          : { supplyReachMul: 1.08 },
+      requirements: Array.isArray(techSrc.requirements)
+        ? (techSrc.requirements as CustomTechBlueprint['requirements'])
+        : [],
+      custom: true,
+    };
+    return {
+      op: {
+        opId,
+        action: 'system',
+        entityKind: 'tech',
+        targetId: tech.id,
+        label: tech.name,
+        summary: `Author Tier ${tech.tier} ${tech.branch} tech "${tech.name}" (cost ${tech.researchCost})`,
+        command: { type: 'ADD_CUSTOM_TECH', payload: tech },
+        rawJson: obj,
+      },
+    };
+  }
+
+  const ruleSrc =
+    cmdType === 'ADD_CUSTOM_RULE' && payloadObj
+      ? payloadObj
+      : obj.customRule && typeof obj.customRule === 'object'
+        ? (obj.customRule as Record<string, unknown>)
+        : null;
+  if (ruleSrc) {
+    const name = asStr(ruleSrc.name) || 'Custom Wargame Rule';
+    const rawHook = asStr(ruleSrc.hook);
+    const validHooks: RuleHook[] = [
+      'combat_attack',
+      'combat_defense',
+      'move_range',
+      'supply_reach',
+      'research_speed',
+      'turn_start',
+    ];
+    const hook: RuleHook = validHooks.includes(rawHook as RuleHook) ? (rawHook as RuleHook) : 'combat_defense';
+    const rawEff = asStr(ruleSrc.effectKind);
+    const effectKind: CustomRuleCard['effectKind'] =
+      rawEff === 'mul' ||
+      rawEff === 'add' ||
+      rawEff === 'morale_delta' ||
+      rawEff === 'strength_delta' ||
+      rawEff === 'vp_delta' ||
+      rawEff === 'log'
+        ? rawEff
+        : 'mul';
+    const rule: CustomRuleCard = {
+      id: asStr(ruleSrc.id) || `rule-ai-${Date.now().toString(36)}-${idx}`,
+      name,
+      enabled: typeof ruleSrc.enabled === 'boolean' ? ruleSrc.enabled : true,
+      hook,
+      priority: Math.round(asNum(ruleSrc.priority) ?? 50),
+      condition:
+        ruleSrc.condition && typeof ruleSrc.condition === 'object'
+          ? (ruleSrc.condition as CustomRuleCard['condition'])
+          : { kind: 'all', items: [] },
+      effectKind,
+      effectValue: asNum(ruleSrc.effectValue) ?? (effectKind === 'mul' ? 1.15 : 5),
+      logMessage: asStr(ruleSrc.logMessage) || `Custom rule "${name}" triggered`,
+      description: asStr(ruleSrc.description) || 'Authored via AI Chat.',
+    };
+    return {
+      op: {
+        opId,
+        action: 'system',
+        entityKind: 'rule',
+        targetId: rule.id,
+        label: rule.name,
+        summary: `Install IF-THEN Rule "${rule.name}" on ${rule.hook} (${rule.effectKind} ${rule.effectValue})`,
+        command: { type: 'ADD_CUSTOM_RULE', payload: rule },
+        rawJson: obj,
+      },
+    };
+  }
+
   // 3. Forgiving shorthand (`{ op?, entity?, id?, ...entityFields }`)
   const opHint = asStr(obj.op ?? obj.action)?.toLowerCase();
   const entHint = asStr(obj.entity ?? obj.kind)?.toLowerCase();
@@ -1251,6 +1500,67 @@ export function buildJsonPatchTemplates(
         null,
         2
       ),
+    },
+    {
+      id: 'new-growth-law',
+      label: '+ Growth Law',
+      description: 'Install a new seasonal Living World Growth Law',
+      json: JSON.stringify(
+        {
+          type: 'ADD_GROWTH_LAW',
+          payload: {
+            label: 'Mountain Relay Towers',
+            description: 'Automatically grows signal watch stations near high-ground towns each season.',
+            weight: 2,
+            enabled: true,
+            recipe: {
+              label: 'Signal Relay',
+              entity: 'node',
+              nodeCategory: 'site',
+              count: 1,
+              anchor: 'friendly_node',
+              minKm: 20,
+              maxKm: 85,
+              nameTemplate: '{near} Signal Relay',
+            },
+          },
+        },
+        null,
+        2
+      ),
+    },
+    {
+      id: 'new-dilemma',
+      label: '+ Dilemma',
+      description: 'Author a World Progression Dilemma whose choices appear on the map',
+      json: JSON.stringify(
+        {
+          type: 'ADD_PROGRESSION_EVENT',
+          payload: {
+            title: 'Border Garrison Charter',
+            category: 'military',
+            summary: 'Frontier commanders request permanent concrete redoubts or mobile motorized brigades.',
+            choices: [
+              {
+                label: 'Pour Concrete Casemates',
+                description: 'Build permanent forts along the frontier.',
+                manifest: [
+                  { label: 'Frontier Casemate', entity: 'node', nodeCategory: 'fort', count: 2, anchor: 'frontier', minKm: 20, maxKm: 85 },
+                ],
+              },
+              {
+                label: 'Raise Mobile Brigades',
+                description: 'Deploy mechanized columns ready to counterattack.',
+                manifest: [
+                  { label: 'Mobile Counterattack Column', entity: 'unit', unitType: 'mech', count: 1, anchor: 'frontier', minKm: 25, maxKm: 90 },
+                ],
+              },
+            ],
+          },
+        },
+        null,
+        2
+      ),
     }
   );
 
@@ -1258,9 +1568,198 @@ export function buildJsonPatchTemplates(
 }
 
 /**
+ * Relational Graph Auto-Linker: inspects newly created units/nodes in a patch and proposes
+ * typed `ADD_EDGE` links (`defends`, `garrisons`, `supplies`, `produces_for`, `commands`)
+ * connecting them to other items in the same patch or the nearest friendly map hub.
+ */
+export function suggestRelationalAutoLinks(ops: ChatPatchOp[], age: AgeEra): ChatPatchOp[] {
+  const existingKeys = new Set<string>();
+  for (const op of ops) {
+    if (op.command?.type === 'ADD_EDGE') {
+      existingKeys.add(`${op.command.payload.fromId}->${op.command.payload.toId}:${op.command.payload.relation}`);
+    }
+  }
+
+  const batchUnits: Array<{ label: string; side: FactionId; type: UnitType; lon: number; lat: number }> = [];
+  const batchNodes: Array<{ name: string; faction: FactionId; category: NodeCategory; lon: number; lat: number }> = [];
+  for (const op of ops) {
+    if (op.command?.type === 'PLACE_UNIT') {
+      const p = op.command.payload;
+      batchUnits.push({ label: p.label, side: p.side, type: p.type, lon: p.lon, lat: p.lat });
+    } else if (op.command?.type === 'PLACE_NODE') {
+      const p = op.command.payload;
+      batchNodes.push({
+        name: p.name,
+        faction: (p.faction || 'compact') as FactionId,
+        category: p.category,
+        lon: p.lon,
+        lat: p.lat,
+      });
+    }
+  }
+
+  const out: ChatPatchOp[] = [];
+  const pushEdge = (
+    fromKind: GraphEntityKind,
+    fromId: string,
+    fromLabel: string,
+    toKind: GraphEntityKind,
+    toId: string,
+    toLabel: string,
+    relation: RelationType,
+    coord: { lon: number; lat: number },
+    distKm: number
+  ) => {
+    if (fromKind === toKind && fromId === toId) return;
+    const key = `${fromId}->${toId}:${relation}`;
+    if (existingKeys.has(key)) return;
+    existingKeys.add(key);
+    out.push({
+      opId: `autolink-${out.length}-${Date.now().toString(36)}`,
+      action: 'link',
+      entityKind: 'edge',
+      label: `${fromLabel} → ${toLabel}`,
+      summary: `Auto-link "${fromLabel}" —(${relation})→ "${toLabel}" (${Math.round(distKm)} km)`,
+      previewCoord: coord,
+      command: {
+        type: 'ADD_EDGE',
+        payload: {
+          fromKind,
+          fromId,
+          toKind,
+          toId,
+          relation,
+          notes: 'Suggested by relational graph auto-linker',
+        },
+      },
+      rawJson: { type: 'ADD_EDGE', payload: { fromKind, fromId, toKind, toId, relation } },
+    });
+  };
+
+  // 1. Link newly placed units to batch forts/bases first, else nearest friendly fort/base/place
+  for (const u of batchUnits) {
+    const batchFort = batchNodes.find(
+      (n) => (n.category === 'fort' || n.category === 'base') && haversineKm([u.lon, u.lat], [n.lon, n.lat]) <= 120
+    );
+    if (batchFort) {
+      pushEdge(
+        'unit',
+        u.label,
+        u.label,
+        'node',
+        batchFort.name,
+        batchFort.name,
+        u.type === 'garrison' ? 'garrisons' : 'defends',
+        { lon: u.lon, lat: u.lat },
+        haversineKm([u.lon, u.lat], [batchFort.lon, batchFort.lat])
+      );
+      continue;
+    }
+
+    const nearNode = age.nodes
+      .filter((n) => (!n.faction || n.faction === u.side) && ['fort', 'base', 'place', 'depot'].includes(n.category))
+      .map((n) => ({ n, km: haversineKm([u.lon, u.lat], [n.lon, n.lat]) }))
+      .filter((x) => x.km <= 220)
+      .sort((a, b) => a.km - b.km)[0];
+    if (nearNode) {
+      pushEdge(
+        'unit',
+        u.label,
+        u.label,
+        'node',
+        nearNode.n.id,
+        nearNode.n.name,
+        u.type === 'hq' ? 'commands' : 'defends',
+        { lon: u.lon, lat: u.lat },
+        nearNode.km
+      );
+    }
+  }
+
+  // 2. Link newly placed depots/industries/forts to nearest friendly unit or town/hub
+  for (const n of batchNodes) {
+    if (n.category === 'depot' || n.category === 'oil') {
+      const batchUnit = batchUnits[0];
+      if (batchUnit && haversineKm([n.lon, n.lat], [batchUnit.lon, batchUnit.lat]) <= 150) {
+        pushEdge(
+          'node',
+          n.name,
+          n.name,
+          'unit',
+          batchUnit.label,
+          batchUnit.label,
+          'supplies',
+          { lon: n.lon, lat: n.lat },
+          haversineKm([n.lon, n.lat], [batchUnit.lon, batchUnit.lat])
+        );
+        continue;
+      }
+      const nearUnit = age.units
+        .filter((u) => u.side === n.faction)
+        .map((u) => ({ u, km: haversineKm([n.lon, n.lat], [u.lon, u.lat]) }))
+        .filter((x) => x.km <= 220)
+        .sort((a, b) => a.km - b.km)[0];
+      if (nearUnit) {
+        pushEdge(
+          'node',
+          n.name,
+          n.name,
+          'unit',
+          nearUnit.u.id,
+          nearUnit.u.label,
+          'supplies',
+          { lon: n.lon, lat: n.lat },
+          nearUnit.km
+        );
+      }
+    } else if (n.category === 'industry' || n.category === 'mine') {
+      const nearHub = age.nodes
+        .filter((h) => (!h.faction || h.faction === n.faction) && (h.category === 'place' || h.category === 'depot'))
+        .map((h) => ({ h, km: haversineKm([n.lon, n.lat], [h.lon, h.lat]) }))
+        .filter((x) => x.km <= 220)
+        .sort((a, b) => a.km - b.km)[0];
+      if (nearHub) {
+        pushEdge(
+          'node',
+          n.name,
+          n.name,
+          'node',
+          nearHub.h.id,
+          nearHub.h.name,
+          'produces_for',
+          { lon: n.lon, lat: n.lat },
+          nearHub.km
+        );
+      }
+    } else if (n.category === 'fort' || n.category === 'airfield') {
+      const nearTown = age.nodes
+        .filter((h) => (!h.faction || h.faction === n.faction) && h.category === 'place')
+        .map((h) => ({ h, km: haversineKm([n.lon, n.lat], [h.lon, h.lat]) }))
+        .filter((x) => x.km <= 220)
+        .sort((a, b) => a.km - b.km)[0];
+      if (nearTown) {
+        pushEdge(
+          'node',
+          n.name,
+          n.name,
+          'node',
+          nearTown.h.id,
+          nearTown.h.name,
+          'defends',
+          { lon: n.lon, lat: n.lat },
+          nearTown.km
+        );
+      }
+    }
+  }
+
+  return out;
+}
+
+/**
  * Offline Co-Author Patch Synthesizer: when the user asks to create, expand, move, or update
- * entities in Offline Story Desk mode (or uses `/expand` / `/patch`), draft an approval-gated
- * `atlas-patch` block grounded in pinned entities and the current map anchor.
+ * entities (or author world systems like growth laws, dilemmas, techs, or rules) in Offline Story Desk mode,
+ * draft an approval-gated `atlas-patch` block grounded in pinned entities and the current map anchor.
  */
 export function buildOfflineCoAuthorPatch(params: {
   prompt: string;
@@ -1278,7 +1777,14 @@ export function buildOfflineCoAuthorPatch(params: {
       .replace(/\s*\(\d+\s*km\)$/i, '')
       .trim() || 'Sector';
   const low = prompt.toLowerCase();
+
+  // Check world-system authoring requests first (growth law, dilemma, tech blueprint, wargame rule)
+  const wantsSystem =
+    /\b(growth law|living law|dilemma|progression event|world event|tech blueprint|custom tech|wargame rule|if-then rule|combat rule)\b/.test(
+      low
+    );
   const wantsPatch =
+    wantsSystem ||
     /^\/(expand|patch)\b/.test(low) ||
     /\b(add|place|create|deploy|spawn|inject|build|fortify|expand|update|upgrade|rename|strengthen|reinforce|redeploy|move|change|modify|patch|remove|delete)\b.*\b(unit|brigade|division|corps|garrison|fleet|army|node|fort|depot|town|base|airfield|rail|road|corridor|radar|factory|mine|map|sector|pinned|selected|entity)\b/.test(
       low
@@ -1289,6 +1795,102 @@ export function buildOfflineCoAuthorPatch(params: {
 
   const commands: unknown[] = [];
   const bullets: string[] = [];
+
+  if (wantsSystem) {
+    if (/\bgrowth law|living law\b/.test(low)) {
+      commands.push({
+        type: 'ADD_GROWTH_LAW',
+        payload: {
+          label: `${cleanPlace} Outpost Expansion`,
+          description: `Each passing season, grows a watch outpost or depot near ${cleanPlace} frontier hubs.`,
+          weight: 2,
+          enabled: true,
+          recipe: {
+            label: 'Watch Outpost',
+            entity: 'node',
+            nodeCategory: 'site',
+            count: 1,
+            anchor: 'friendly_node',
+            minKm: 20,
+            maxKm: 90,
+            nameTemplate: '{near} Outpost',
+          },
+        },
+      });
+      bullets.push(`New Living World Growth Law: **${cleanPlace} Outpost Expansion**.`);
+    }
+    if (/\bdilemma|progression event|world event\b/.test(low)) {
+      commands.push({
+        type: 'ADD_PROGRESSION_EVENT',
+        payload: {
+          title: `The ${cleanPlace} Charter`,
+          category: 'political',
+          summary: `Local authorities around ${cleanPlace} petition high command to choose between fortress works or rail-trade investment.`,
+          choices: [
+            {
+              label: 'Fortify the Approaches',
+              description: 'Pour concrete bastions and garrison the border crossings.',
+              manifest: [
+                { label: 'Frontier Bastion', entity: 'node', nodeCategory: 'fort', count: 2, anchor: 'frontier', minKm: 20, maxKm: 85 },
+              ],
+            },
+            {
+              label: 'Fund Commercial Rail & Markets',
+              description: 'Link nearby towns by rail and open a regional depot.',
+              manifest: [
+                { label: 'Regional Rail Spur', entity: 'line', lineCategory: 'rail', count: 1, anchor: 'between_friendly', minKm: 35, maxKm: 240 },
+                { label: 'Trade Depot', entity: 'node', nodeCategory: 'depot', count: 1, anchor: 'friendly_node', minKm: 15, maxKm: 65 },
+              ],
+            },
+          ],
+        },
+      });
+      bullets.push(`New World Progression Dilemma: **The ${cleanPlace} Charter** (2 map-manifesting choices).`);
+    }
+    if (/\btech blueprint|custom tech\b/.test(low)) {
+      commands.push({
+        type: 'ADD_CUSTOM_TECH',
+        payload: {
+          name: `${cleanPlace} Field Telemetry`,
+          short: 'Field Telemetry',
+          branch: 'signals',
+          tier: 2,
+          minBranchLevel: 4,
+          researchCost: 85,
+          summary: `Forward acoustic and radio range-finding pioneered in the ${cleanPlace} theater.`,
+          effectLabels: ['+12% defensive readiness', '+10% supply coordination'],
+          modifiers: { defenseMul: 1.12, supplyReachMul: 1.1 },
+        },
+      });
+      bullets.push(`New Custom Tech Blueprint: **${cleanPlace} Field Telemetry** (Signals Tier 2).`);
+    }
+    if (/\bwargame rule|if-then rule|combat rule\b/.test(low)) {
+      commands.push({
+        type: 'ADD_CUSTOM_RULE',
+        payload: {
+          name: `${cleanPlace} Prepared Entrenchments`,
+          hook: 'combat_defense',
+          effectKind: 'mul',
+          effectValue: 1.18,
+          description: `Grants +18% defensive bonus to fortified garrisons around ${cleanPlace}.`,
+          logMessage: `${cleanPlace} Prepared Entrenchments (+18% defense)`,
+        },
+      });
+      bullets.push(`New Wargame IF-THEN Rule: **${cleanPlace} Prepared Entrenchments** (+18% defense).`);
+    }
+    if (commands.length > 0) {
+      return [
+        `## Proposed World System — ${cleanPlace}`,
+        `I authored **${commands.length}** open world-system rule${commands.length === 1 ? '' : 's'} for your review. Inspect or edit the JSON below, then click **Approve & Inject** to install live:`,
+        '',
+        ...bullets.map((b) => `- ${b}`),
+        '',
+        '```atlas-patch',
+        JSON.stringify(commands, null, 2),
+        '```',
+      ].join('\n');
+    }
+  }
 
   // 1. If the user asked to modify/upgrade/reinforce/move pinned entities, emit UPDATE patches by exact ID!
   const wantsModify = /\b(update|upgrade|strengthen|reinforce|redeploy|move|change|modify|boost|rename|refit)\b/.test(

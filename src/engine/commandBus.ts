@@ -1,6 +1,7 @@
 import { makeId } from '../utils/geo';
 import { clampLonLat } from './invariants';
 import { computeNodeMetrics, DEFAULT_GROWTH_CONFIG } from './math';
+import { resolveEffectiveRulebook } from './registry';
 import { analyzeCoupledFront } from './topology';
 import type {
   AgeEra,
@@ -57,6 +58,14 @@ export function describeCommand(cmd: AtlasCommand): string {
       return `Flag ${cmd.payload.kind} ${cmd.payload.id} as ${cmd.payload.status}`;
     case 'SET_AGE_GROWTH':
       return `Update Age growth formula`;
+    case 'ADD_GROWTH_LAW':
+      return `Install Living Growth Law "${cmd.payload.label}"`;
+    case 'ADD_PROGRESSION_EVENT':
+      return `Author Progression Dilemma "${cmd.payload.title}"`;
+    case 'ADD_CUSTOM_TECH':
+      return `Author Tech Blueprint "${cmd.payload.name}" (${cmd.payload.branch})`;
+    case 'ADD_CUSTOM_RULE':
+      return `Install Wargame IF-THEN Rule "${cmd.payload.name}"`;
     case 'FLY_TO':
       return `Navigate camera to ${cmd.payload.lon.toFixed(2)}, ${cmd.payload.lat.toFixed(2)} (z${cmd.payload.zoom})`;
   }
@@ -327,6 +336,46 @@ export function applyAtlasCommand(
           ...a,
           growth: { ...(a.growth || DEFAULT_GROWTH_CONFIG), ...cmd.payload },
         })),
+      };
+    }
+    case 'ADD_GROWTH_LAW': {
+      const law = cmd.payload;
+      const existing = world.growthLaws || [];
+      const next = [...existing.filter((l) => l.id !== law.id), law];
+      return {
+        world: { ...world, updatedAt: new Date().toISOString(), growthLaws: next },
+        createdId: law.id,
+      };
+    }
+    case 'ADD_PROGRESSION_EVENT': {
+      const ev = cmd.payload;
+      const existing = world.progressionEvents || [];
+      const next = [...existing.filter((e) => e.id !== ev.id), { ...ev, custom: true }];
+      return {
+        world: { ...world, updatedAt: new Date().toISOString(), progressionEvents: next },
+        createdId: ev.id,
+      };
+    }
+    case 'ADD_CUSTOM_TECH': {
+      const tech = cmd.payload;
+      const existing = world.customTechs || [];
+      const next = [...existing.filter((t) => t.id !== tech.id), tech];
+      return {
+        world: { ...world, updatedAt: new Date().toISOString(), customTechs: next },
+        createdId: tech.id,
+      };
+    }
+    case 'ADD_CUSTOM_RULE': {
+      const rule = cmd.payload;
+      const rb = resolveEffectiveRulebook(world.rulebook);
+      const nextRules = [...(rb.customRules || []).filter((r) => r.id !== rule.id), rule];
+      return {
+        world: {
+          ...world,
+          updatedAt: new Date().toISOString(),
+          rulebook: { ...rb, customRules: nextRules },
+        },
+        createdId: rule.id,
       };
     }
     case 'FLY_TO':

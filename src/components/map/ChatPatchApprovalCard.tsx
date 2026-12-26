@@ -6,7 +6,9 @@ import {
   Code2,
   Eye,
   EyeOff,
+  GitBranch,
   Layers,
+  Link2,
   MapPin,
   RotateCcw,
   Sparkles,
@@ -14,6 +16,7 @@ import {
 } from 'lucide-react';
 import {
   parseFlexiblePatchJson,
+  suggestRelationalAutoLinks,
   type ChatPatchOp,
 } from '../../engine/chatPatchEngine';
 import type { AgeEra, FactionId, LonLat } from '../../engine/types';
@@ -29,6 +32,7 @@ export interface ChatPatchApprovalCardProps {
   onPreviewGhosts: (ghosts: ManifestGhost[]) => void;
   onFlyTo: (lon: number, lat: number, zoom?: number) => void;
   onApproveOps: (ops: ChatPatchOp[], label: string) => void;
+  onForkWhatIf?: (ops: ChatPatchOp[], branchTitle: string) => void;
   onStageOps: (ops: ChatPatchOp[]) => void;
   onUndo?: () => void;
 }
@@ -53,6 +57,10 @@ const ACTION_BADGE: Record<ChatPatchOp['action'], { label: string; cls: string }
   manifest: {
     label: '✦ AUTO-SITE',
     cls: 'bg-violet-600/15 text-violet-800 dark:bg-violet-400/20 dark:text-violet-200',
+  },
+  system: {
+    label: '⚙ SYSTEM',
+    cls: 'bg-teal-600/16 text-teal-900 dark:bg-teal-400/20 dark:text-teal-200',
   },
   delete: {
     label: '− DELETE',
@@ -93,10 +101,11 @@ export const ChatPatchApprovalCard: React.FC<ChatPatchApprovalCardProps> = ({
   onPreviewGhosts,
   onFlyTo,
   onApproveOps,
+  onForkWhatIf,
   onStageOps,
   onUndo,
 }) => {
-  const [status, setStatus] = useState<'pending' | 'approved' | 'staged' | 'dismissed'>('pending');
+  const [status, setStatus] = useState<'pending' | 'approved' | 'forked' | 'staged' | 'dismissed'>('pending');
   const [editOpen, setEditOpen] = useState(false);
   const [jsonDraft, setJsonDraft] = useState(initialRawJson);
   const [ops, setOps] = useState<ChatPatchOp[]>(initialOps);
@@ -119,11 +128,26 @@ export const ChatPatchApprovalCard: React.FC<ChatPatchApprovalCardProps> = ({
     [ops, selectedIds]
   );
 
+  const suggestedAutoLinks = useMemo(() => {
+    if (!age || status !== 'pending') return [];
+    return suggestRelationalAutoLinks(ops, age);
+  }, [age, ops, status]);
+
   const toggleOp = (opId: string) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(opId)) next.delete(opId);
       else next.add(opId);
+      return next;
+    });
+  };
+
+  const handleAddAutoLinks = () => {
+    if (!suggestedAutoLinks.length) return;
+    setOps((prev) => [...prev, ...suggestedAutoLinks]);
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      suggestedAutoLinks.forEach((l) => next.add(l.opId));
       return next;
     });
   };
@@ -165,6 +189,16 @@ export const ChatPatchApprovalCard: React.FC<ChatPatchApprovalCardProps> = ({
     setStatus('approved');
   };
 
+  const handleFork = () => {
+    if (!selectedOps.length || !onForkWhatIf) return;
+    onPreviewGhosts([]);
+    setPreviewActive(false);
+    const title = selectedOps[0]?.label || 'Chat Branch';
+    onForkWhatIf(selectedOps, title);
+    setAppliedCount(selectedOps.length);
+    setStatus('forked');
+  };
+
   const handleStage = () => {
     if (!selectedOps.length) return;
     onPreviewGhosts([]);
@@ -192,7 +226,7 @@ export const ChatPatchApprovalCard: React.FC<ChatPatchApprovalCardProps> = ({
     <div
       data-patch-card={messageId}
       className={`mt-3 rounded-xl border p-2.5 text-xs transition-colors ${
-        status === 'approved'
+        status === 'approved' || status === 'forked'
           ? 'border-emerald-600/40 bg-emerald-500/[0.08] dark:border-emerald-400/35 dark:bg-emerald-950/30'
           : status === 'staged'
             ? 'border-sky-600/35 bg-sky-500/[0.08] dark:border-sky-400/30 dark:bg-sky-950/25'
@@ -202,7 +236,7 @@ export const ChatPatchApprovalCard: React.FC<ChatPatchApprovalCardProps> = ({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5">
-          {status === 'approved' ? (
+          {status === 'approved' || status === 'forked' ? (
             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
           ) : (
             <Sparkles className="h-3.5 w-3.5 text-amber-700 dark:text-[#e6c580]" />
@@ -210,9 +244,11 @@ export const ChatPatchApprovalCard: React.FC<ChatPatchApprovalCardProps> = ({
           <span className="font-semibold text-stone-900 dark:text-slate-100">
             {status === 'approved'
               ? `Injected ${appliedCount} Change${appliedCount === 1 ? '' : 's'} onto Map`
-              : status === 'staged'
-                ? 'Staged to Review Proposals Tray'
-                : `AI Proposed Map Patch (${ops.length})`}
+              : status === 'forked'
+                ? `Forked What-If Age (${appliedCount} Change${appliedCount === 1 ? '' : 's'} + Diff Active)`
+                : status === 'staged'
+                  ? 'Staged to Review Proposals Tray'
+                  : `AI Proposed Patch (${ops.length})`}
           </span>
           {status === 'pending' && (
             <span className="rounded-full bg-amber-600/16 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-900 dark:bg-amber-400/20 dark:text-amber-200">
@@ -224,6 +260,17 @@ export const ChatPatchApprovalCard: React.FC<ChatPatchApprovalCardProps> = ({
         <div className="flex items-center gap-1">
           {status === 'pending' && (
             <>
+              {suggestedAutoLinks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleAddAutoLinks}
+                  title="Automatically append typed relational graph links (defends / supplies / produces_for) to nearby friendly hubs"
+                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-600/30 bg-indigo-500/12 px-2 py-0.5 text-[10px] font-semibold text-indigo-900 hover:bg-indigo-500/22 dark:border-indigo-400/35 dark:bg-indigo-400/18 dark:text-indigo-200"
+                >
+                  <Link2 className="h-3 w-3" />
+                  <span>+ Auto-Link ({suggestedAutoLinks.length})</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleTogglePreview}
@@ -248,7 +295,7 @@ export const ChatPatchApprovalCard: React.FC<ChatPatchApprovalCardProps> = ({
               </button>
             </>
           )}
-          {status === 'approved' && onUndo && (
+          {(status === 'approved' || status === 'forked') && onUndo && (
             <button
               type="button"
               onClick={() => {
@@ -356,7 +403,7 @@ export const ChatPatchApprovalCard: React.FC<ChatPatchApprovalCardProps> = ({
       {editOpen && status === 'pending' && (
         <div className="mt-2 space-y-1.5 rounded-lg border border-stone-900/15 bg-white/95 p-2 dark:border-slate-700 dark:bg-slate-950/90">
           <div className="flex items-center justify-between text-[10px] font-semibold text-stone-600 dark:text-slate-300">
-            <span>Edit Patch JSON (AtlasCommand[], entity JSON, or ManifestRecipe)</span>
+            <span>Edit Patch JSON (AtlasCommand[], entity JSON, system rule, or ManifestRecipe)</span>
             <button
               type="button"
               onClick={() => setEditOpen(false)}
@@ -398,7 +445,7 @@ export const ChatPatchApprovalCard: React.FC<ChatPatchApprovalCardProps> = ({
       {/* Approval Action Footer */}
       {status === 'pending' && (
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-amber-800/15 pt-2 dark:border-white/10">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               disabled={selectedOps.length === 0}
@@ -408,6 +455,18 @@ export const ChatPatchApprovalCard: React.FC<ChatPatchApprovalCardProps> = ({
               <Check className="h-3.5 w-3.5" />
               <span>Approve & Inject ({selectedOps.length})</span>
             </button>
+            {onForkWhatIf && (
+              <button
+                type="button"
+                disabled={selectedOps.length === 0}
+                onClick={handleFork}
+                title="Fork current Age into a safe What-If branch, inject these changes there, and open Age Diff without touching canon"
+                className="inline-flex items-center gap-1 rounded-lg border border-violet-600/35 bg-violet-500/12 px-2 py-1 text-[10.5px] font-semibold text-violet-900 hover:bg-violet-500/20 disabled:opacity-40 dark:border-violet-400/35 dark:bg-violet-400/18 dark:text-violet-200"
+              >
+                <GitBranch className="h-3 w-3" />
+                <span>Fork What-If</span>
+              </button>
+            )}
             <button
               type="button"
               disabled={selectedOps.length === 0}

@@ -85,12 +85,14 @@ import type {
   ChatThreadRecord,
   CommandLogEntry,
   CoupledFront,
+  CustomLayerPreset,
   CustomTechBlueprint,
   EntityGroup,
   EntityRef,
   FactionId,
   GraphEdge,
   GroupKind,
+  LayerKey,
   LibraryDocument,
   LivingGrowthLaw,
   LivingWorldSettings,
@@ -281,6 +283,7 @@ function normalizeWorld(raw: Partial<WorldState>): WorldState {
         : {},
     growthLaws: Array.isArray(raw.growthLaws) ? raw.growthLaws : [],
     livingWorld: resolveLivingWorld(raw.livingWorld),
+    customLayerPresets: Array.isArray(raw.customLayerPresets) ? raw.customLayerPresets : [],
     appliedAddonIds,
     dismissedSeedIds: dismissed,
   };
@@ -1453,6 +1456,147 @@ export function useWorldStore(
   );
 
   /** Atomically apply a batch of AtlasCommands & ManifestRecipes (e.g. approved AI chat patch or JSON injection) */
+  const applyBatchToWorldState = useCallback(
+    (
+      startWorld: WorldState,
+      items: Array<{ command?: AtlasCommand; recipes?: ManifestRecipe[] }>,
+      sourceLabel: string,
+      opts?: { source?: ManifestLogEntry['source']; faction?: FactionId }
+    ): { world: WorldState; count: number } => {
+      let nextWorld = startWorld;
+      let appliedCount = 0;
+      const lw = resolveLivingWorld(startWorld.livingWorld);
+      const faction = opts?.faction || lw.faction;
+      const logItems: ManifestLogItem[] = [];
+      const createdByLabel = new Map<string, { kind: 'unit' | 'node'; id: string }>();
+
+      for (let idx = 0; idx < items.length; idx++) {
+        const item = items[idx];
+        if (item.recipes && item.recipes.length > 0) {
+          const age = nextWorld.ages.find((a) => a.id === nextWorld.activeAgeId);
+          if (!age) continue;
+          const plan = planManifestation(
+            age,
+            faction,
+            item.recipes,
+            hashSeed(lw.seed, sourceLabel, lw.tickCount, idx)
+          );
+          if (plan.items.length > 0) {
+            const res = applyManifestPlan(age, plan, {
+              source: opts?.source || 'ai',
+              sourceLabel,
+              faction,
+            });
+            nextWorld = {
+              ...nextWorld,
+              updatedAt: new Date().toISOString(),
+              ages: nextWorld.ages.map((a) => (a.id === age.id ? res.age : a)),
+            };
+            for (const it of res.entry.items) {
+              if (it.kind === 'unit' || it.kind === 'node') {
+                createdByLabel.set(it.label.trim().toLowerCase(), { kind: it.kind, id: it.id });
+              }
+            }
+            logItems.push(...res.entry.items);
+            appliedCount += res.entry.items.length;
+          }
+          continue;
+        }
+
+        if (!item.command) continue;
+        let cmd = item.command;
+        if (cmd.type === 'FLY_TO') {
+          onApiFlyTo?.(cmd.payload.lon, cmd.payload.lat, cmd.payload.zoom);
+          continue;
+        }
+        // Resolve ADD_EDGE endpoints that reference entities created earlier in the same batch by label/name
+        if (cmd.type === 'ADD_EDGE') {
+          const fromHit = createdByLabel.get(cmd.payload.fromId.trim().toLowerCase());
+          const toHit = createdByLabel.get(cmd.payload.toId.trim().toLowerCase());
+          if (fromHit || toHit) {
+            cmd = {
+              type: 'ADD_EDGE',
+              payload: {
+                ...cmd.payload,
+                fromKind: fromHit ? fromHit.kind : cmd.payload.fromKind,
+                fromId: fromHit ? fromHit.id : cmd.payload.fromId,
+                toKind: toHit ? toHit.kind : cmd.payload.toKind,
+                toId: toHit ? toHit.id : cmd.payload.toId,
+              },
+            };
+          }
+        }
+
+        const res = applyAtlasCommand(nextWorld, cmd);
+        nextWorld = res.world;
+        appliedCount++;
+
+        const age = nextWorld.ages.find((a) => a.id === nextWorld.activeAgeId);
+        if (!age) continue;
+        if (cmd.type === 'PLACE_UNIT' && res.createdId) {
+          const u = age.units.find((x) => x.id === res.createdId);
+          if (u) {
+            createdByLabel.set(u.label.trim().toLowerCase(), { kind: 'unit', id: u.id });
+            logItems.push({ kind: 'unit', id: u.id, label: u.label, lon: u.lon, lat: u.lat, why: sourceLabel });
+          }
+        } else if (cmd.type === 'UPDATE_UNIT' || cmd.type === 'MOVE_UNIT') {
+          const u = age.units.find((x) => x.id === cmd.payload.id);
+          if (u) logItems.push({ kind: 'unit', id: u.id, label: u.label, lon: u.lon, lat: u.lat, why: describeCommand(cmd) });
+        } else if (cmd.type === 'PLACE_NODE' && res.createdId) {
+          const n = age.nodes.find((x) => x.id === res.createdId);
+          if (n) {
+            createdByLabel.set(n.name.trim().toLowerCase(), { kind: 'node', id: n.id });
+            logItems.push({ kind: 'node', id: n.id, label: n.name, lon: n.lon, lat: n.lat, why: sourceLabel });
+          }
+        } else if (cmd.type === 'UPDATE_NODE' || cmd.type === 'MOVE_NODE') {
+          const n = age.nodes.find((x) => x.id === cmd.payload.id);
+          if (n) logItems.push({ kind: 'node', id: n.id, label: n.name, lon: n.lon, lat: n.lat, why: describeCommand(cmd) });
+        } else if (cmd.type === 'ADD_LINE' && res.createdId) {
+          const l = age.lines.find((x) => x.id === res.createdId);
+          if (l && l.pts.length) {
+            const mid = l.pts[Math.floor(l.pts.length / 2)];
+            logItems.push({ kind: 'line', id: l.id, label: l.label, lon: mid[0], lat: mid[1], pts: l.pts, why: sourceLabel });
+          }
+        } else if (cmd.type === 'UPDATE_LINE') {
+          const l = age.lines.find((x) => x.id === cmd.payload.id);
+          if (l && l.pts.length) {
+            const mid = l.pts[Math.floor(l.pts.length / 2)];
+            logItems.push({ kind: 'line', id: l.id, label: l.label, lon: mid[0], lat: mid[1], pts: l.pts, why: describeCommand(cmd) });
+          }
+        } else if (cmd.type === 'ADD_ZONE' && res.createdId) {
+          const z = age.zones.find((x) => x.id === res.createdId);
+          const zPts = z?.pts || [];
+          if (z && zPts.length) {
+            const lon = zPts.reduce((s, p) => s + p[0], 0) / zPts.length;
+            const lat = zPts.reduce((s, p) => s + p[1], 0) / zPts.length;
+            logItems.push({ kind: 'zone', id: z.id, label: z.label, lon, lat, pts: zPts, why: sourceLabel });
+          }
+        }
+      }
+
+      if (logItems.length > 0) {
+        const curAge = nextWorld.ages.find((a) => a.id === nextWorld.activeAgeId);
+        const entry: ManifestLogEntry = {
+          id: makeId('mf'),
+          at: new Date().toISOString(),
+          year: curAge?.meta.year ?? 124,
+          season: curAge?.meta.season || 'spring',
+          ageId: curAge?.id || nextWorld.activeAgeId,
+          source: opts?.source || 'ai',
+          sourceLabel,
+          faction,
+          items: logItems,
+        };
+        nextWorld = {
+          ...nextWorld,
+          manifestLog: [entry, ...(nextWorld.manifestLog || [])].slice(0, 240),
+        };
+      }
+      return { world: nextWorld, count: appliedCount || items.length };
+    },
+    [onApiFlyTo]
+  );
+
   const dispatchCommandBatch = useCallback(
     (
       items: Array<{ command?: AtlasCommand; recipes?: ManifestRecipe[] }>,
@@ -1460,114 +1604,108 @@ export function useWorldStore(
       opts?: { source?: ManifestLogEntry['source']; faction?: FactionId }
     ) => {
       if (!items.length) return { count: 0 };
-      let appliedCount = 0;
+      let count = 0;
       commit((w) => {
-        let nextWorld = w;
-        const lw = resolveLivingWorld(w.livingWorld);
-        const faction = opts?.faction || lw.faction;
-        const logItems: ManifestLogItem[] = [];
-
-        for (let idx = 0; idx < items.length; idx++) {
-          const item = items[idx];
-          if (item.recipes && item.recipes.length > 0) {
-            const age = nextWorld.ages.find((a) => a.id === nextWorld.activeAgeId);
-            if (!age) continue;
-            const plan = planManifestation(
-              age,
-              faction,
-              item.recipes,
-              hashSeed(lw.seed, sourceLabel, lw.tickCount, idx)
-            );
-            if (plan.items.length > 0) {
-              const res = applyManifestPlan(age, plan, {
-                source: opts?.source || 'ai',
-                sourceLabel,
-                faction,
-              });
-              nextWorld = {
-                ...nextWorld,
-                updatedAt: new Date().toISOString(),
-                ages: nextWorld.ages.map((a) => (a.id === age.id ? res.age : a)),
-              };
-              logItems.push(...res.entry.items);
-              appliedCount += res.entry.items.length;
-            }
-            continue;
-          }
-
-          if (!item.command) continue;
-          const cmd = item.command;
-          if (cmd.type === 'FLY_TO') {
-            onApiFlyTo?.(cmd.payload.lon, cmd.payload.lat, cmd.payload.zoom);
-            continue;
-          }
-          const res = applyAtlasCommand(nextWorld, cmd);
-          nextWorld = res.world;
-          appliedCount++;
-
-          const age = nextWorld.ages.find((a) => a.id === nextWorld.activeAgeId);
-          if (!age) continue;
-          if (cmd.type === 'PLACE_UNIT' && res.createdId) {
-            const u = age.units.find((x) => x.id === res.createdId);
-            if (u) logItems.push({ kind: 'unit', id: u.id, label: u.label, lon: u.lon, lat: u.lat, why: sourceLabel });
-          } else if ((cmd.type === 'UPDATE_UNIT' || cmd.type === 'MOVE_UNIT')) {
-            const u = age.units.find((x) => x.id === cmd.payload.id);
-            if (u) logItems.push({ kind: 'unit', id: u.id, label: u.label, lon: u.lon, lat: u.lat, why: describeCommand(cmd) });
-          } else if (cmd.type === 'PLACE_NODE' && res.createdId) {
-            const n = age.nodes.find((x) => x.id === res.createdId);
-            if (n) logItems.push({ kind: 'node', id: n.id, label: n.name, lon: n.lon, lat: n.lat, why: sourceLabel });
-          } else if ((cmd.type === 'UPDATE_NODE' || cmd.type === 'MOVE_NODE')) {
-            const n = age.nodes.find((x) => x.id === cmd.payload.id);
-            if (n) logItems.push({ kind: 'node', id: n.id, label: n.name, lon: n.lon, lat: n.lat, why: describeCommand(cmd) });
-          } else if (cmd.type === 'ADD_LINE' && res.createdId) {
-            const l = age.lines.find((x) => x.id === res.createdId);
-            if (l && l.pts.length) {
-              const mid = l.pts[Math.floor(l.pts.length / 2)];
-              logItems.push({ kind: 'line', id: l.id, label: l.label, lon: mid[0], lat: mid[1], pts: l.pts, why: sourceLabel });
-            }
-          } else if (cmd.type === 'UPDATE_LINE') {
-            const l = age.lines.find((x) => x.id === cmd.payload.id);
-            if (l && l.pts.length) {
-              const mid = l.pts[Math.floor(l.pts.length / 2)];
-              logItems.push({ kind: 'line', id: l.id, label: l.label, lon: mid[0], lat: mid[1], pts: l.pts, why: describeCommand(cmd) });
-            }
-          } else if (cmd.type === 'ADD_ZONE' && res.createdId) {
-            const z = age.zones.find((x) => x.id === res.createdId);
-            const zPts = z?.pts || [];
-            if (z && zPts.length) {
-              const lon = zPts.reduce((s, p) => s + p[0], 0) / zPts.length;
-              const lat = zPts.reduce((s, p) => s + p[1], 0) / zPts.length;
-              logItems.push({ kind: 'zone', id: z.id, label: z.label, lon, lat, pts: zPts, why: sourceLabel });
-            }
-          }
-        }
-
-        if (logItems.length > 0) {
-          const curAge = nextWorld.ages.find((a) => a.id === nextWorld.activeAgeId);
-          const entry: ManifestLogEntry = {
-            id: makeId('mf'),
-            at: new Date().toISOString(),
-            year: curAge?.meta.year ?? 124,
-            season: curAge?.meta.season || 'spring',
-            ageId: curAge?.id || nextWorld.activeAgeId,
-            source: opts?.source || 'ai',
-            sourceLabel,
-            faction,
-            items: logItems,
-          };
-          nextWorld = {
-            ...nextWorld,
-            manifestLog: [entry, ...(nextWorld.manifestLog || [])].slice(0, 240),
-          };
-        }
-        return nextWorld;
+        const res = applyBatchToWorldState(w, items, sourceLabel, opts);
+        count = res.count;
+        return res.world;
       }, true);
 
-      appendLog('proposal', 'BATCH_PATCH', `${sourceLabel} (${appliedCount || items.length} ops)`);
-      onNotify?.(`Injected ${appliedCount || items.length} map change${(appliedCount || items.length) === 1 ? '' : 's'} — ${sourceLabel}`);
-      return { count: appliedCount || items.length };
+      appendLog('proposal', 'BATCH_PATCH', `${sourceLabel} (${count || items.length} ops)`);
+      onNotify?.(`Injected ${count || items.length} change${(count || items.length) === 1 ? '' : 's'} — ${sourceLabel}`);
+      return { count: count || items.length };
     },
-    [commit, appendLog, onApiFlyTo, onNotify]
+    [commit, applyBatchToWorldState, appendLog, onNotify]
+  );
+
+  /** Fork the active Age into a fresh What-If branch Age and apply a batch of approved patches onto it */
+  const forkAgeWithBatch = useCallback(
+    (
+      items: Array<{ command?: AtlasCommand; recipes?: ManifestRecipe[] }>,
+      branchTitle: string,
+      opts?: { source?: ManifestLogEntry['source']; faction?: FactionId }
+    ): { originalAgeId: string; forkedAgeId: string; count: number } => {
+      const originalAgeId = worldRef.current.activeAgeId;
+      const forkedAgeId = makeId('age');
+      let count = 0;
+
+      commit((w) => {
+        const sourceRaw = w.ages.find((a) => a.id === w.activeAgeId) || w.ages[0];
+        if (!sourceRaw) return w;
+        const source = projectAgeAtTurn(sourceRaw);
+        const forkedAge: AgeEra = {
+          id: forkedAgeId,
+          name: `What-If: ${branchTitle.slice(0, 36)}`,
+          eraLabel: `Y${source.meta.year} · What-If`,
+          summary: `Branched from ${sourceRaw.name} via AI Chat patch.`,
+          meta: { ...deepClone(source.meta), title: `What-If: ${branchTitle.slice(0, 42)}` },
+          growth: deepClone(source.growth || DEFAULT_GROWTH_CONFIG),
+          units: deepClone(source.units),
+          nodes: deepClone(source.nodes),
+          lines: deepClone(source.lines),
+          zones: deepClone(source.zones),
+          groups: deepClone(source.groups || []),
+          edges: deepClone(source.edges || []),
+          coupledFronts: deepClone(source.coupledFronts || []),
+          powers: deepClone(source.powers),
+          regions: deepClone(source.regions),
+          strategy: source.strategy ? deepClone(source.strategy) : undefined,
+          turns: [],
+          activeTurnIndex: 0,
+        };
+        const withFork: WorldState = {
+          ...w,
+          updatedAt: new Date().toISOString(),
+          activeAgeId: forkedAgeId,
+          ages: [...w.ages, forkedAge],
+        };
+        const res = applyBatchToWorldState(withFork, items, `What-If Fork: ${branchTitle}`, opts);
+        count = res.count;
+        return res.world;
+      }, true);
+
+      appendLog('proposal', 'FORK_WHAT_IF', `Forked What-If Age "${branchTitle}" (${count || items.length} ops)`);
+      onNotify?.(`Forked What-If Age "${branchTitle}" with Age Diff active`);
+      return { originalAgeId, forkedAgeId, count: count || items.length };
+    },
+    [commit, applyBatchToWorldState, appendLog, onNotify]
+  );
+
+  // --- Custom Saved Layer Views (persisted inside WorldState) ---
+  const saveCustomLayerPreset = useCallback(
+    (name: string, layers: Record<LayerKey, boolean>, overwriteId?: string): CustomLayerPreset => {
+      const cleanName = name.trim() || 'Custom Layers';
+      const preset: CustomLayerPreset = {
+        id: overwriteId || makeId('lyr'),
+        name: cleanName,
+        layers: { ...layers },
+        updatedAt: new Date().toISOString(),
+      };
+      commit((w) => {
+        const list = w.customLayerPresets || [];
+        const exists = list.some((p) => p.id === preset.id);
+        return {
+          ...w,
+          customLayerPresets: exists
+            ? list.map((p) => (p.id === preset.id ? preset : p))
+            : [...list, preset],
+        };
+      }, false);
+      onNotify?.(`Saved layer set "${cleanName}"`);
+      return preset;
+    },
+    [commit, onNotify]
+  );
+
+  const deleteCustomLayerPreset = useCallback(
+    (presetId: string) => {
+      commit((w) => ({
+        ...w,
+        customLayerPresets: (w.customLayerPresets || []).filter((p) => p.id !== presetId),
+      }), false);
+      onNotify?.('Removed saved layer set');
+    },
+    [commit, onNotify]
   );
 
   const proposeCommand = useCallback(
@@ -3098,6 +3236,9 @@ export function useWorldStore(
     loadWorldFromDisk,
     dispatchCommand,
     dispatchCommandBatch,
+    forkAgeWithBatch,
+    saveCustomLayerPreset,
+    deleteCustomLayerPreset,
     proposeCommand,
     acceptProposal,
     acceptAllProposals,

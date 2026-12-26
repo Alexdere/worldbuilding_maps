@@ -559,6 +559,10 @@ export type AtlasCommand =
       };
     }
   | { type: 'SET_AGE_GROWTH'; payload: Partial<AgeGrowthConfig> }
+  | { type: 'ADD_GROWTH_LAW'; payload: LivingGrowthLaw }
+  | { type: 'ADD_PROGRESSION_EVENT'; payload: WorldProgressionEvent }
+  | { type: 'ADD_CUSTOM_TECH'; payload: CustomTechBlueprint }
+  | { type: 'ADD_CUSTOM_RULE'; payload: CustomRuleCard }
   | { type: 'FLY_TO'; payload: { lon: number; lat: number; zoom: number } };
 
 export interface PendingProposal {
@@ -1075,6 +1079,8 @@ export interface WorldState {
   growthLaws?: LivingGrowthLaw[];
   /** Living World: perspective faction, pulse intensity, auto-manifest toggles */
   livingWorld?: LivingWorldSettings;
+  /** User-saved custom layer visibility sets persisted right inside Layers */
+  customLayerPresets?: CustomLayerPreset[];
   appliedAddonIds?: string[];
   dismissedSeedIds?: {
     ages?: string[];
@@ -1082,6 +1088,13 @@ export interface WorldState {
     scenarios?: string[];
     localPlans?: string[];
   };
+}
+
+export interface CustomLayerPreset {
+  id: string;
+  name: string;
+  layers: Partial<Record<LayerKey, boolean>>;
+  updatedAt: string;
 }
 
 export interface WorldProjectSummary {

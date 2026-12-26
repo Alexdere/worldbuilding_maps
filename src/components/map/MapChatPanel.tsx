@@ -185,9 +185,17 @@ export interface MapChatPanelProps {
     sourceLabel: string,
     opts?: { source?: 'ai' | 'manual'; faction?: FactionId }
   ) => void;
+  onForkWhatIf?: (
+    items: Array<{ command?: AtlasCommand; recipes?: ManifestRecipe[] }>,
+    branchTitle: string,
+    opts?: { source?: 'ai' | 'manual'; faction?: FactionId }
+  ) => void;
   onUndo?: () => void;
   onPreviewGhosts?: (ghosts: ManifestGhost[]) => void;
   onWidthChange?: (widthPx: number) => void;
+  /** Entities sent from a map box/lasso selection to pin as JSON context */
+  incomingPinBatch?: PinnedChatEntity[] | null;
+  onConsumedIncomingPinBatch?: () => void;
 }
 
 const SESSION_KEY_STORAGE = 'atlas_map_chat_session_v1';
@@ -696,9 +704,12 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
   resumeThreadId = null,
   onConsumedResumeThread,
   onApplyCommandBatch,
+  onForkWhatIf,
   onUndo,
   onPreviewGhosts,
   onWidthChange,
+  incomingPinBatch = null,
+  onConsumedIncomingPinBatch,
 }) => {
   const activeAge = useMemo(
     () => world.ages.find((a) => a.id === activeAgeId && a.id !== 'age-guide') || null,
@@ -718,6 +729,23 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
   const [editorialSerif, setEditorialSerif] = useState(true);
   const [allowMapPatches, setAllowMapPatches] = useState(true);
   const [pinnedJsonEntities, setPinnedJsonEntities] = useState<PinnedChatEntity[]>([]);
+
+  // Consume lasso/sector batch sent from the map into pinned JSON context
+  useEffect(() => {
+    if (!open || !incomingPinBatch || incomingPinBatch.length === 0) return;
+    setPinnedJsonEntities((prev) => {
+      const merged = [...prev];
+      for (const item of incomingPinBatch) {
+        if (!merged.some((x) => x.kind === item.kind && x.id === item.id)) {
+          merged.push(item);
+        }
+      }
+      return merged.slice(-8);
+    });
+    setAllowMapPatches(true);
+    setViewTab('chat');
+    onConsumedIncomingPinBatch?.();
+  }, [open, incomingPinBatch, onConsumedIncomingPinBatch]);
 
   // Notify parent of panel width so sibling docks (like LivingWorldDock) avoid overlap
   useEffect(() => {
@@ -3517,6 +3545,16 @@ export const MapChatPanel: React.FC<MapChatPanelProps> = ({
                           onPreviewGhosts={(ghosts) => onPreviewGhosts?.(ghosts)}
                           onFlyTo={onFlyTo}
                           onApproveOps={(ops, label) => handleApprovePatchOps(ops, label, 'ai')}
+                          onForkWhatIf={
+                            onForkWhatIf
+                              ? (ops, branchTitle) => {
+                                  const batch = ops
+                                    .filter((o) => Boolean(o.command || (o.recipes && o.recipes.length)))
+                                    .map((o) => ({ command: o.command, recipes: o.recipes }));
+                                  if (batch.length) onForkWhatIf(batch, branchTitle, { source: 'ai' });
+                                }
+                              : undefined
+                          }
                           onStageOps={handleStagePatchOps}
                           onUndo={onUndo}
                         />

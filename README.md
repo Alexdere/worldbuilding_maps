@@ -28,7 +28,7 @@ You do **not** need to open a terminal or pre-install Node.js manually:
 | `npm run build` | Build the production frontend bundle into `dist/` |
 | `npm run start` | Run the production Express server (`tsx server.ts --prod`) |
 | `npm run lint` | Type-check the entire TypeScript codebase (`tsc --noEmit`) |
-| `npm test` | Run all **67** headless engine unit tests (`vitest run`) |
+| `npm test` | Run all **72** headless engine unit tests (`vitest run`) |
 
 ---
 
@@ -58,8 +58,9 @@ Opens before entering a specific world (and reachable anytime via the top-left *
 - **Knowledge & Universal Import Hub:** Manage Memory Vault lifecycles & expiry sweeps and import/export across **ChatGPT `conversations.json`**, **Claude exports**, **Obsidian Markdown (YAML frontmatter)**, **Atlas Knowledge Packs**, and raw transcripts.
 - **Global Studio Settings:** Startup behavior (`Hub first` vs `Resume active world`), Dark/Light theme, Global UI Text Scale, Map Quality, Shared Session AI Key, and Under-the-Hood Rulebook access.
 
-### 2. High-Resolution Art Maps & Regional Terrain Painter
+### 2. High-Resolution Art Maps, Upgraded Layers & Regional Terrain Painter
 - **9 Cartographic Styles** including high-zoom strategy-art detail overlays, seamless parchment/ocean/war-room textures, and high-res satellite/topo tile underlays (`mapRenderer.ts`, `tileUnderlay.ts`).
+- **Upgraded Layers Drawer (`MapLeftRail.tsx`):** One-click **`Show All`** and **`Base Only`** toggles, live per-layer entity counts, searchable groups with per-group `All`/`Off` toggles, dark-mode contrast polish, and persistent **Saved Custom Layer Sets** (`WorldState.customLayerPresets`) with 1-click Apply, Overwrite/Update, and Delete.
 - **Regional Terrain Scanner & Art Painter (`TerrainPainterPanel.tsx`, `terrainPainter.ts`):** Mark any box or viewport, scan real elevation & ground cover (live DEM+OSM with deterministic procedural fallback), and paint high-res forest, farmland, hills, alpine, marsh, urban, or water terrain directly onto art maps — feeding live combat & movement modifiers into the wargame engine.
 - **Identity, Deduplication & Relational Graph (`CanonGraphModal.tsx`, `identity.ts`, `graph.ts`):** Detect duplicate clusters, link co-located stacks, trace logistics routes, highlight network choke points, and compare Age Diffs across eras.
 
@@ -70,7 +71,8 @@ Opens before entering a specific world (and reachable anytime via the top-left *
 ### 4. Grounded Tech Blueprints, Exploratory Progression & Visual Studios
 - **Powers & Tech Studio (`PowersTechStudio.tsx`, `strategy.ts`):** All 18 tech blueprints grounded in real map, corridor, industry, and Local Plan requirements with `Hybrid` / `Strict` / `Sandbox` modes, Proving Site anchoring bonuses, zero-code **Custom Tech Blueprint** creator, and reactive **World Progression Events** that update `worldVars`, Chronicle Timeline, and pinned Memory Vault canon.
 - **Visual Play & Create Studios (`TransportStudio.tsx`, `IndustryStudio.tsx`):** Visual corridor/hub and industrial theater boards alongside detailed spreadsheets and Local Plan metre-scale drafting (`LocalPlanModal.tsx`).
-- **Resizable Narrative Studio, Entity JSON Injector & Approval-Gated AI Map Patches (`MapChatPanel.tsx`, `ChatPatchApprovalCard.tsx`, `ChatJsonInjectorView.tsx`, `chatPatchEngine.ts`):** Drag left/bottom/corner edges to resize freely; inspect, copy, pin, edit, and directly inject unit/node/line/zone JSON with field-by-field diff previews; let AI (live or offline Co-Author) propose `atlas-patch` additions & edits rendered as interactive **Approval Cards** with map ghosts, per-op checkboxes, inline JSON editing, emerald blooms, and 1-click Undo — alongside 4 narrative modes, 5 voices, Memory Vault expiry, and universal knowledge import/export.
+- **Resizable Narrative Studio, Entity JSON Injector, World-System AI Authoring & What-If Forking (`MapChatPanel.tsx`, `ChatPatchApprovalCard.tsx`, `ChatJsonInjectorView.tsx`, `chatPatchEngine.ts`):** Drag left/bottom/corner edges to resize freely; inspect, copy, pin (individually or via **Box-Select / Lasso → Send to Chat**), edit, and directly inject entity JSON with field-by-field diffs; let AI propose approval-gated map entities **and world systems** (Living Growth Laws, Progression Dilemmas, Custom Tech Blueprints, Wargame IF-THEN Rules) with **`+ Auto-Link (N)`** typed relational edge suggestions, **`Fork What-If`** branch Age creation with live **Age Diff Overlay**, map ghosts, emerald blooms, and 1-click Undo.
+- **Cross-Pane Persistent Voice Companion (`GlobalVoiceCompanion.tsx`, `voiceCompanion.ts`):** Toggle via the header **Mic** button or **`Alt+V`** from **any of the 9 studio panes** even when Map Chat is closed — speak via Web Speech API STT, hear clean sanitized TTS responses back, trigger hands-free commands (`"open powers"`, `"show all layers"`, `"next season"`, `"dark mode"`), approve or What-If fork AI patches inline, and sync directly with Narrative Studio chat threads.
 
 ### 5. Living World Manifestation Engine & Unfold Dock (`worldManifest.ts`, `LivingWorldDock.tsx`)
 - **Decisions Actually Appear on the Map:** Hover any dilemma choice in the **Unfold** dock to preview dashed amber ghosts directly on the map canvas; click to manifest real nodes, roads, rail spurs, garrisons, and agricultural belts with animated emerald bloom ripples, automatic layer reveal, and camera follow.
@@ -95,9 +97,9 @@ Opens before entering a specific world (and reachable anytime via the top-left *
 ├── src/
 │   ├── App.tsx                 # Top-level Hub & World Studio orchestrator
 │   ├── main.tsx                # React mount + StudioErrorBoundary recovery shell
-│   ├── components/             # UI Heads, LivingWorldDock & Main Menu Hub (src/components/README.md)
+│   ├── components/             # UI Heads, LivingWorldDock, GlobalVoiceCompanion & Main Menu Hub (src/components/README.md)
 │   ├── data/                   # Canon world seed data & library index (src/data/README.md)
-│   ├── engine/                 # Layer 0 Core & Layer 1 pure headless engines + 67 unit tests (src/engine/README.md)
+│   ├── engine/                 # Layer 0 Core & Layer 1 pure headless engines + 72 unit tests (src/engine/README.md)
 │   └── hooks/useWorldStore.ts  # Layer 2 state store, IndexedDB persistence & undo/redo
 └── .env.example                # Optional API keys template (never commit real secrets)
 ```

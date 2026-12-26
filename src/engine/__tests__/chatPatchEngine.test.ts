@@ -6,6 +6,7 @@ import {
   exportEntityToJson,
   extractPatchBlocksFromMarkdown,
   parseFlexiblePatchJson,
+  suggestRelationalAutoLinks,
 } from '../chatPatchEngine';
 import { applyAtlasCommand, describeCommand } from '../commandBus';
 import { buildMapChatContext, buildMapChatSystemPrompt } from '../mapChatContext';
@@ -187,5 +188,149 @@ describe('Chat Patch Engine & Extended Command Bus', () => {
 
     const tpls = buildJsonPatchTemplates(anchor, age, { kind: 'unit', id: unit.id });
     expect(tpls.some((t) => t.id === 'edit-selected')).toBe(true);
+    expect(tpls.some((t) => t.id === 'new-growth-law')).toBe(true);
+    expect(tpls.some((t) => t.id === 'new-dilemma')).toBe(true);
+  });
+
+  it('parses and applies AI world-system authoring commands (laws, dilemmas, techs, wargame rules)', () => {
+    const batch = [
+      {
+        type: 'ADD_GROWTH_LAW',
+        payload: {
+          id: 'law_test_forts',
+          name: 'Frontier Watchtower Ordinance',
+          description: 'Automatically erects frontier posts during calm seasons.',
+          category: 'frontier',
+          enabled: true,
+          intervalSeasons: 2,
+          minYear: 120,
+          recipes: [
+            {
+              label: 'Frontier Watchtower',
+              entity: 'node',
+              nodeCategory: 'fort',
+              count: 1,
+              anchor: 'border',
+              minKm: 20,
+              maxKm: 120,
+            },
+          ],
+        },
+      },
+      {
+        type: 'ADD_PROGRESSION_EVENT',
+        payload: {
+          id: 'ev_test_charter',
+          title: 'Straits Customs Charter',
+          category: 'economic',
+          prompt: 'Merchants petition for a free port across the narrows.',
+          choices: [
+            { id: 'c1', label: 'Grant Free Port', description: 'Expands port commerce.' },
+            { id: 'c2', label: 'Fortify Customs', description: 'Tightens tariff control.' },
+          ],
+        },
+      },
+      {
+        type: 'ADD_CUSTOM_TECH',
+        payload: {
+          id: 'tech_test_optics',
+          name: 'Night Rangefinder Optics',
+          branch: 'recon',
+          tier: 2,
+          cost: 4,
+          summary: 'Improves night artillery accuracy along fortified lines.',
+          effects: ['+12% fort fire accuracy'],
+        },
+      },
+      {
+        type: 'ADD_CUSTOM_RULE',
+        payload: {
+          id: 'rule_test_winter_mud',
+          name: 'Thracian Autumn Mud',
+          description: 'Heavy rains slow motorized advances in plains.',
+          enabled: true,
+          condition: { target: 'attacker', terrain: 'plains' },
+          effect: { kind: 'attacker_mult', value: 0.88 },
+        },
+      },
+    ];
+
+    const parsed = parseFlexiblePatchJson(JSON.stringify(batch), age, anchor, 'compact');
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.ops).toHaveLength(4);
+    expect(parsed.ops.every((op) => op.action === 'system')).toBe(true);
+
+    let current = seed;
+    for (const op of parsed.ops) {
+      expect(op.command).toBeDefined();
+      current = applyAtlasCommand(current, op.command!).world;
+    }
+
+    expect((current.growthLaws || []).some((l) => l.id === 'law_test_forts')).toBe(true);
+    expect((current.progressionEvents || []).some((e) => e.id === 'ev_test_charter')).toBe(true);
+    expect((current.customTechs || []).some((t) => t.id === 'tech_test_optics')).toBe(true);
+    expect((current.rulebook?.customRules || []).some((r) => r.id === 'rule_test_winter_mud')).toBe(true);
+  });
+
+  it('suggests relational auto-links for newly proposed forts, depots, and garrisons', () => {
+    const raw = JSON.stringify([
+      {
+        type: 'PLACE_NODE',
+        payload: {
+          name: 'Maritsa Redoubt',
+          category: 'fort',
+          faction: 'compact',
+          lon: anchor[0],
+          lat: anchor[1],
+        },
+      },
+      {
+        type: 'PLACE_UNIT',
+        payload: {
+          label: 'Maritsa Garrison Regt',
+          side: 'compact',
+          type: 'garrison',
+          lon: anchor[0] + 0.05,
+          lat: anchor[1] + 0.03,
+        },
+      },
+      {
+        type: 'PLACE_NODE',
+        payload: {
+          name: 'Maritsa Forward Depot',
+          category: 'depot',
+          faction: 'compact',
+          lon: anchor[0] - 0.06,
+          lat: anchor[1] - 0.04,
+        },
+      },
+    ]);
+    const parsed = parseFlexiblePatchJson(raw, age, anchor, 'compact');
+    const links = suggestRelationalAutoLinks(parsed.ops, age);
+    expect(links.length).toBeGreaterThanOrEqual(2);
+    expect(links.every((l) => l.action === 'link' && l.command?.type === 'ADD_EDGE')).toBe(true);
+    expect(
+      links.some((l) => l.command?.type === 'ADD_EDGE' && (l.command.payload.relation === 'garrisons' || l.command.payload.relation === 'defends'))
+    ).toBe(true);
+    expect(
+      links.some((l) => l.command?.type === 'ADD_EDGE' && l.command.payload.relation === 'supplies')
+    ).toBe(true);
+  });
+
+  it('synthesizes offline system-authoring patches for growth laws, dilemmas, techs, and wargame rules', () => {
+    const reply = buildOfflineCoAuthorPatch({
+      prompt: 'Author a new growth law, progression dilemma, custom tech blueprint, and wargame rule here',
+      age,
+      anchor,
+      placeName: 'Edirne',
+      pinnedEntities: [],
+    });
+    expect(reply).toBeTruthy();
+    const ext = extractPatchBlocksFromMarkdown(reply!, age, anchor);
+    const cmdTypes = ext.ops.map((o) => o.command?.type);
+    expect(cmdTypes).toContain('ADD_GROWTH_LAW');
+    expect(cmdTypes).toContain('ADD_PROGRESSION_EVENT');
+    expect(cmdTypes).toContain('ADD_CUSTOM_TECH');
+    expect(cmdTypes).toContain('ADD_CUSTOM_RULE');
   });
 });

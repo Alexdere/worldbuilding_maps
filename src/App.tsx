@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Compass, Home, Moon, Mountain, Network, Sun, Type, Wrench, X } from 'lucide-react';
+import { Compass, Home, Mic, Moon, Mountain, Network, Sun, Type, Wrench, X } from 'lucide-react';
 import { EarthScoutStudio } from './components/earth/EarthScoutStudio';
+import { GlobalVoiceCompanion } from './components/GlobalVoiceCompanion';
 import { AtlasMainMenu, type HubSectionId } from './components/hub/AtlasMainMenu';
 import { AgeSwitcherBar } from './components/map/AgeSwitcherBar';
 import { AtlasTourBar } from './components/map/AtlasTourBar';
@@ -46,6 +47,7 @@ import {
   LENS_PRESETS,
   MAP_STYLE_META,
 } from './data/seedWorld';
+import type { PinnedChatEntity } from './engine/chatPatchEngine';
 import {
   DEFAULT_RUNTIME_CONFIG,
   loadRuntimeConfig,
@@ -76,8 +78,10 @@ import {
 import type { ManifestFocus } from './engine/worldManifest';
 import { useWorldStore } from './hooks/useWorldStore';
 import type {
+  AtlasCommand,
   CatalogItem,
   ChatThreadRecord,
+  CustomLayerPreset,
   EntityRef,
   FactionId,
   GraphEntityKind,
@@ -86,6 +90,7 @@ import type {
   LensId,
   LineCategory,
   LonLat,
+  ManifestRecipe,
   MapStyleId,
   MapTool,
   NodeCategory,
@@ -275,6 +280,10 @@ export default function App() {
     createInitialLayers('operational')
   );
   const [activeLens, setActiveLens] = useState<LensId | 'custom'>('operational');
+  const [activeCustomLayerPresetId, setActiveCustomLayerPresetId] = useState<string | null>(null);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState<'idle' | 'listening' | 'thinking' | 'speaking'>('idle');
+  const [incomingChatPinBatch, setIncomingChatPinBatch] = useState<PinnedChatEntity[] | null>(null);
   const [mapStyle, setMapStyle] = useState<MapStyleId>('imperial');
   const [galleryClean, setGalleryClean] = useState(false);
   // Collapsed by default so the entire viewport is pure uninterrupted map!
@@ -881,6 +890,12 @@ export default function App() {
         return;
       }
 
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'v' && !inField && !hubOpen) {
+        e.preventDefault();
+        setVoiceOpen((v) => !v);
+        return;
+      }
+
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !inField) {
         e.preventDefault();
         if (e.shiftKey) store.redo();
@@ -995,6 +1010,7 @@ export default function App() {
     store,
     activeTab,
     scenarioPlayerOpen,
+    hubOpen,
     contextMenu,
     underTheHoodOpen,
     visibilityPopoverOpen,
@@ -1025,7 +1041,127 @@ export default function App() {
       return next;
     });
     setActiveLens(lens);
+    setActiveCustomLayerPresetId(null);
   }, []);
+
+  const handleShowAllLayers = useCallback(() => {
+    setLayers((prev) => {
+      const next = { ...prev };
+      for (const k of Object.keys(next) as LayerKey[]) {
+        next[k] = true;
+      }
+      return next;
+    });
+    setGalleryClean(false);
+    setActiveLens('custom');
+    setActiveCustomLayerPresetId(null);
+    notify('Showing all map layers');
+  }, [notify]);
+
+  const handleResetBaseLayers = useCallback(() => {
+    applyLens('bare');
+    notify('Reset to base cartography layers');
+  }, [applyLens, notify]);
+
+  const handleApplyCustomLayerPreset = useCallback(
+    (preset: CustomLayerPreset) => {
+      setLayers((prev) => {
+        const next = { ...prev };
+        for (const k of Object.keys(next) as LayerKey[]) {
+          next[k] = Boolean(preset.layers[k]);
+        }
+        return next;
+      });
+      setGalleryClean(false);
+      setActiveLens('custom');
+      setActiveCustomLayerPresetId(preset.id);
+      notify(`Loaded layer set "${preset.name}"`);
+    },
+    [notify]
+  );
+
+  const handleSaveCustomLayerPreset = useCallback(
+    (name: string, overwriteId?: string) => {
+      const saved = store.saveCustomLayerPreset(name, layers, overwriteId);
+      setActiveCustomLayerPresetId(saved.id);
+    },
+    [store, layers]
+  );
+
+  const handleDeleteCustomLayerPreset = useCallback(
+    (presetId: string) => {
+      store.deleteCustomLayerPreset(presetId);
+      setActiveCustomLayerPresetId((curr) => (curr === presetId ? null : curr));
+    },
+    [store]
+  );
+
+  const handleApplyCommandBatch = useCallback(
+    (
+      items: Array<{ command?: AtlasCommand; recipes?: ManifestRecipe[] }>,
+      sourceLabel: string,
+      opts?: { source?: 'ai' | 'manual'; faction?: FactionId }
+    ) => {
+      store.dispatchCommandBatch(items, sourceLabel, opts);
+      if (items.some((it) => it.command?.type === 'ADD_EDGE')) {
+        ensureLayerOn('links');
+      }
+    },
+    [store, ensureLayerOn]
+  );
+
+  const handleForkWhatIf = useCallback(
+    (
+      items: Array<{ command?: AtlasCommand; recipes?: ManifestRecipe[] }>,
+      branchTitle: string,
+      opts?: { source?: 'ai' | 'manual'; faction?: FactionId }
+    ) => {
+      const res = store.forkAgeWithBatch(items, branchTitle, opts);
+      if (items.some((it) => it.command?.type === 'ADD_EDGE')) {
+        ensureLayerOn('links');
+      }
+      setActiveDiffPair({ fromAgeId: res.originalAgeId, toAgeId: res.forkedAgeId });
+      setActiveTab('map');
+    },
+    [store, ensureLayerOn]
+  );
+
+  const handleSendMultiSelectionToChat = useCallback(() => {
+    if (multiSelection.length === 0) return;
+    const pinned: PinnedChatEntity[] = [];
+    let sumLon = 0;
+    let sumLat = 0;
+    let coordCount = 0;
+    for (const ref of multiSelection.slice(0, 8)) {
+      if (ref.kind === 'unit') {
+        const u = activeAge.units.find((x) => x.id === ref.id);
+        if (u) {
+          pinned.push({ kind: 'unit', id: u.id, label: u.label });
+          sumLon += u.lon;
+          sumLat += u.lat;
+          coordCount++;
+        }
+      } else if (ref.kind === 'node') {
+        const n = activeAge.nodes.find((x) => x.id === ref.id);
+        if (n) {
+          pinned.push({ kind: 'node', id: n.id, label: n.name });
+          sumLon += n.lon;
+          sumLat += n.lat;
+          coordCount++;
+        }
+      }
+    }
+    if (pinned.length === 0) return;
+    if (coordCount > 0) {
+      setMapAnchor([sumLon / coordCount, sumLat / coordCount]);
+    }
+    setIncomingChatPinBatch(pinned);
+    setActiveTab('map');
+    setChatOpen(true);
+    notify(
+      `Pinned ${pinned.length} selected ${pinned.length === 1 ? 'entity' : 'entities'} into AI Chat JSON context`
+    );
+  }, [multiSelection, activeAge.units, activeAge.nodes, notify]);
 
   // Fly camera & optionally sync style/lens whenever Guided Atlas Tour changes stop
   useEffect(() => {
@@ -1083,6 +1219,7 @@ export default function App() {
   const toggleLayer = (key: LayerKey) => {
     setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
     setActiveLens('custom');
+    setActiveCustomLayerPresetId(null);
   };
 
   const toggleLayerBatch = (keys: LayerKey[], enabled: boolean) => {
@@ -1092,6 +1229,7 @@ export default function App() {
       return next;
     });
     setActiveLens('custom');
+    setActiveCustomLayerPresetId(null);
   };
 
   const handlePlaceAt = (lon: number, lat: number, overrideKind?: NodeCategory | 'unit') => {
@@ -1747,6 +1885,30 @@ export default function App() {
           </button>
           <button
             type="button"
+            onClick={() => setVoiceOpen((v) => !v)}
+            title="Atlas Voice Companion (Alt+V) — speak & listen across every studio pane even when Chat is closed"
+            aria-label="Toggle Atlas Voice Companion"
+            className={`relative flex items-center justify-center rounded-xl border p-1.5 transition-colors shrink-0 ${
+              voiceOpen || voiceStatus !== 'idle'
+                ? 'border-emerald-600/60 bg-emerald-600/15 text-emerald-800 dark:border-emerald-400/60 dark:bg-emerald-400/18 dark:text-emerald-200'
+                : 'border-[#2c2f33]/12 bg-[#fbf9f4]/70 text-[#52575b] hover:text-[#24272b]'
+            }`}
+          >
+            <Mic className="h-3.5 w-3.5" />
+            {voiceStatus !== 'idle' && (
+              <span
+                className={`absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full ${
+                  voiceStatus === 'listening'
+                    ? 'bg-rose-500 animate-ping'
+                    : voiceStatus === 'speaking'
+                      ? 'bg-emerald-500 animate-pulse'
+                      : 'bg-amber-500 animate-pulse'
+                }`}
+              />
+            )}
+          </button>
+          <button
+            type="button"
             onClick={() => handleOpenUnderTheHood()}
             title="Under-the-Hood Workbench — open constants, unit doctrines, terrain modifiers, combat formulas, and IF-THEN rules"
             className={`flex items-center justify-center rounded-xl border p-1.5 transition-colors shrink-0 ${
@@ -2053,9 +2215,16 @@ export default function App() {
               catalog={world.catalog}
               layers={layers}
               activeLens={activeLens}
+              customLayerPresets={world.customLayerPresets || []}
+              activeCustomPresetId={activeCustomLayerPresetId}
               activeStampId={tool === 'stamp' ? activeStampItem?.id || null : null}
               highlightFlaggedOnly={highlightFlaggedOnly}
               onApplyLens={applyLens}
+              onShowAllLayers={handleShowAllLayers}
+              onResetBaseLayers={handleResetBaseLayers}
+              onApplyCustomLayerPreset={handleApplyCustomLayerPreset}
+              onSaveCustomLayerPreset={handleSaveCustomLayerPreset}
+              onDeleteCustomLayerPreset={handleDeleteCustomLayerPreset}
               onToggleLayer={toggleLayer}
               onToggleLayerBatch={toggleLayerBatch}
               onFlyTo={(lon, lat, zoom) => mapRef.current?.flyTo(lon, lat, zoom)}
@@ -2152,6 +2321,7 @@ export default function App() {
               onDrawFactionChange={setDrawFaction}
               multiSelection={multiSelection}
               onGroupMultiSelection={handleGroupMultiSelection}
+              onSendMultiSelectionToChat={handleSendMultiSelectionToChat}
               onBulkFactionMultiSelection={(side) => {
                 store.bulkUpdateSelection(multiSelection, { side });
                 setMultiSelection([]);
@@ -2747,6 +2917,7 @@ export default function App() {
               }}
               onZoomToBox={handleZoomToBox}
               onGroupMultiSelection={handleGroupMultiSelection}
+              onSendSelectionToChat={handleSendMultiSelectionToChat}
               onBulkFactionMultiSelection={(side) => {
                 store.bulkUpdateSelection(multiSelection, { side });
                 setMultiSelection([]);
@@ -2827,7 +2998,10 @@ export default function App() {
               onImportKnowledgeBundle={store.importKnowledgeBundle}
               resumeThreadId={pendingResumeThreadId}
               onConsumedResumeThread={() => setPendingResumeThreadId(null)}
-              onApplyCommandBatch={store.dispatchCommandBatch}
+              onApplyCommandBatch={handleApplyCommandBatch}
+              onForkWhatIf={handleForkWhatIf}
+              incomingPinBatch={incomingChatPinBatch}
+              onConsumedIncomingPinBatch={() => setIncomingChatPinBatch(null)}
               onUndo={store.undo}
               onPreviewGhosts={setManifestGhosts}
               onWidthChange={setChatPanelWidth}
@@ -3241,6 +3415,40 @@ export default function App() {
         onImportJson={store.importWorldJson}
         onOpenMerge={() => setMergeModalOpen(true)}
         onResetBaseline={store.resetToBaseline}
+      />
+
+      {/* Persistent Cross-Pane Atlas Voice Companion (works across all 9 panes even when Map Chat is closed) */}
+      <GlobalVoiceCompanion
+        open={voiceOpen}
+        world={world}
+        activeAge={activeAge}
+        activeTab={activeTab}
+        anchor={mapAnchor}
+        onClose={() => setVoiceOpen(false)}
+        onSwitchTab={(tab) => {
+          setScenarioPlayerOpen(false);
+          handleSwitchTab(tab);
+        }}
+        onOpenFullChat={(threadId) => {
+          setScenarioPlayerOpen(false);
+          if (threadId) setPendingResumeThreadId(threadId);
+          handleSwitchTab('map');
+          setChatOpen(true);
+        }}
+        onCloseChat={() => setChatOpen(false)}
+        onShowAllLayers={handleShowAllLayers}
+        onBaseLayers={handleResetBaseLayers}
+        onNextSeason={() => {
+          store.tickLivingWorld({ focus: getLivingViewFocus() });
+        }}
+        onSetDarkMode={(dark) => setDarkMode(dark)}
+        onUpsertChatThread={store.upsertChatThread}
+        onApplyCommandBatch={handleApplyCommandBatch}
+        onForkWhatIf={handleForkWhatIf}
+        onUndo={store.undo}
+        onNotify={notify}
+        onStatusChange={setVoiceStatus}
+        leftOffsetPx={activeTab === 'map' && !railCollapsed ? 328 : 16}
       />
 
       {/* Soft Quiet Toast */}

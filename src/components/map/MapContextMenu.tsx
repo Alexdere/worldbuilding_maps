@@ -74,6 +74,7 @@ interface MapContextMenuProps {
   onGroupMultiSelection: () => void;
   onBulkFactionMultiSelection: (side: FactionId) => void;
   onBulkFlagMultiSelection: () => void;
+  onSendSelectionToChat?: () => void;
   onClearBox: () => void;
   // Entity actions
   onDuplicateEntity: (target: NonNullable<SelectionTarget>) => void;
@@ -155,6 +156,7 @@ export const MapContextMenu: React.FC<MapContextMenuProps> = ({
   onGroupMultiSelection,
   onBulkFactionMultiSelection,
   onBulkFlagMultiSelection,
+  onSendSelectionToChat,
   onClearBox,
   onDuplicateEntity,
   onSaveEntityToCatalog,
@@ -345,6 +347,17 @@ export const MapContextMenu: React.FC<MapContextMenuProps> = ({
             <Maximize2 className="h-3.5 w-3.5 text-[#6c7074]" />
             <span>Frame &amp; Zoom to Box</span>
           </button>
+
+          {onSendSelectionToChat && multiSelection.length >= 1 && (
+            <button
+              type="button"
+              onClick={() => run(onSendSelectionToChat)}
+              className="flex w-full items-center gap-2 rounded-lg bg-emerald-600/14 px-2 py-1.5 text-left font-semibold text-emerald-900 hover:bg-emerald-600/24 dark:bg-emerald-400/18 dark:text-emerald-200 transition-colors"
+            >
+              <MessageSquare className="h-3.5 w-3.5" />
+              <span>Discuss &amp; Edit {multiSelection.length} Items in Chat</span>
+            </button>
+          )}
 
           {/* Grouping & Batch Faction Actions when entities are inside */}
           {multiSelection.length >= 2 && (
