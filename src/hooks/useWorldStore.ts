@@ -75,6 +75,12 @@ import {
   applyTerrainBrushToPatch,
   type TerrainBrushKind,
 } from '../engine/terrainPainter';
+import {
+  advanceLivingOrganismTick,
+  applyDirectiveToGrowthLaws,
+  createInitialLivingOrganismState,
+  resolveLivingSituationChoice,
+} from '../engine/livingOrganism';
 import { buildCoupledFrontFromArc } from '../engine/topology';
 import type {
   AgeEra,
@@ -96,7 +102,10 @@ import type {
   GroupKind,
   LayerKey,
   LibraryDocument,
+  LivingDirectiveId,
   LivingGrowthLaw,
+  LivingOrganismState,
+  LivingSituation,
   LivingWorldSettings,
   LocalPlan,
   LocalPlanFeature,
@@ -303,6 +312,10 @@ function normalizeWorld(raw: Partial<WorldState>): WorldState {
         : {},
     growthLaws: Array.isArray(raw.growthLaws) ? raw.growthLaws : [],
     livingWorld: resolveLivingWorld(raw.livingWorld),
+    livingOrganism:
+      raw.livingOrganism && typeof raw.livingOrganism === 'object' && Array.isArray((raw.livingOrganism as LivingOrganismState).situations)
+        ? (raw.livingOrganism as LivingOrganismState)
+        : undefined,
     customLayerPresets: Array.isArray(raw.customLayerPresets) ? raw.customLayerPresets : [],
     appliedAddonIds,
     dismissedSeedIds: dismissed,
@@ -2937,12 +2950,16 @@ export function useWorldStore(
             }
           }
 
-          // 3. Organic growth from open, data-driven growth laws
+          // 3. Organic growth from open, data-driven growth laws (weighted by active Living Directive)
           if (lw.pulseIntensity > 0) {
+            const baseLaws = getEffectiveGrowthLaws(w.growthLaws);
+            const laws = w.livingOrganism
+              ? applyDirectiveToGrowthLaws(baseLaws, w.livingOrganism.activeDirective)
+              : baseLaws;
             const pulse = planLivingWorldPulse({
               age,
               faction,
-              laws: getEffectiveGrowthLaws(w.growthLaws),
+              laws,
               intensity: lw.pulseIntensity,
               seed: hashSeed(lw.seed, tick, a.id),
               focus: opts?.focus,
@@ -2962,6 +2979,47 @@ export function useWorldStore(
           }
           return age;
         });
+
+        // 4. Advance Living Organism State (coupled Pulse, Multi-Stage Situations, Faction Agendas & Tipping Points)
+        let nextLivingOrganism = w.livingOrganism;
+        let finalAges = ages;
+        if (nextLivingOrganism && seasonLabel) {
+          const activeAfterGrowth = finalAges.find((a) => a.id === w.activeAgeId);
+          if (activeAfterGrowth) {
+            const loTick = advanceLivingOrganismTick({
+              age: activeAfterGrowth,
+              state: nextLivingOrganism,
+              seasonLabel,
+              manifestEntries: entries,
+            });
+            nextLivingOrganism = loTick.state;
+            if (loTick.autoRecipes.length > 0) {
+              finalAges = finalAges.map((a) => {
+                if (a.id !== w.activeAgeId) return a;
+                let updated = a;
+                for (const tip of loTick.autoRecipes) {
+                  const plan = planManifestation(
+                    updated,
+                    tip.faction,
+                    tip.recipes,
+                    hashSeed(lw.seed, tick, tip.sourceLabel),
+                    opts?.focus
+                  );
+                  if (plan.items.length > 0) {
+                    const applied = applyManifestPlan(updated, plan, {
+                      source: 'choice',
+                      sourceLabel: tip.sourceLabel,
+                      faction: tip.faction,
+                    });
+                    updated = applied.age;
+                    entries.push(applied.entry);
+                  }
+                }
+                return updated;
+              });
+            }
+          }
+        }
 
         const itemCount = entries.reduce((s, e) => s + e.items.length, 0);
         let timeline = w.timeline;
@@ -2986,13 +3044,212 @@ export function useWorldStore(
           : `${seasonLabel}: a quiet season`;
         return {
           ...w,
-          ages,
+          ages: finalAges,
           timeline,
           manifestLog: [...entries, ...(w.manifestLog || [])].slice(0, 240),
           livingWorld: { ...lw, tickCount: tick },
+          livingOrganism: nextLivingOrganism,
         };
       }, true);
       if (note) onNotify?.(note);
+    },
+    [commit, onNotify]
+  );
+
+  // ── Living Organism Play Mode Actions ──────────────────────────────────────
+
+  const startLivingOrganismRun = useCallback(
+    (opts: {
+      faction: FactionId;
+      directive: LivingDirectiveId;
+      runLabel?: string;
+      forkAge?: boolean;
+      rulesLocked?: boolean;
+    }) => {
+      let targetAgeLabel = '';
+      commit((w) => {
+        const baseAge = w.ages.find((a) => a.id === w.activeAgeId) || w.ages[0];
+        if (!baseAge) return w;
+        let activeAgeId = baseAge.id;
+        let targetAge = baseAge;
+        let nextAges = w.ages;
+
+        if (opts.forkAge) {
+          const cloned = cloneSafe(baseAge);
+          const forkedId = makeId('age');
+          cloned.id = forkedId;
+          cloned.name = `Living Run: ${opts.runLabel || baseAge.name}`;
+          nextAges = [...w.ages, cloned];
+          activeAgeId = forkedId;
+          targetAge = cloned;
+        }
+        targetAgeLabel = targetAge.name;
+        const lw = resolveLivingWorld(w.livingWorld);
+        const lo = createInitialLivingOrganismState(
+          targetAge,
+          opts.faction,
+          opts.directive,
+          opts.runLabel
+        );
+        lo.rulesLocked = opts.rulesLocked ?? true;
+        return {
+          ...w,
+          ages: nextAges,
+          activeAgeId,
+          livingWorld: {
+            ...lw,
+            faction: opts.faction,
+            pulseIntensity: (lw.pulseIntensity > 0 ? lw.pulseIntensity : 1) as 0 | 1 | 2 | 3,
+          },
+          livingOrganism: lo,
+        };
+      }, true);
+      onNotify?.(`Living World started on "${targetAgeLabel}"`);
+    },
+    [commit, onNotify]
+  );
+
+  const setLivingDirective = useCallback(
+    (directive: LivingDirectiveId) => {
+      commit((w) => {
+        if (!w.livingOrganism) return w;
+        const activeAge = w.ages.find((a) => a.id === w.activeAgeId);
+        const seasonLabel = activeAge ? `${activeAge.meta.season || 'Spring'} Y${activeAge.meta.year}` : w.livingOrganism.pulse.seasonLabel;
+        return {
+          ...w,
+          livingOrganism: {
+            ...w.livingOrganism,
+            activeDirective: directive,
+            chronicle: [
+              {
+                id: makeId('chr'),
+                seasonLabel,
+                headline: `Directive shifted: ${directive.replace(/_/g, ' ')}`,
+                detail: 'Seasonal growth laws and faction posture will adapt from next turn.',
+                kind: 'decision' as const,
+              },
+              ...w.livingOrganism.chronicle,
+            ].slice(0, 80),
+          },
+        };
+      }, false);
+      onNotify?.(`Realm directive updated: ${directive.replace(/_/g, ' ')}`);
+    },
+    [commit, onNotify]
+  );
+
+  const setLivingRulesLocked = useCallback(
+    (locked: boolean) => {
+      commit((w) => {
+        if (!w.livingOrganism) return w;
+        return {
+          ...w,
+          livingOrganism: {
+            ...w.livingOrganism,
+            rulesLocked: locked,
+          },
+        };
+      }, false);
+      onNotify?.(
+        locked
+          ? 'Rules locked: Decisions Only mode active'
+          : 'Rules unlocked: Direct map editing enabled'
+      );
+    },
+    [commit, onNotify]
+  );
+
+  const resolveLivingSituation = useCallback(
+    (situationId: string, choiceId: string, opts?: { focus?: ManifestFocus | null }) => {
+      let summary = '';
+      commit((w) => {
+        if (!w.livingOrganism) return w;
+        const activeAge = w.ages.find((a) => a.id === w.activeAgeId);
+        const seasonLabel = activeAge
+          ? `${activeAge.meta.season || 'Spring'} Y${activeAge.meta.year}`
+          : w.livingOrganism.pulse.seasonLabel;
+        const res = resolveLivingSituationChoice({
+          state: w.livingOrganism,
+          situationId,
+          choiceId,
+          seasonLabel,
+        });
+        if (!res.appliedLabel) return w;
+        summary = res.appliedLabel;
+        const lw = resolveLivingWorld(w.livingWorld);
+        let nextAges = w.ages;
+        let nextManifestLog = w.manifestLog || [];
+        let createdCount = 0;
+
+        if (activeAge && res.recipes.length > 0) {
+          const plan = planManifestation(
+            activeAge,
+            lw.faction,
+            res.recipes,
+            hashSeed(lw.seed, situationId, choiceId, lw.tickCount),
+            opts?.focus
+          );
+          if (plan.items.length > 0) {
+            const applied = applyManifestPlan(activeAge, plan, {
+              source: 'choice',
+              sourceLabel: res.appliedLabel,
+              faction: lw.faction,
+            });
+            createdCount = applied.entry.items.length;
+            nextAges = w.ages.map((a) => (a.id === activeAge.id ? applied.age : a));
+            nextManifestLog = [applied.entry, ...nextManifestLog].slice(0, 240);
+          }
+        }
+
+        const nextVars = { ...(w.worldVars || {}), ...res.worldVarPatch };
+        const nextMemories = res.memoryNote
+          ? [
+              {
+                ...res.memoryNote,
+                id: makeId('mem'),
+                ageId: w.activeAgeId,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+              },
+              ...(w.memoryEntries || []),
+            ].slice(0, 180)
+          : w.memoryEntries || [];
+
+        if (createdCount > 0) {
+          summary = `${res.appliedLabel} — ${createdCount} new feature${createdCount === 1 ? '' : 's'} placed on map`;
+        }
+
+        return {
+          ...w,
+          ages: nextAges,
+          worldVars: nextVars,
+          memoryEntries: nextMemories,
+          manifestLog: nextManifestLog,
+          livingOrganism: res.state,
+        };
+      }, true);
+      if (summary) onNotify?.(summary);
+    },
+    [commit, onNotify]
+  );
+
+  const upsertCustomLivingSituation = useCallback(
+    (situation: LivingSituation) => {
+      commit((w) => {
+        if (!w.livingOrganism) return w;
+        const exists = w.livingOrganism.situations.some((s) => s.id === situation.id);
+        const nextSits = exists
+          ? w.livingOrganism.situations.map((s) => (s.id === situation.id ? situation : s))
+          : [situation, ...w.livingOrganism.situations];
+        return {
+          ...w,
+          livingOrganism: {
+            ...w.livingOrganism,
+            situations: nextSits,
+          },
+        };
+      }, true);
+      onNotify?.(`Saved situation "${situation.title}"`);
     },
     [commit, onNotify]
   );
@@ -3311,6 +3568,11 @@ export function useWorldStore(
     updateLivingWorld,
     manifestRecipesNow,
     tickLivingWorld,
+    startLivingOrganismRun,
+    setLivingDirective,
+    setLivingRulesLocked,
+    resolveLivingSituation,
+    upsertCustomLivingSituation,
     setChoiceManifestOverride,
     upsertGrowthLaw,
     resetGrowthLaw,

@@ -75,6 +75,11 @@ import {
   scanRegionalTerrainPatch,
   type TerrainBrushKind,
 } from './engine/terrainPainter';
+import { LivingOrganismShell } from './components/living/LivingOrganismShell';
+import {
+  LIVING_RUN_PRESETS,
+  type LivingRunPreset,
+} from './engine/livingOrganism';
 import type { ManifestFocus } from './engine/worldManifest';
 import { useWorldStore } from './hooks/useWorldStore';
 import type {
@@ -89,6 +94,7 @@ import type {
   LayerKey,
   LensId,
   LineCategory,
+  LivingMapLens,
   LonLat,
   ManifestRecipe,
   MapStyleId,
@@ -629,12 +635,17 @@ export default function App() {
     }
     return 'worlds';
   });
+  const [studioMode, setStudioMode] = useState<'studio' | 'living'>(() => {
+    if (typeof window !== 'undefined' && window.location.hash === '#living') return 'living';
+    return 'studio';
+  });
+  const [livingLens, setLivingLens] = useState<LivingMapLens>('atlas');
   const [hubOpen, setHubOpen] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       if (['#hub', '#diagnostics', '#chat', '#knowledge', '#settings'].includes(window.location.hash)) {
         return true;
       }
-      if (window.location.hash === '#map') return false;
+      if (window.location.hash === '#map' || window.location.hash === '#living') return false;
     }
     return loadHubLaunchPref() === 'hub';
   });
@@ -643,6 +654,10 @@ export default function App() {
     const syncFromHash = () => {
       const h = window.location.hash;
       if (h === '#map') {
+        setStudioMode('studio');
+        setHubOpen(false);
+      } else if (h === '#living') {
+        setStudioMode('living');
         setHubOpen(false);
       } else if (h === '#hub') {
         setHubInitialSection('worlds');
@@ -680,7 +695,9 @@ export default function App() {
 
   const handleEnterWorld = useCallback(
     (targetTab?: WorkspaceTab, openWargame?: boolean) => {
+      setStudioMode('studio');
       setHubOpen(false);
+      if (typeof window !== 'undefined') window.location.hash = '#map';
       if (openWargame) {
         setActiveScenarioId(world.scenarios[0]?.id || null);
         setScenarioPlayerOpen(true);
@@ -691,6 +708,51 @@ export default function App() {
     },
     [world.scenarios]
   );
+
+  const handleEnterLivingWorld = useCallback(
+    (opts?: {
+      preset?: LivingRunPreset;
+      forkAge?: boolean;
+      rulesLocked?: boolean;
+      resume?: boolean;
+    }) => {
+      const preset = opts?.preset || LIVING_RUN_PRESETS[0];
+      if (!opts?.resume || !world.livingOrganism) {
+        store.startLivingOrganismRun({
+          faction: preset.faction,
+          directive: preset.directive,
+          runLabel: preset.title,
+          forkAge: opts?.forkAge ?? true,
+          rulesLocked: opts?.rulesLocked ?? true,
+        });
+      }
+      setLivingLens('atlas');
+      setScenarioPlayerOpen(false);
+      setActiveTab('map');
+      setChatOpen(false);
+      setStudioMode('living');
+      setHubOpen(false);
+      if (typeof window !== 'undefined') window.location.hash = '#living';
+      window.setTimeout(() => {
+        mapRef.current?.flyTo(preset.camera[0], preset.camera[1], preset.camera[2]);
+      }, 80);
+    },
+    [store, world.livingOrganism]
+  );
+
+  // Ensure direct #living navigation always initializes a run if none exists yet
+  useEffect(() => {
+    if (studioMode === 'living' && !hubOpen && !world.livingOrganism) {
+      const p = LIVING_RUN_PRESETS[0];
+      store.startLivingOrganismRun({
+        faction: p.faction,
+        directive: p.directive,
+        runLabel: p.title,
+        forkAge: false,
+        rulesLocked: true,
+      });
+    }
+  }, [studioMode, hubOpen, world.livingOrganism, store]);
 
   const handleResumeChatThread = useCallback(
     (thread: ChatThreadRecord) => {
@@ -1743,6 +1805,7 @@ export default function App() {
           onChangeLaunchPref={handleChangeLaunchPref}
           onUpdateRuntimeConfig={handleUpdateRuntimeConfig}
           onEnterWorld={handleEnterWorld}
+          onEnterLivingWorld={handleEnterLivingWorld}
           onSwitchProject={store.switchProject}
           onCreateProject={store.createProject}
           onDeleteProject={store.deleteProject}
@@ -1783,6 +1846,265 @@ export default function App() {
     );
   }
 
+  // Focused Living World ("Living Organism") Mode — calm chronicle + Decisions-Only lock over full-bleed map
+  if (studioMode === 'living' && world.livingOrganism) {
+    const lo = world.livingOrganism;
+    const livingLayers: Record<LayerKey, boolean> = (() => {
+      const base: Record<LayerKey, boolean> = { ...layers };
+      if (livingLens === 'supply') {
+        base.rail = true;
+        base.routes = true;
+        base.supply = true;
+        base.links = true;
+        base.bases = true;
+        base.serv = true;
+        base.cross = true;
+        base.units = true;
+        base.ind = false;
+        base.agri = false;
+      } else if (livingLens === 'industry') {
+        base.ind = true;
+        base.oil = true;
+        base.mines = true;
+        base.agri = true;
+        base.rail = true;
+        base.cargo = true;
+        base.serv = true;
+        base.units = false;
+        base.fronts = false;
+      } else if (livingLens === 'tension') {
+        base.control = true;
+        base.borders = true;
+        base.fronts = true;
+        base.coupledFronts = true;
+        base.forts = true;
+        base.units = true;
+        base.axis = true;
+        base.agri = false;
+      } else {
+        base.relief = true;
+        base.hydro = true;
+        base.places = true;
+        base.borders = true;
+        base.rail = true;
+        base.routes = true;
+        base.bases = true;
+        base.forts = true;
+        base.units = true;
+        base.ind = true;
+        base.serv = true;
+        base.agri = true;
+        base.sites = true;
+      }
+      return base;
+    })();
+
+    const livingHotspots = lo.situations
+      .filter((s) => s.status === 'active')
+      .map((s) => ({
+        id: s.id,
+        lon: s.anchor[0],
+        lat: s.anchor[1],
+        label: s.title,
+        progress: s.progress,
+        category: s.category,
+      }));
+
+    const livingChokepoints =
+      livingLens === 'supply'
+        ? analyzeNetworkBottlenecks(activeAge, 8).map((c) => c.entityId)
+        : [];
+
+    const livingMapStyle: MapStyleId =
+      livingLens === 'supply'
+        ? 'warroom'
+        : livingLens === 'industry'
+          ? 'imperial'
+          : livingLens === 'tension'
+            ? 'tactical'
+            : mapStyle;
+
+    return (
+      <div className="studio-shell dark-adapt-ui relative h-screen w-screen overflow-hidden bg-[#161e28] text-[#2c2f33]">
+        <SituationMapCanvas
+          ref={mapRef}
+          age={activeAge}
+          baseMap={world.baseMap}
+          mapStyle={livingMapStyle}
+          galleryClean={false}
+          darkMode={darkMode}
+          lockDirectEditing={lo.rulesLocked}
+          livingHotspots={livingHotspots}
+          manifestBlooms={manifestBlooms}
+          manifestGhosts={manifestGhosts}
+          supplyVisualMode={livingLens === 'supply'}
+          chokepointIds={livingChokepoints}
+          mapAnchor={mapAnchor}
+          onMapAnchor={(lon, lat) => setMapAnchor([lon, lat])}
+          runtimeConfig={runtimeConfig}
+          cacheEpoch={cacheEpoch}
+          proposals={[]}
+          layers={livingLayers}
+          tool="select"
+          placeKind="unit"
+          activeStampItem={null}
+          drawLineCategory="supply"
+          drawZoneCategory="agri"
+          drawCoupledFrontMode={false}
+          linkRelation="supplies"
+          drawFaction={lo.startingFaction}
+          selection={selection}
+          multiSelection={[]}
+          highlightFlaggedOnly={false}
+          onSelect={setSelection}
+          onMultiSelect={() => {}}
+          onPlaceAt={() => {}}
+          onStampAt={() => {}}
+          onDropPayloadAt={() => {}}
+          onCommitLine={() => {}}
+          onCommitZone={() => {}}
+          onCommitLink={() => {}}
+          onMoveUnit={(id, lon, lat) => {
+            if (!lo.rulesLocked) store.updateUnit(id, { lon, lat }, false);
+          }}
+          onMoveNode={(id, lon, lat) => {
+            if (!lo.rulesLocked) store.updateNode(id, { lon, lat }, false);
+          }}
+          onMoveGroupBy={() => {}}
+          onToggleGroupCollapsed={() => {}}
+          onUpdateLinePts={(id, pts) => {
+            if (!lo.rulesLocked) store.updateLine(id, { pts }, false);
+          }}
+          onUpdateZonePts={(id, pts) => {
+            if (!lo.rulesLocked) store.updateZone(id, { pts }, false);
+          }}
+          onUpdateCoupledFrontArc={() => {}}
+          onPushHistory={store.pushHistoryCheckpoint}
+          onOpenLocalPlan={(planId) => setOpenPlanId(planId)}
+          terrainPatches={world.terrainPatches || []}
+          activeTerrainPatchId={null}
+          terrainPainterOpen={false}
+          onPaintTerrainAt={() => {}}
+          onExitDrawTool={() => {}}
+        />
+
+        <LivingOrganismShell
+          worldTitle={world.title}
+          age={activeAge}
+          livingOrganism={lo}
+          livingWorld={world.livingWorld}
+          progressionEvents={world.progressionEvents || []}
+          lens={livingLens}
+          onChangeLens={setLivingLens}
+          selection={selection}
+          onClearSelection={() => setSelection(null)}
+          darkMode={darkMode}
+          onToggleDarkMode={() => setDarkMode((d) => !d)}
+          voiceOpen={voiceOpen}
+          onToggleVoice={() => setVoiceOpen((v) => !v)}
+          chatOpen={chatOpen}
+          onToggleChat={(prefill) => {
+            if (prefill?.prompt) {
+              notify(`Chat opened — try asking: "${prefill.prompt.slice(0, 64)}…"`);
+            }
+            setChatOpen((v) => (prefill ? true : !v));
+          }}
+          getViewFocus={getLivingViewFocus}
+          onFlyTo={(lon, lat, zoom) => mapRef.current?.flyTo(lon, lat, zoom ?? 6.2)}
+          onPreviewGhosts={(g) => setManifestGhosts(g ?? [])}
+          onTickSeason={store.tickLivingWorld}
+          onResolveSituation={store.resolveLivingSituation}
+          onResolveProgressionChoice={store.resolveProgressionEvent}
+          onSetDirective={store.setLivingDirective}
+          onSetRulesLocked={store.setLivingRulesLocked}
+          onUpsertCustomSituation={store.upsertCustomLivingSituation}
+          onOpenFullStudio={() => {
+            setStudioMode('studio');
+            setHubOpen(false);
+            if (typeof window !== 'undefined') window.location.hash = '#map';
+            notify('Switched to Full Authoring Studio');
+          }}
+          onOpenHub={() => {
+            setHubInitialSection('living');
+            setHubOpen(true);
+            if (typeof window !== 'undefined') window.location.hash = '#hub';
+          }}
+        />
+
+        <MapChatPanel
+          open={chatOpen}
+          world={world}
+          activeAgeId={activeAge.id}
+          anchor={mapAnchor}
+          selectedEntity={chatSelectedEntity}
+          onChangeAnchor={(pt) => setMapAnchor(pt)}
+          onFlyTo={(lon, lat, zoom) => mapRef.current?.flyTo(lon, lat, zoom ?? 6.5)}
+          onStageProposal={(author, summary, command) => {
+            store.proposeCommand(command, author, summary);
+          }}
+          onSaveToLibrary={(doc) => store.addLibraryDoc(doc)}
+          chatThreads={world.chatThreads || []}
+          memoryEntries={world.memoryEntries || []}
+          onUpsertChatThread={store.upsertChatThread}
+          onDeleteChatThread={store.deleteChatThread}
+          onAddMemoryEntry={store.addMemoryEntry}
+          onUpdateMemoryEntry={store.updateMemoryEntry}
+          onDeleteMemoryEntry={store.deleteMemoryEntry}
+          onSweepExpiredMemories={store.sweepExpiredWorldMemories}
+          onImportKnowledgeBundle={store.importKnowledgeBundle}
+          resumeThreadId={pendingResumeThreadId}
+          onConsumedResumeThread={() => setPendingResumeThreadId(null)}
+          onApplyCommandBatch={handleApplyCommandBatch}
+          onForkWhatIf={handleForkWhatIf}
+          onUndo={store.undo}
+          onPreviewGhosts={setManifestGhosts}
+          onWidthChange={setChatPanelWidth}
+          onUpdateChatCustomInstructions={store.updateChatCustomInstructions}
+          onUpdateChatStylePrefs={store.updateChatStylePrefs}
+          onUpsertCustomChatMode={store.upsertCustomChatMode}
+          onDeleteOrResetCustomChatMode={store.deleteOrResetCustomChatMode}
+          onNotify={notify}
+          onClose={() => setChatOpen(false)}
+        />
+
+        <GlobalVoiceCompanion
+          open={voiceOpen}
+          world={world}
+          activeAge={activeAge}
+          activeTab="map"
+          anchor={mapAnchor}
+          onClose={() => setVoiceOpen(false)}
+          onSwitchTab={(tab) => {
+            setStudioMode('studio');
+            handleSwitchTab(tab);
+          }}
+          onOpenFullChat={(threadId) => {
+            if (threadId) setPendingResumeThreadId(threadId);
+            setChatOpen(true);
+          }}
+          onCloseChat={() => setChatOpen(false)}
+          onShowAllLayers={handleShowAllLayers}
+          onBaseLayers={handleResetBaseLayers}
+          onNextSeason={() => store.tickLivingWorld({ focus: getLivingViewFocus() })}
+          onSetDarkMode={(dark) => setDarkMode(dark)}
+          onUpsertChatThread={store.upsertChatThread}
+          onApplyCommandBatch={handleApplyCommandBatch}
+          onForkWhatIf={handleForkWhatIf}
+          onUndo={store.undo}
+          onNotify={notify}
+          onStatusChange={setVoiceStatus}
+          leftOffsetPx={16}
+        />
+
+        {(toast || store.saveError) && (
+          <div className="glass-panel pointer-events-none fixed bottom-14 right-4 z-50 rounded-2xl px-4 py-2 text-xs font-medium text-[#2c2f33] dark:text-slate-100 shadow-lg">
+            {store.saveError || toast}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="studio-shell dark-adapt-ui flex h-screen w-screen flex-col overflow-hidden bg-[#e9e6de] text-[#2c2f33]">
       {/* Non-intrusive Google Maps Platform Demo Quota Banner (only rendered if quota reached) */}
@@ -1812,6 +2134,7 @@ export default function App() {
               setScenarioPlayerOpen(false);
               setHubInitialSection('worlds');
               setHubOpen(true);
+              if (typeof window !== 'undefined') window.location.hash = '#hub';
             }}
             title="Main Menu Hub — Worlds, AI Chat Hub, System Health Greenlight & Global Settings"
             className="flex items-center justify-center rounded-xl border border-[#2c2f33]/12 bg-[#fbf9f4]/75 p-1.5 text-[#52575b] hover:border-[#8c7042]/50 hover:text-[#7b6137] transition-colors shrink-0"

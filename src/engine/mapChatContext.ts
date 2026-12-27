@@ -13,6 +13,7 @@ import {
   MEMORY_LIFECYCLE_META,
   retrieveRelevantMemories,
 } from './knowledgeIO';
+import { formatLivingOrganismChatContext } from './livingOrganism';
 import { getTechNode } from './strategy';
 import type {
   AgeEra,
@@ -1353,9 +1354,12 @@ export function buildMapChatContext(params: {
     stylePrefs: effectiveStylePrefs,
   });
 
+  const livingContextText = formatLivingOrganismChatContext(world.livingOrganism);
+
   const contextSections = [
     guideText ? `=== WORLD GUIDE ===\n${guideText}` : '',
     `=== YEAR & STARTING PAGE ===\n${resolved.yearHeader}`,
+    livingContextText ? `=== LIVING WORLD STATE (DIRECTIVE, SITUATIONS & FACTIONS) ===\n${livingContextText}` : '',
     memoryText ? `=== WORLD MEMORY VAULT ===\n${memoryText}` : '',
     selectedEntityText ? `=== PINNED SELECTED ENTITY DOSSIER ===\n${selectedEntityText}` : '',
     pinnedJsonText ? `=== PINNED ENTITY JSON SNAPSHOTS (EXACT IDs FOR PATCHING) ===\n${pinnedJsonText}` : '',
@@ -1374,6 +1378,7 @@ export function buildMapChatContext(params: {
       ? `=== 2. WORLD GUIDE (age-guide · ${guideText.length.toLocaleString()} chars) ===\n${guideText}`
       : `=== 2. WORLD GUIDE ===\n(No age-guide page found in this world.)`,
     `=== 3. YEAR & STARTING PAGE ===\n${resolved.yearHeader}`,
+    livingContextText ? `=== 3.0. LIVING WORLD STATE ===\n${livingContextText}` : '',
     memoryText
       ? `=== 3A. WORLD MEMORY VAULT (${injectedMemoryCount} card${injectedMemoryCount === 1 ? '' : 's'}) ===\n${memoryText}`
       : '',

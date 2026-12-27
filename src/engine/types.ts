@@ -1119,6 +1119,8 @@ export interface WorldState {
   growthLaws?: LivingGrowthLaw[];
   /** Living World: perspective faction, pulse intensity, auto-manifest toggles */
   livingWorld?: LivingWorldSettings;
+  /** Living Organism Play Mode: focused decisions-only run state (situations, directives, factions, pulse, chronicle) */
+  livingOrganism?: LivingOrganismState;
   /** User-saved custom layer visibility sets persisted right inside Layers */
   customLayerPresets?: CustomLayerPreset[];
   appliedAddonIds?: string[];
@@ -1128,6 +1130,96 @@ export interface WorldState {
     scenarios?: string[];
     localPlans?: string[];
   };
+}
+
+export type LivingDirectiveId =
+  | 'fortify_frontiers'
+  | 'rail_and_industry'
+  | 'maritime_trade'
+  | 'civic_consolidation'
+  | 'tech_horizon'
+  | 'quiet_observation';
+
+export type LivingMapLens = 'atlas' | 'supply' | 'industry' | 'tension';
+
+export interface LivingSituationChoice {
+  id: string;
+  label: string;
+  subtitle: string;
+  tensionDelta: number;
+  stabilityDelta?: number;
+  supplyDelta?: number;
+  industryDelta?: number;
+  moraleDelta?: number;
+  factionDeltas?: Partial<Record<FactionId, number>>;
+  recipes?: ManifestRecipe[];
+  worldVarPatch?: Record<string, string | number | boolean>;
+  consequenceText: string;
+}
+
+export interface LivingSituation {
+  id: string;
+  title: string;
+  category: 'logistics' | 'military' | 'maritime' | 'civic' | 'archive';
+  summary: string;
+  stage: number;
+  maxStage: number;
+  /** 0–100 tension/completion bar; hitting 100 triggers an autonomous tipping point */
+  progress: number;
+  status: 'active' | 'resolved' | 'tipped';
+  anchor: LonLat;
+  placeName: string;
+  faction?: FactionId;
+  choices: LivingSituationChoice[];
+  historyLog: string[];
+  resolvedOutcome?: string;
+  custom?: boolean;
+}
+
+export interface LivingFactionAgenda {
+  faction: FactionId;
+  name: string;
+  traits: string[];
+  agendaTitle: string;
+  agendaDetail: string;
+  /** 0–100 standing / alignment with the active realm */
+  trust: number;
+  posture: 'cooperative' | 'watchful' | 'strained' | 'hostile';
+  lastReaction?: string;
+}
+
+export interface LivingOrganismPulse {
+  seasonLabel: string;
+  stability: number;
+  supplyHealth: number;
+  industrialPulse: number;
+  civicMorale: number;
+  chokepointCount: number;
+  starvedUnits: number;
+  connectedNodes: number;
+  totalNodes: number;
+  summary: string;
+}
+
+export interface LivingChronicleEntry {
+  id: string;
+  seasonLabel: string;
+  headline: string;
+  detail: string;
+  kind: 'situation' | 'decision' | 'growth' | 'faction' | 'logistics';
+  anchor?: LonLat;
+}
+
+export interface LivingOrganismState {
+  activeDirective: LivingDirectiveId;
+  rulesLocked: boolean;
+  startingFaction: FactionId;
+  runStartedAt?: string;
+  runLabel?: string;
+  pulse: LivingOrganismPulse;
+  situations: LivingSituation[];
+  factions: LivingFactionAgenda[];
+  chronicle: LivingChronicleEntry[];
 }
 
 export interface CustomLayerPreset {

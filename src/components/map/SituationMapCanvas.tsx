@@ -160,12 +160,23 @@ export interface ManifestGhost {
   pts?: LonLat[];
 }
 
+export interface LivingHotspot {
+  id: string;
+  lon: number;
+  lat: number;
+  label: string;
+  progress: number;
+  category: string;
+}
+
 const BLOOM_MS = 7000;
 
 interface SituationMapCanvasProps {
   age: AgeEra;
   manifestBlooms?: ManifestBloom[];
   manifestGhosts?: ManifestGhost[] | null;
+  lockDirectEditing?: boolean;
+  livingHotspots?: LivingHotspot[];
   baseMap: WorldBaseMap;
   mapStyle?: MapStyleId;
   galleryClean?: boolean;
@@ -708,6 +719,8 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       ageDiffOverlay = null,
       manifestBlooms = [],
       manifestGhosts = null,
+      lockDirectEditing = false,
+      livingHotspots = [],
       highlightedLogisticsPath = null,
       chokepointIds = [],
       onUnitMoveEnd,
@@ -794,6 +807,10 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
     manifestBloomsRef.current = manifestBlooms;
     const manifestGhostsRef = useRef<ManifestGhost[] | null>(manifestGhosts);
     manifestGhostsRef.current = manifestGhosts;
+    const livingHotspotsRef = useRef<LivingHotspot[]>(livingHotspots);
+    livingHotspotsRef.current = livingHotspots;
+    const lockDirectEditingRef = useRef<boolean>(lockDirectEditing);
+    lockDirectEditingRef.current = lockDirectEditing;
     const highlightedLogisticsPathRef = useRef<{ waypoints: LonLat[]; label: string } | null>(
       highlightedLogisticsPath
     );
@@ -3900,6 +3917,58 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
           ctx.restore();
         }
 
+        // 16f2. Living Organism — pulsing Situation hotspot beacons
+        const hotspots = livingHotspotsRef.current;
+        if (hotspots && hotspots.length) {
+          const pulse = 0.5 + 0.5 * Math.sin(now / 420);
+          ctx.save();
+          for (const hs of hotspots) {
+            const [hx, hy] = toScr(hs.lon, hs.lat);
+            if (hx < -90 || hx > width + 90 || hy < -90 || hy > height + 90) continue;
+            const urgent = hs.progress >= 70;
+            const ringColor = urgent ? 'rgba(244, 63, 94,' : 'rgba(245, 158, 11,';
+            const fillHex = urgent ? '#fda4af' : '#fde68a';
+            const rOuter = 13 + 7 * pulse;
+            ctx.beginPath();
+            ctx.arc(hx, hy, rOuter, 0, Math.PI * 2);
+            ctx.strokeStyle = `${ringColor}${0.55 - 0.3 * pulse})`;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(hx, hy, 7.5, 0, Math.PI * 2);
+            ctx.fillStyle = `${ringColor}0.24)`;
+            ctx.fill();
+            ctx.strokeStyle = `${ringColor}0.92)`;
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(hx, hy, 2.8, 0, Math.PI * 2);
+            ctx.fillStyle = fillHex;
+            ctx.fill();
+
+            const short = hs.label.length > 26 ? `${hs.label.slice(0, 24)}…` : hs.label;
+            const badge = `${short} · ${Math.round(hs.progress)}%`;
+            ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
+            const bw = ctx.measureText(badge).width + 12;
+            const bx = hx + 14;
+            const by = hy - 9;
+            ctx.fillStyle = darkMode ? 'rgba(15, 22, 32, 0.86)' : 'rgba(26, 22, 16, 0.82)';
+            ctx.strokeStyle = `${ringColor}0.55)`;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, bw, 18, 6);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = fillHex;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(badge, bx + 6, by + 9.5);
+          }
+          ctx.restore();
+        }
+
         // 16g. Living World — newly manifested things "bloom" into existence
         const blooms = manifestBloomsRef.current;
         if (blooms.length) {
@@ -4278,6 +4347,31 @@ export const SituationMapCanvas = forwardRef<SituationMapHandle, SituationMapCan
       const sy = e.clientY - rect.top;
       const [wx, wy] = screenToWorld(sx, sy);
       const [lon, lat] = xyToLonLat(wx, wy);
+
+      if (lockDirectEditingRef.current) {
+        const hitLocked = hitTest(sx, sy);
+        if (hitLocked) {
+          onMultiSelect([]);
+          if (hitLocked.type === 'group') onSelect({ kind: 'group', id: hitLocked.group.id });
+          else if (hitLocked.type === 'unit') onSelect({ kind: 'unit', id: hitLocked.unit.id });
+          else if (hitLocked.type === 'node') onSelect({ kind: 'node', id: hitLocked.node.id });
+          else if (hitLocked.type === 'edge') onSelect({ kind: 'edge', id: hitLocked.edge.id });
+          else if (hitLocked.type === 'coupledFront') onSelect({ kind: 'coupledFront', id: hitLocked.front.id });
+          else if (hitLocked.type === 'line') onSelect({ kind: 'line', id: hitLocked.line.id });
+          else if (hitLocked.type === 'zone') onSelect({ kind: 'zone', id: hitLocked.zone.id });
+        }
+        // Always allow dragging to pan even over units/nodes while rules are locked
+        dragRef.current = {
+          mode: 'pan',
+          startX: sx,
+          startY: sy,
+          startCamX: camRef.current.x,
+          startCamY: camRef.current.y,
+          moved: false,
+        };
+        e.currentTarget.setPointerCapture(e.pointerId);
+        return;
+      }
 
       if (tool === 'paintTerrain') {
         dragRef.current = { mode: 'paintTerrain', moved: false };

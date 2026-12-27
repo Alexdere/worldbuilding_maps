@@ -70,6 +70,11 @@ import {
   resolveChatMode,
   type InUniverseVoice,
 } from '../../engine/mapChatContext';
+import {
+  LIVING_DIRECTIVE_META,
+  LIVING_RUN_PRESETS,
+  type LivingRunPreset,
+} from '../../engine/livingOrganism';
 import { COMBAT_ALGORITHM_META } from '../../engine/registry';
 import type { ChatModeDefinition, ChatStylePrefs } from '../../engine/types';
 import type {
@@ -88,7 +93,7 @@ import { makeId } from '../../utils/geo';
 import { ChatPromptsManagerView, renderChatModeIcon } from '../map/ChatPromptsManagerView';
 import { MarkdownArticle } from '../studios/MarkdownArticle';
 
-export type HubSectionId = 'worlds' | 'chat' | 'diagnostics' | 'knowledge' | 'settings';
+export type HubSectionId = 'worlds' | 'living' | 'chat' | 'diagnostics' | 'knowledge' | 'settings';
 
 export interface AtlasMainMenuProps {
   world: WorldState;
@@ -103,6 +108,12 @@ export interface AtlasMainMenuProps {
   onChangeLaunchPref: (pref: HubLaunchPref) => void;
   onUpdateRuntimeConfig: (patch: Partial<RuntimeConfig>) => void;
   onEnterWorld: (targetTab?: WorkspaceTab, openWargame?: boolean) => void;
+  onEnterLivingWorld?: (opts?: {
+    preset?: LivingRunPreset;
+    forkAge?: boolean;
+    rulesLocked?: boolean;
+    resume?: boolean;
+  }) => void;
   onSwitchProject: (projectId: string) => Promise<void>;
   onCreateProject: (opts: {
     title: string;
@@ -191,6 +202,7 @@ export const AtlasMainMenu: React.FC<AtlasMainMenuProps> = ({
   onChangeLaunchPref,
   onUpdateRuntimeConfig,
   onEnterWorld,
+  onEnterLivingWorld,
   onSwitchProject,
   onCreateProject,
   onDeleteProject,
@@ -213,6 +225,11 @@ export const AtlasMainMenu: React.FC<AtlasMainMenuProps> = ({
   onNotify,
 }) => {
   const [section, setSection] = useState<HubSectionId>(initialSection);
+
+  // Living World Launcher state
+  const [selectedPresetId, setSelectedPresetId] = useState<string>(LIVING_RUN_PRESETS[0].id);
+  const [livingForkSafe, setLivingForkSafe] = useState(true);
+  const [livingLockRules, setLivingLockRules] = useState(true);
 
   // Live System Greenlight Diagnostics
   const [diagReport, setDiagReport] = useState<SystemDiagnosticsReport | null>(null);
@@ -781,6 +798,14 @@ export const AtlasMainMenu: React.FC<AtlasMainMenuProps> = ({
                 badge: String(Math.max(1, projects.length)),
               },
               {
+                id: 'living',
+                label: 'Living World',
+                icon: Sparkles,
+                badge: world.livingOrganism
+                  ? `${world.livingOrganism.situations.filter((s) => s.status === 'active').length} open`
+                  : 'Play',
+              },
+              {
                 id: 'chat',
                 label: 'AI Chat Hub',
                 icon: MessageSquare,
@@ -979,15 +1004,25 @@ export const AtlasMainMenu: React.FC<AtlasMainMenuProps> = ({
                 </div>
 
                 <div className="flex flex-col gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onEnterWorld('map')}
-                    className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#c99f57] px-5 py-3 text-xs font-bold text-[#141210] shadow-lg hover:bg-[#d8b16a] transition"
-                  >
-                    <MapIcon className="h-4 w-4" />
-                    <span>Open Situation Map</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSection('living')}
+                      className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-4 py-3 text-xs font-bold text-slate-950 shadow-lg hover:bg-emerald-400 transition"
+                    >
+                      <Sparkles className="h-4 w-4" />
+                      <span>Play Living World</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onEnterWorld('map')}
+                      className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#c99f57] px-4 py-3 text-xs font-bold text-[#141210] shadow-lg hover:bg-[#d8b16a] transition"
+                    >
+                      <MapIcon className="h-4 w-4" />
+                      <span>Open Studio</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+                  </div>
                   <div className="flex flex-wrap gap-1.5">
                     <button
                       type="button"
@@ -1253,6 +1288,150 @@ export const AtlasMainMenu: React.FC<AtlasMainMenuProps> = ({
                   </div>
                 );
               })}
+            </div>
+          </div>
+        )}
+
+        {/* ════════════════════════════════════════════════════════════════
+            TAB 1B: LIVING WORLD ("LIVING ORGANISM") LAUNCHER
+            ════════════════════════════════════════════════════════════════ */}
+        {section === 'living' && (
+          <div className="mx-auto max-w-5xl space-y-5 p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="max-w-2xl space-y-1">
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-800 dark:text-emerald-300">
+                  <Sparkles className="h-3 w-3" />
+                  <span>Focused Play Mode</span>
+                </div>
+                <h1 className="font-display text-2xl font-semibold tracking-tight text-[#1f2226] dark:text-slate-100">
+                  Living World — Decisions Only
+                </h1>
+                <p className="text-xs leading-relaxed text-[#5e6266] dark:text-slate-400">
+                  A calm, distraction-free mode entered from a defined starting state. Direct dragging and editing start locked so you steer purely through <strong>Realm Directives</strong>, <strong>multi-stage Situations</strong>, and <strong>Faction Agendas</strong> — and watch towns, rail spurs, forts, and harbours rise organically on the map. You can unlock rules or jump into Full Studio anytime.
+                </p>
+              </div>
+
+              {world.livingOrganism && (
+                <button
+                  type="button"
+                  onClick={() => onEnterLivingWorld?.({ resume: true })}
+                  className="inline-flex shrink-0 items-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 text-xs font-bold text-white shadow-lg hover:bg-emerald-500 transition"
+                >
+                  <Play className="h-4 w-4" />
+                  <span>Resume Current Run</span>
+                </button>
+              )}
+            </div>
+
+            {/* Active Run Snapshot if present */}
+            {world.livingOrganism && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/8 px-4 py-3 text-xs">
+                <div className="space-y-0.5">
+                  <div className="font-semibold text-[#1f2226] dark:text-slate-100">
+                    Active Run: {world.livingOrganism.runLabel || world.title}
+                  </div>
+                  <div className="font-mono text-[10.5px] text-[#5e6266] dark:text-slate-300">
+                    {world.livingOrganism.pulse.seasonLabel} · Stability {world.livingOrganism.pulse.stability} · Supply {world.livingOrganism.pulse.supplyHealth} · Industry {world.livingOrganism.pulse.industrialPulse} · {world.livingOrganism.situations.filter((s) => s.status === 'active').length} active situations
+                  </div>
+                </div>
+                <span className="rounded-full bg-emerald-600/18 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:text-emerald-200">
+                  {world.livingOrganism.rulesLocked ? 'Decisions Only' : 'Unlocked'}
+                </span>
+              </div>
+            )}
+
+            {/* 4 Defined Starting Presets */}
+            <div className="grid gap-3 md:grid-cols-2">
+              {LIVING_RUN_PRESETS.map((preset) => {
+                const selected = selectedPresetId === preset.id;
+                const dMeta = LIVING_DIRECTIVE_META[preset.directive];
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => setSelectedPresetId(preset.id)}
+                    className={`flex flex-col justify-between rounded-2xl border p-4 text-left transition ${
+                      selected
+                        ? 'border-emerald-600 bg-white shadow-md ring-1 ring-emerald-500/30 dark:border-emerald-400 dark:bg-[#162230] dark:ring-emerald-400/25'
+                        : 'border-[#2c2f33]/12 bg-white/80 hover:border-emerald-600/45 dark:border-slate-800 dark:bg-[#131b26]'
+                    }`}
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display text-sm font-semibold text-[#1f2226] dark:text-slate-100">
+                          {preset.title}
+                        </span>
+                        <span className="rounded-full bg-emerald-500/14 px-2 py-0.5 text-[9.5px] font-bold uppercase text-emerald-800 dark:text-emerald-300">
+                          {preset.badge}
+                        </span>
+                      </div>
+                      <p className="text-[11.5px] text-[#5e6266] dark:text-slate-300">
+                        {preset.subtitle}
+                      </p>
+                      <p className="text-[10.5px] italic text-[#6d7276] dark:text-slate-400">
+                        {preset.premise}
+                      </p>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#2c2f33]/10 pt-2.5 text-[10px] font-mono text-[#5e6266] dark:border-slate-800 dark:text-slate-400">
+                      <span className="rounded bg-black/6 px-1.5 py-0.5 font-sans font-semibold text-[#2c2f33] dark:bg-white/10 dark:text-slate-200">
+                        Faction: {preset.faction}
+                      </span>
+                      <span className="rounded bg-amber-500/14 px-1.5 py-0.5 font-sans font-semibold text-amber-900 dark:text-[#f0ddb4]">
+                        Directive: {dMeta.shortLabel}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Guardrails & Launch Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#2c2f33]/12 bg-white/85 p-4 dark:border-slate-800 dark:bg-[#141d29]">
+              <div className="flex flex-wrap items-center gap-4 text-xs">
+                <label className="inline-flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={livingForkSafe}
+                    onChange={(e) => setLivingForkSafe(e.target.checked)}
+                    className="h-4 w-4 accent-emerald-600"
+                  />
+                  <span>
+                    <strong>Safe Forked Branch</strong>{' '}
+                    <span className="text-[#64686c] dark:text-slate-400">(keeps canon untouched)</span>
+                  </span>
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={livingLockRules}
+                    onChange={(e) => setLivingLockRules(e.target.checked)}
+                    className="h-4 w-4 accent-emerald-600"
+                  />
+                  <span>
+                    <strong>Decisions-Only Lock</strong>{' '}
+                    <span className="text-[#64686c] dark:text-slate-400">(no direct dragging unless unlocked)</span>
+                  </span>
+                </label>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const chosen =
+                    LIVING_RUN_PRESETS.find((p) => p.id === selectedPresetId) || LIVING_RUN_PRESETS[0];
+                  onEnterLivingWorld?.({
+                    preset: chosen,
+                    forkAge: livingForkSafe,
+                    rulesLocked: livingLockRules,
+                    resume: false,
+                  });
+                }}
+                className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg hover:bg-emerald-500 transition"
+              >
+                <Sparkles className="h-4 w-4" />
+                <span>Start Living World</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
             </div>
           </div>
         )}
