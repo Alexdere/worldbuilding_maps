@@ -1,0 +1,1041 @@
+{
+  "schema": "provenance-manifest/1",
+  "hash_algorithm": "CVE/1+SHA-256 (domain: graphmap/cve1\\0)",
+  "project": {
+    "title": "worldbuilding_maps",
+    "author": "Alexdere",
+    "license": "AGPL-3.0-or-later",
+    "version": "0.1.0",
+    "repository_url": "https://github.com/Alexdere/worldbuilding_maps",
+    "doi": null
+  },
+  "git": {
+    "remote_url": "https://github.com/Alexdere/worldbuilding_maps.git",
+    "branch": "main",
+    "parent_commit": "f736153a682cd72204f65a896de1f0de9ae546e1",
+    "milestone_tags": []
+  },
+  "summary": {
+    "file_count": 203,
+    "total_bytes": 18627960
+  },
+  "content_cve1_root": "606159350bc6450125ff79e9f637be826ab8462e16c67be77f434e005018850d",
+  "note": "content_cve1_root is a pure deterministic function of the sorted `files` inventory (excluding PROVENANCE_MANIFEST.json and detached timestamp proofs). Committing this manifest never invalidates the root.",
+  "files": [
+    {
+      "path": ".env.example",
+      "bytes": 1016,
+      "sha256": "b9b841080824475ab7be04e76f8296eb1ab21300fea7880f2bb0a781c33bdd46"
+    },
+    {
+      "path": ".github/workflows/provenance-release.yml",
+      "bytes": 2338,
+      "sha256": "cf3fbf5852bb8064e6410c8b43224cf08411f70f09728e4b02920491d9cdb2b5"
+    },
+    {
+      "path": ".gitignore",
+      "bytes": 202,
+      "sha256": "624d8a0e0a3ae15e59d858ca51cc9a6e6f1def081f2185a29b7a8e7a393a090e"
+    },
+    {
+      "path": ".gmp_cache/compliance-review.md",
+      "bytes": 10281,
+      "sha256": "1e8d3af89747d0806a9928164e5e846f00ab10c6bd241a3465fc0b22ff3284f2"
+    },
+    {
+      "path": ".gmp_cache/example_autocomplete.md",
+      "bytes": 14613,
+      "sha256": "c732e58228fb14ed4e03339a07b1e876e7cadd68e0f339499962712285cd47b3"
+    },
+    {
+      "path": ".gmp_cache/example_core.md",
+      "bytes": 24778,
+      "sha256": "6373d1e8339563bd8e711ece7ee1c11c75917d817b22009b75e2e7523c86eed2"
+    },
+    {
+      "path": ".gmp_cache/example_directions.md",
+      "bytes": 12256,
+      "sha256": "9421a97a254083307fa59b3a46851bd6d0168e1a56071d20fdbe639d9ba193a5"
+    },
+    {
+      "path": ".gmp_cache/gmp-framework-react.md",
+      "bytes": 35062,
+      "sha256": "e6d9ef92a6abd2be8a0eb20a07ea2312dc6895dd1a4f1edfeebbd534cf42c567"
+    },
+    {
+      "path": ".gmp_cache/index.json",
+      "bytes": 24221,
+      "sha256": "6a7e0b15300e87d6a5ed3ee92c3db472b7ff3e959ec1785e9907e32b97bcbf16"
+    },
+    {
+      "path": ".gmp_cache/maps-javascript-api-javascript.md",
+      "bytes": 80780,
+      "sha256": "e18daf24e2c5bbef2c9e388e14f496759ced9f9f3ec871c180a7a91cad946a60"
+    },
+    {
+      "path": ".zenodo.json",
+      "bytes": 570,
+      "sha256": "7b6733e5519168721a34881d9cd308aa7535e713a17801d0deb66463b3f048b7"
+    },
+    {
+      "path": "CITATION.cff",
+      "bytes": 675,
+      "sha256": "7e5d7b6985efc23f390f77cd121e9c5959a28ce369d38e62ef8289a36c0d0b98"
+    },
+    {
+      "path": "COMMERCIAL_LICENSE.md",
+      "bytes": 1496,
+      "sha256": "104bd35ee2e6eff5c4c349c33f467de7b025d42f13423d2e9bc76f41bbe022de"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 34524,
+      "sha256": "8d56b405468aad11f87ab5763f901e276e08d9646ff5c8481b1762b6b789e9ed"
+    },
+    {
+      "path": "NOTICE",
+      "bytes": 617,
+      "sha256": "6e4986b12021e8be6143bd65428995a7b5fe29feffecf291c8ff133e03ca781a"
+    },
+    {
+      "path": "README.md",
+      "bytes": 13225,
+      "sha256": "aaca67a9be01a1cdb1864e64c03b17ffc9c8738e6257f8c1079dd687aa363886"
+    },
+    {
+      "path": "START_ATLAS_STUDIO.bat",
+      "bytes": 495,
+      "sha256": "51f0ce656b27de0b831343442e6b27e75a99f1fdfb8d410ee08026b8ffae36c2"
+    },
+    {
+      "path": "START_ATLAS_STUDIO.command",
+      "bytes": 2240,
+      "sha256": "f04691b31fa092202cc73ffd18d852dfc898a02f8a4a409965cf711b9ef093de"
+    },
+    {
+      "path": "START_ATLAS_STUDIO.desktop",
+      "bytes": 325,
+      "sha256": "89c70e7752236550a5ad5b344fd8e70e188f525d5137cea44208c2f3aa6658f8"
+    },
+    {
+      "path": "START_ATLAS_STUDIO.sh",
+      "bytes": 2233,
+      "sha256": "f7a60b3758609de334756c702a4a02ac78446884b0c5170c6ae0bdda428ec522"
+    },
+    {
+      "path": "bun.lock",
+      "bytes": 68514,
+      "sha256": "20527b9255372ebcbf5610253e71b7a0fc3a39373328704f40955739cf48cb54"
+    },
+    {
+      "path": "docs/ARCHITECTURE_AND_ROADMAP.md",
+      "bytes": 25070,
+      "sha256": "b09ddfa382b48fb9a1122b9fcc6beda5043989fcef4c47f52e39217c880c34a1"
+    },
+    {
+      "path": "docs/INVARIANT_CORE_BLUEPRINT.md",
+      "bytes": 32668,
+      "sha256": "9fd229615de834844df9c37daaebcd3e89b77d53c151d8c1af93736cf468d2a8"
+    },
+    {
+      "path": "docs/README.md",
+      "bytes": 795,
+      "sha256": "6af1cf2fb37b6a77bae36fa32d99aafbf66d7c8c1a06b26702db56ee5c02df28"
+    },
+    {
+      "path": "index.html",
+      "bytes": 1512,
+      "sha256": "fb67edb09cc44d122e995b2c7fc4892d03517ed058458cffd30ad57ab54de13a"
+    },
+    {
+      "path": "metadata.json",
+      "bytes": 399,
+      "sha256": "ed64e3e9fc3eb36ac0d95e2505d62f697cb5013a860dfe9de49ab2d2ed7f8a21"
+    },
+    {
+      "path": "package.json",
+      "bytes": 1061,
+      "sha256": "26c9a86c8cbd61a299cb08136bac19c067e8171c51d034d8611077fe971c45b5"
+    },
+    {
+      "path": "public/assets/README.md",
+      "bytes": 857,
+      "sha256": "e1dd60bc5377686275d3dacd079a487e6c9df9753b1be1a474e8a505576c46e9"
+    },
+    {
+      "path": "public/assets/aistudio/00-README_862ac2fa.md",
+      "bytes": 3211,
+      "sha256": "862ac2fa87177b66aca2a19ba9d42c26f6adec6a45e005944c8440f13c7d4b16"
+    },
+    {
+      "path": "public/assets/aistudio/01-dated-events_ee2dff27.md",
+      "bytes": 17755,
+      "sha256": "ee2dff27ba17cd3bca7f30c0e534dd4bf95f37224d635a32d4b75c272994c3f6"
+    },
+    {
+      "path": "public/assets/aistudio/02-year-142_0e9f5afa.md",
+      "bytes": 7521,
+      "sha256": "0e9f5afa3c577bd326547f0f3d72f6a85c2e620e0eea50792de1abd1780dd385"
+    },
+    {
+      "path": "public/assets/aistudio/03-contradictions_cc1f13ae.md",
+      "bytes": 13604,
+      "sha256": "cc1f13ae767704dd92e7c303217294e9c2a6c65065f518ebbe45f785fcd7ba7b"
+    },
+    {
+      "path": "public/assets/aistudio/04-places-forces-people_a3a62a70.md",
+      "bytes": 6392,
+      "sha256": "a3a62a7026c27842accad54a0e65a2fc16cc944945e107f68b895767c5cddf7b"
+    },
+    {
+      "path": "public/assets/aistudio/05-undated-events_f35c71ba.md",
+      "bytes": 15332,
+      "sha256": "f35c71baa40ccba5f92c8e60a521f3aa01143794b07df2c440fae2626a53f1c8"
+    },
+    {
+      "path": "public/assets/aistudio/09-old-board-ledger-verbatim_71da6222.md",
+      "bytes": 59674,
+      "sha256": "71da6222830e636d4c55c554c15cc486a2510a716a4adbc2495d571173a340eb"
+    },
+    {
+      "path": "public/assets/aistudio/Map_sketchbook_improvements_and_ideas_0dce2cb3.md",
+      "bytes": 28111,
+      "sha256": "0dce2cb3c153102273bb440e02b6ef8634f65923ccd630c67f3c09c2a78ec76c"
+    },
+    {
+      "path": "public/assets/aistudio/NOTE-TO-GEMINI_4fa99192.md",
+      "bytes": 7270,
+      "sha256": "4fa99192980cc41c8ff09915894a17fe827b3c34ca4978ed196a99a9465f933c"
+    },
+    {
+      "path": "public/assets/aistudio/README_0af92eca.md",
+      "bytes": 830,
+      "sha256": "0af92ecaced629d28fb48f4b098bdd7c25844bbef39ce98053fac714461053d1"
+    },
+    {
+      "path": "public/assets/aistudio/README_54b683e8.md",
+      "bytes": 812,
+      "sha256": "54b683e898863c3b89ef35a5cc38c9858dd1f5ff3ccf8c7b19010e3c4f2109b3"
+    },
+    {
+      "path": "public/assets/aistudio/README_abd4eb36.md",
+      "bytes": 1961,
+      "sha256": "abd4eb363679d9d28e7802148dd2709dd0b42d1bac2edf8feae6c915e3a96e0c"
+    },
+    {
+      "path": "public/assets/aistudio/README_af0a64e9.md",
+      "bytes": 1028,
+      "sha256": "af0a64e9c6f85481ed0a458bd5cf3415d6e4d5b4c53a60ef8732276887f6dad0"
+    },
+    {
+      "path": "public/assets/aistudio/README_bd71baab.md",
+      "bytes": 966,
+      "sha256": "bd71baabcf5f86994a79c786d68f6be94df3be6b89705ac92bc47594d6387ded"
+    },
+    {
+      "path": "public/assets/aistudio/README_f432fb49.md",
+      "bytes": 683,
+      "sha256": "f432fb496b1158e4d2efbc226ca7a8d6d75f2bbd09b7945cc4c517b8fcccaf5e"
+    },
+    {
+      "path": "public/assets/aistudio/The_Compact___World_Overview__Year_124_6152ddb1.md",
+      "bytes": 28476,
+      "sha256": "6152ddb17701f44508bd44b98b06f2ebaf0d05fdec90b044f9360036f7bbe524"
+    },
+    {
+      "path": "public/assets/aistudio/Thrace___Spring__Year_124___Situation_Map__Copy__019640d1.html",
+      "bytes": 912878,
+      "sha256": "019640d180daf300c7f47c847c4c9255906f0b52f1c8b12b962547ac82938576"
+    },
+    {
+      "path": "public/assets/aistudio/Tolmin__the_Rangers__the_fleet_and_the_west_c2964a1a.md",
+      "bytes": 18823,
+      "sha256": "c2964a1ae349b87512b6d9af7a1a1fa27c384def51cc75cc4f438ccaa563225f"
+    },
+    {
+      "path": "public/assets/aistudio/assessment_e9076fc3.md",
+      "bytes": 12700,
+      "sha256": "e9076fc3b1b98136e63cdadac043a1f133604ef14583e7543bb255dfadcdeea1"
+    },
+    {
+      "path": "public/assets/aistudio/chains_834296b6.md",
+      "bytes": 9426,
+      "sha256": "834296b69246cb33f4392411949ae0df8535a00861fa60c770a07d328f886a07"
+    },
+    {
+      "path": "public/assets/aistudio/cold-test_b921b3d1.md",
+      "bytes": 1784,
+      "sha256": "b921b3d11ec9a26f67b82b94701e9af60195652c160b5022c31cd79a1e0debea"
+    },
+    {
+      "path": "public/assets/aistudio/compact-ages-110-to-155.world_89382242.json",
+      "bytes": 1446612,
+      "sha256": "89382242c5195a293c1d1f7f19dd5d8a6948984662794f6c4f850c8eaf508814"
+    },
+    {
+      "path": "public/assets/aistudio/continuity_595b48ca.json",
+      "bytes": 11184,
+      "sha256": "595b48ca2c800c8650ca6c72bfb272db46569815d7854ee019ddc37895d5084e"
+    },
+    {
+      "path": "public/assets/aistudio/continuity_cc59870a.md",
+      "bytes": 7010,
+      "sha256": "cc59870a7ee97ace5a82c9d195b9bdd791de2efc3eeca149af842961a797bf6e"
+    },
+    {
+      "path": "public/assets/aistudio/convert_b0feac82.py",
+      "bytes": 3021,
+      "sha256": "b0feac82ca6cd634a18a2b4e21b81aabfe7a7e5bc93089fb62ea44a6afa393a6"
+    },
+    {
+      "path": "public/assets/aistudio/dates_ac0f7985.md",
+      "bytes": 11946,
+      "sha256": "ac0f79853f172a79aa6d5c471e27e14724184a907b7193c6e9641291897e9769"
+    },
+    {
+      "path": "public/assets/aistudio/forks2_8a8ff99a.json",
+      "bytes": 9646,
+      "sha256": "8a8ff99ada5de51cd16c6e9b047e1bc2f1d56b36c940d959b1b1e614cd52a098"
+    },
+    {
+      "path": "public/assets/aistudio/forks2_d216f703.py",
+      "bytes": 2289,
+      "sha256": "d216f703ff148c17e71e82a35e6d78c62a23b86309a67d464351c143dbca9919"
+    },
+    {
+      "path": "public/assets/aistudio/forks_185c99ad.md",
+      "bytes": 9643,
+      "sha256": "185c99adc1be69e2400e6c444c92a42dea99c9aef26219513048b942e835876f"
+    },
+    {
+      "path": "public/assets/aistudio/gauge_v0_1_headless_micro_grid_base_builder_d9dd897a.html",
+      "bytes": 104987,
+      "sha256": "d9dd897a0b00d6da7ed3c339ecce9bc9436ba99bcac8d825dddf5c3c0fbf791c"
+    },
+    {
+      "path": "public/assets/aistudio/guide_87f09d2e.md",
+      "bytes": 26688,
+      "sha256": "87f09d2ecaf20f27dd06e9ba4ba6ae66d4ad862587a067f1ebfac9ee88a0fcb4"
+    },
+    {
+      "path": "public/assets/aistudio/infrastructure.markers_428d4053.json",
+      "bytes": 92600,
+      "sha256": "428d405324a110f0eba51018fcb2d5011c3f3a6d90f2b47fdf5d4415e1ae51e1"
+    },
+    {
+      "path": "public/assets/aistudio/map-chat-brief_8e41d803.md",
+      "bytes": 6275,
+      "sha256": "8e41d8032300bfe775364e9204bfa9115333bfa9ec535eed2841fe771eeb2e57"
+    },
+    {
+      "path": "public/assets/aistudio/map-sketchbook-ideas_1100bbbf.md",
+      "bytes": 25301,
+      "sha256": "1100bbbf997fd4cb170173e5135c93d2033b6d763f8b6b73ff46608225afb681"
+    },
+    {
+      "path": "public/assets/aistudio/n_d6a093c1.py",
+      "bytes": 1766,
+      "sha256": "d6a093c1fcb7c00aa49f738154f091a16296d8ba9aacac3f169e6217ac38a198"
+    },
+    {
+      "path": "public/assets/aistudio/old-board-timeline_ce3de0ce.json",
+      "bytes": 73432,
+      "sha256": "ce3de0ce6ba613a427a0427c9dc937948fbef0300895621df1fb584e58a6d641"
+    },
+    {
+      "path": "public/assets/aistudio/rangers-fleet-tolmin.markers_c320ea01.json",
+      "bytes": 37863,
+      "sha256": "c320ea012069c39ed5177b64c50a25e05c8f614e19a146c509c9a5e7e3168742"
+    },
+    {
+      "path": "public/assets/aistudio/reader_8d93824e.py",
+      "bytes": 959,
+      "sha256": "8d93824e3cabcc54f4dba2ba988776eed2e8727626bc6e8994c43a40057698d9"
+    },
+    {
+      "path": "public/assets/aistudio/seed.world_75ca396c.json",
+      "bytes": 734184,
+      "sha256": "75ca396c58d5389c2608f760d8a83c94c0867fba7c54246873612b6ae322439e"
+    },
+    {
+      "path": "public/assets/aistudio/shot-142-settled-line_87e09ca4.png",
+      "bytes": 573059,
+      "sha256": "87e09ca4ce9e585422a27cab1c5bf4e9b28b251c14f9b40bd20491cf8f40bac9"
+    },
+    {
+      "path": "public/assets/aistudio/shot-142-south_ad25f412.png",
+      "bytes": 237198,
+      "sha256": "ad25f4123835500af7ca0435e14bdc269dcbe2266d2d5e895edf0ee405846c63"
+    },
+    {
+      "path": "public/assets/aistudio/shot-guide_09ffb01f.png",
+      "bytes": 619697,
+      "sha256": "09ffb01f052013b49f3d57a76c9568ca5a6556341e3b76e6c868d159dbc2afcd"
+    },
+    {
+      "path": "public/assets/aistudio/the-compact-reader_582dd558.md",
+      "bytes": 90636,
+      "sha256": "582dd55889400559770aaa62a970df3357fc9f2bf1e380efa8fdbf21450c2f97"
+    },
+    {
+      "path": "public/assets/aistudio/the-compact.world_10f1bda1.json",
+      "bytes": 1537289,
+      "sha256": "10f1bda1091655a720bf57dc6370f4def362dd20e8093f8ecd8202bc4689f211"
+    },
+    {
+      "path": "public/assets/aistudio/the-objective-timeline_1ecf802d.md",
+      "bytes": 26593,
+      "sha256": "1ecf802d2c3779a99cae44062e4a40687acd8a6faba5ccf58d52fb15c5dc55ae"
+    },
+    {
+      "path": "public/assets/aistudio/what-was-placed_a0fb5e4e.md",
+      "bytes": 23615,
+      "sha256": "a0fb5e4ec97653b9de17109b8edd616423d6c54ca37b034781b8af68bd0d30f8"
+    },
+    {
+      "path": "public/assets/aistudio/what-was-placed_caacbb54.md",
+      "bytes": 23580,
+      "sha256": "caacbb54cd2612313f030e8ddc89e8da98a70aa744fa6b79ff69be18524b8f18"
+    },
+    {
+      "path": "public/assets/images/horizon_powers_hall_1797789280311.jpg",
+      "bytes": 784933,
+      "sha256": "ae0e5f18ab8674c78f9330b7b6edef036acef5893cb6c12eaeaae753c8ad49e4"
+    },
+    {
+      "path": "public/assets/images/horizon_regions_vista_1797789281298.jpg",
+      "bytes": 598111,
+      "sha256": "c39ffa8a854b40b5cf5ba0aec8ccd1bba3c6ae825a3db264ffb57fd7b959577f"
+    },
+    {
+      "path": "public/assets/images/horizon_timeline_sky_1797789280217.jpg",
+      "bytes": 767310,
+      "sha256": "03cda0c55cd05e340f934504dd6b38890fd6b90bd4853d0202036d8486c0e866"
+    },
+    {
+      "path": "public/assets/textures/ocean_engraved.jpg",
+      "bytes": 77501,
+      "sha256": "5a79292b4927d28bd801e6497900195b45840f7f0975b4d58f06d7b5f8956162"
+    },
+    {
+      "path": "public/assets/textures/parchment_folio.jpg",
+      "bytes": 28831,
+      "sha256": "6108b871b195a79b8f6434cc1d1e86fef7c6f2b11de26fb0861d7b52dba32650"
+    },
+    {
+      "path": "public/assets/textures/warroom_linen.jpg",
+      "bytes": 43493,
+      "sha256": "d7273d4b9e9f41caff9a7097e0c3ff025a63a209b555eac6446f3e27049dc93a"
+    },
+    {
+      "path": "public/assets/thrace-relief.jpg",
+      "bytes": 279669,
+      "sha256": "ff8c0faf7561e48bfeb834802d7647dd5f3734a6dd4b05a5ccc936609acd902d"
+    },
+    {
+      "path": "public/assets/world-relief.jpg",
+      "bytes": 462572,
+      "sha256": "cb14d51f280c6361023b317d08341f1a5c5bdba54fc0330534e0ab604a2f811f"
+    },
+    {
+      "path": "public/favicon.svg",
+      "bytes": 628,
+      "sha256": "fb991ad107348a6f02854f93dd0cbf2f4bc86268d6f9ab01e7f051edc22095af"
+    },
+    {
+      "path": "scripts/README.md",
+      "bytes": 1572,
+      "sha256": "603dc1dae2e913e34c0d0f108a0170ba5ae8411f73d859a496f51493bfb02ae7"
+    },
+    {
+      "path": "scripts/bootstrap-windows.ps1",
+      "bytes": 3656,
+      "sha256": "c7e5f6c0a3e32b10a656a82569527de7be4583593bd22ca39a925a811e732b39"
+    },
+    {
+      "path": "scripts/launch-and-check.mjs",
+      "bytes": 12400,
+      "sha256": "e49bed8b140eed09e475edc2075fd8f2b90e049306fd1833ffa1c51f7e232a40"
+    },
+    {
+      "path": "server.ts",
+      "bytes": 75226,
+      "sha256": "9b6c35f58162dab777eef1035dd6d1cdf41c5f1a05c0871083c7308bc2cf56a8"
+    },
+    {
+      "path": "src/App.tsx",
+      "bytes": 152088,
+      "sha256": "ee263ca4b7541dcd59237a11448614ee1edef9e919b6a3c8d9074e7564291c60"
+    },
+    {
+      "path": "src/assets/images/horizon_powers_hall_1797789280311.jpg",
+      "bytes": 784933,
+      "sha256": "ae0e5f18ab8674c78f9330b7b6edef036acef5893cb6c12eaeaae753c8ad49e4"
+    },
+    {
+      "path": "src/assets/images/horizon_regions_vista_1797789281298.jpg",
+      "bytes": 598111,
+      "sha256": "c39ffa8a854b40b5cf5ba0aec8ccd1bba3c6ae825a3db264ffb57fd7b959577f"
+    },
+    {
+      "path": "src/assets/images/horizon_timeline_sky_1797789280217.jpg",
+      "bytes": 767310,
+      "sha256": "03cda0c55cd05e340f934504dd6b38890fd6b90bd4853d0202036d8486c0e866"
+    },
+    {
+      "path": "src/components/GlobalVoiceCompanion.tsx",
+      "bytes": 36279,
+      "sha256": "01e4be9c7d3acf9b3d96bd1689b0153cc82c060e63d7f52afd4e4341bdf351c6"
+    },
+    {
+      "path": "src/components/Omnibar.tsx",
+      "bytes": 15894,
+      "sha256": "2e7e92d81b76fdd100ce52cde86cc674f34e74c78fa57532f8688011e0f63123"
+    },
+    {
+      "path": "src/components/README.md",
+      "bytes": 3060,
+      "sha256": "8409760bc0e8dc5caec7315ea160b5711af97076a2ead0a1cc2a109fb5ded7e7"
+    },
+    {
+      "path": "src/components/WorldFileModal.tsx",
+      "bytes": 20350,
+      "sha256": "0616981f8bda84df652d38b52a9c8f2d4d2cb69497f2f1263f5e05da460a4a6f"
+    },
+    {
+      "path": "src/components/earth/EarthScoutStudio.tsx",
+      "bytes": 38464,
+      "sha256": "103ad8ab5b763b3c7ebbdee278034aa77543dc3f88bc5224b311fdbac4683193"
+    },
+    {
+      "path": "src/components/earth/useAutocompleteSuggestions.ts",
+      "bytes": 4177,
+      "sha256": "7e5b8ec58c38dc2b5ad005bbdade34cf7ebe704f2b6361c636ff00941365b782"
+    },
+    {
+      "path": "src/components/hub/AtlasMainMenu.tsx",
+      "bytes": 124115,
+      "sha256": "d68f6563f0453ff24fcf81561afd9459818c0950b1aa3da52a528b578214a385"
+    },
+    {
+      "path": "src/components/living/LivingOrganismShell.tsx",
+      "bytes": 45113,
+      "sha256": "e13abee5d217778d35175e9aadf5765da33323d1fecc752c59d97e7a51deb05a"
+    },
+    {
+      "path": "src/components/map/AgeSwitcherBar.tsx",
+      "bytes": 17928,
+      "sha256": "5450976e923ea7ef8d5922000ef861c80bee5ba382ce9914e56c815e4871b7fc"
+    },
+    {
+      "path": "src/components/map/AtlasTourBar.tsx",
+      "bytes": 7356,
+      "sha256": "beeb4201523b0f638421c6741fab846c3e4f299ecf2224439f5f23435d1be951"
+    },
+    {
+      "path": "src/components/map/CanonGraphModal.tsx",
+      "bytes": 72465,
+      "sha256": "d8d4cd787892ea8c9591daf101d6cef98eca28d1501ca9b0751e1682163ab12d"
+    },
+    {
+      "path": "src/components/map/ChatJsonInjectorView.tsx",
+      "bytes": 20317,
+      "sha256": "ff8c3e43ec4fcbf096b3efa05b2e46b75c0421e9fb36a0d29479839c43ec9884"
+    },
+    {
+      "path": "src/components/map/ChatPatchApprovalCard.tsx",
+      "bytes": 20329,
+      "sha256": "d0ac493d4606f3e9f58f2e2684f0eaa8e4171980fa109c54a9590a31b779504c"
+    },
+    {
+      "path": "src/components/map/ChatPromptsManagerView.tsx",
+      "bytes": 23695,
+      "sha256": "30ad5663d693b2791728c8a8d989f6e662fb1f7e6711eae2d228365320be7b7c"
+    },
+    {
+      "path": "src/components/map/CommandPaletteModal.tsx",
+      "bytes": 7643,
+      "sha256": "8bdf500adac87fde5f3bfa74e91d3b2d34113acacf33c450f59abeb6459a46fc"
+    },
+    {
+      "path": "src/components/map/CreateAgeModal.tsx",
+      "bytes": 8176,
+      "sha256": "19d2e3a63a932f8e17fc8b9fc44a35a939fdf4350785984109269f7da3eb7d94"
+    },
+    {
+      "path": "src/components/map/EngineApiModal.tsx",
+      "bytes": 23814,
+      "sha256": "7efd4780ea577d5863763f41b50823d92e3797697d84e294957585b18869a08e"
+    },
+    {
+      "path": "src/components/map/EntityInspector.tsx",
+      "bytes": 67236,
+      "sha256": "0f6b133ddeff024eb568d2c03b2786dd89e646641377918e6d42855f97f7f033"
+    },
+    {
+      "path": "src/components/map/LivingWorldDock.tsx",
+      "bytes": 86066,
+      "sha256": "2cc085b5b62924ea5c8885bda19c7b05dc9745fb93bcc6c02471e15e6436f505"
+    },
+    {
+      "path": "src/components/map/LocalPlanModal.tsx",
+      "bytes": 128565,
+      "sha256": "39da2f5c1ab7d75b1bcff1c76109c23a4776c566c33631108ae454290bff752f"
+    },
+    {
+      "path": "src/components/map/MapChatPanel.tsx",
+      "bytes": 193536,
+      "sha256": "494af829a884f03fc29c91d57e3d3d476929be3b10d74eca3d44f8b272e1836b"
+    },
+    {
+      "path": "src/components/map/MapContextMenu.tsx",
+      "bytes": 26300,
+      "sha256": "cb4a9614ffca0b1d1a5d4300db9a10175b605a6b7e8be13ab9935f4616d7acfd"
+    },
+    {
+      "path": "src/components/map/MapLeftRail.tsx",
+      "bytes": 55879,
+      "sha256": "c60df4b67a8a8ae8ff909d0353043094624cbf86bc4b9b7017cb84b1b7c99b3c"
+    },
+    {
+      "path": "src/components/map/MapStyleSwitcher.tsx",
+      "bytes": 17786,
+      "sha256": "470dc5bff3394187d09f2a0bc1714802ce54ac4bfca866c8a6d3071b6d88fce2"
+    },
+    {
+      "path": "src/components/map/MapToolDock.tsx",
+      "bytes": 17448,
+      "sha256": "c020c72a572f67be45608f162ca3b490679ece01b9c88a7a9561b82461fd2db9"
+    },
+    {
+      "path": "src/components/map/MergeStageModal.tsx",
+      "bytes": 32716,
+      "sha256": "0a315634d16701f31298ddc5546e5fb71438ced4d2b108bdb13811b1e1ec2db5"
+    },
+    {
+      "path": "src/components/map/SituationMapCanvas.tsx",
+      "bytes": 199610,
+      "sha256": "56625f1cc398ca306a41ff938f3e299bcfc033a2a73301299317f7e647c35378"
+    },
+    {
+      "path": "src/components/map/TerrainIntelCard.tsx",
+      "bytes": 14940,
+      "sha256": "ef1c6410ec57fe824e335b9d9f709e318e142a7f3d529e8d9bd1c8b5e86eb17f"
+    },
+    {
+      "path": "src/components/map/TerrainPainterPanel.tsx",
+      "bytes": 22710,
+      "sha256": "e1a7009906f7cb37ee57b88a864d23dd90d5cb94c1b236aad386f710e113c8be"
+    },
+    {
+      "path": "src/components/map/UnderTheHoodModal.tsx",
+      "bytes": 78201,
+      "sha256": "94a4792351a8bc9959d318b4d3dd3e2c4379d4077052a5c21974fc31da6f0511"
+    },
+    {
+      "path": "src/components/map/VerdBar.tsx",
+      "bytes": 91131,
+      "sha256": "c96f9847df12fac438ea14962cb15f5b55a4b95b0e93909b00a073f185a79a34"
+    },
+    {
+      "path": "src/components/map/VisibilityQuickPopover.tsx",
+      "bytes": 7257,
+      "sha256": "e92f71da9866f9da9dad14350549c0615cc413ca5a7d929534f96e15620e10f7"
+    },
+    {
+      "path": "src/components/map/WorldGuideModal.tsx",
+      "bytes": 10278,
+      "sha256": "bee3de2caefb7ba1fd8ba1b018c088c50aed207470a19d0e15aabe59f7c7c214"
+    },
+    {
+      "path": "src/components/scenario/ScenarioPlayer.tsx",
+      "bytes": 92766,
+      "sha256": "65423055986465f91b68fe82b042535562fbe2cee339fbcaa6a84cbd1d72d461"
+    },
+    {
+      "path": "src/components/studios/IndustryStudio.tsx",
+      "bytes": 104656,
+      "sha256": "a43b5c18bb040f8f99dc5fa719402b14e3ef454c788728e66b012ed1503c00f9"
+    },
+    {
+      "path": "src/components/studios/LibraryStudio.tsx",
+      "bytes": 79177,
+      "sha256": "c1bbe974d88d873877ee1d238da60e18122986dedacc606cc313de8717b44f1a"
+    },
+    {
+      "path": "src/components/studios/MarkdownArticle.tsx",
+      "bytes": 9800,
+      "sha256": "7d38229f867104d4d24a7078cda62e72ce0e8d7e253711168516cfc669a14df0"
+    },
+    {
+      "path": "src/components/studios/PowersTechStudio.tsx",
+      "bytes": 114961,
+      "sha256": "f1d75b2ab984108bb9fb354b8fab8007f5359e40f7db715e9507a270464eafea"
+    },
+    {
+      "path": "src/components/studios/RegionsOobStudio.tsx",
+      "bytes": 26253,
+      "sha256": "ab62d7f6e930c0d7f4d64d52f038fda9018b0f1ecea573fe0c381e5e0f131e37"
+    },
+    {
+      "path": "src/components/studios/SettingsStudio.tsx",
+      "bytes": 73330,
+      "sha256": "002dd12438218534ff93ccab0b25df88688ed73d2187cd29b1f70e7cfd5f9145"
+    },
+    {
+      "path": "src/components/studios/TimelineStudio.tsx",
+      "bytes": 25523,
+      "sha256": "95833eddd5c3b259c50564093833d565075f61e8a3a17aacd5cccc99f073a9a3"
+    },
+    {
+      "path": "src/components/studios/TransportStudio.tsx",
+      "bytes": 167569,
+      "sha256": "e1bf177659c5bf2a01bdb3e2930b381276c66759dfbec6b349224dc47a2fe6ab"
+    },
+    {
+      "path": "src/components/studios/WorldLedgerSheet.tsx",
+      "bytes": 75047,
+      "sha256": "6617eb3ba03f4f0259af33efa9f738300f3a726720290980661a7b09c4f16415"
+    },
+    {
+      "path": "src/components/ui/FloatingWindowHandles.tsx",
+      "bytes": 2976,
+      "sha256": "e7a8553c695daf0969040479feb4da3792e5d2d4d8db1b09b3b5fa623761b588"
+    },
+    {
+      "path": "src/data/README.md",
+      "bytes": 1112,
+      "sha256": "c5536b3122825d9cd96470581949a25a5213b8c45ae350568dc70fcb9ca8a313"
+    },
+    {
+      "path": "src/data/ages110to155.ts",
+      "bytes": 3318,
+      "sha256": "3e50bf8bd327637ac0f6a245354d67506a3f5d7f947765ee57d13116e3c6600b"
+    },
+    {
+      "path": "src/data/ages110to155Pack.json",
+      "bytes": 1413413,
+      "sha256": "e00a108d12e16430a4ec9791d88f8f3a90d406eb831a77bb362a81347fa53928"
+    },
+    {
+      "path": "src/data/atlasTour.ts",
+      "bytes": 9251,
+      "sha256": "f9dbe9fc721127e831db49587076495934b5e353af1cff21770777c8b97352da"
+    },
+    {
+      "path": "src/data/economy.json",
+      "bytes": 44409,
+      "sha256": "2bd889e61ad55e95ea95e1ff8aec3c579a69c0d5bca43c48cd03eab2f94dcedf"
+    },
+    {
+      "path": "src/data/forts.json",
+      "bytes": 1227,
+      "sha256": "f0ca69932bab86737012366057a6a40a42f609e0767c0021bed60506bcc7229d"
+    },
+    {
+      "path": "src/data/geography.json",
+      "bytes": 270398,
+      "sha256": "3663fe136c6c86a04300df0dc463d2e876d6660ea609941ad9ee1679e991c873"
+    },
+    {
+      "path": "src/data/iteration124.ts",
+      "bytes": 72781,
+      "sha256": "10af1584503c486164cdc9ff14da2f62c1a044bf25064f7688311318ac56043c"
+    },
+    {
+      "path": "src/data/libraryDocs.ts",
+      "bytes": 5521,
+      "sha256": "fa489b90a604695c748d5c0446b72877420077241d2c73f5727112615a0c5fc6"
+    },
+    {
+      "path": "src/data/localPlans.json",
+      "bytes": 6117,
+      "sha256": "b2ac74ab205a14d98d04467f8e3124915fd30ae8db019f3a5c5c6ebc15857d5f"
+    },
+    {
+      "path": "src/data/lore.json",
+      "bytes": 19881,
+      "sha256": "b69f8650f87e2bf92b207396ad49649a5773a7652b970cd0d2fde9b2fba68a94"
+    },
+    {
+      "path": "src/data/markerAddons.json",
+      "bytes": 96079,
+      "sha256": "fa25b892c4c68b0953226ff5b9d948c46d1b48bc5c5679005ee3f850d0294be1"
+    },
+    {
+      "path": "src/data/markerAddons.ts",
+      "bytes": 3254,
+      "sha256": "4a99d685e78c2435f41919b7e17b92030d06fc9e86e8cdf49bf7d3362698c12e"
+    },
+    {
+      "path": "src/data/military.json",
+      "bytes": 40231,
+      "sha256": "6c460b48fb93a2101606e97f286cc4b3f6345ee1488869e198852fe104fdb551"
+    },
+    {
+      "path": "src/data/places.json",
+      "bytes": 52954,
+      "sha256": "cd1f03ce91aec099621df2a39d630758d9cedb7e8727a20155626a9303fca7cb"
+    },
+    {
+      "path": "src/data/powers.json",
+      "bytes": 15106,
+      "sha256": "ac0a4b1d3593d608f8573639cd836dfa2d24b806f365db860db8ee72519b453a"
+    },
+    {
+      "path": "src/data/seedWorld.ts",
+      "bytes": 39869,
+      "sha256": "f0baea68549ac6a6ddf0115c0a44d3064fcdb982a6e7e4ffe34a013f543edc81"
+    },
+    {
+      "path": "src/engine/README.md",
+      "bytes": 6932,
+      "sha256": "d590b5fdc17719d1af09579f0977ba1cfa1b27238fa095180833536401211d57"
+    },
+    {
+      "path": "src/engine/__tests__/chatPatchEngine.test.ts",
+      "bytes": 12504,
+      "sha256": "a1a16776f002ae1d948803873a06c3ceaee5fa2553691ec3a5ee97ffcd119b4d"
+    },
+    {
+      "path": "src/engine/__tests__/coreSystemsV2.test.ts",
+      "bytes": 24587,
+      "sha256": "236145dfd0f295960624704cab670062d5ce0f05460405d3a97b0efaeee40475"
+    },
+    {
+      "path": "src/engine/__tests__/identityAndGraph.test.ts",
+      "bytes": 44387,
+      "sha256": "410e768800e1e95d30bf49cd115986d8d022301d86a5e92aa722f0a5646c71f6"
+    },
+    {
+      "path": "src/engine/__tests__/livingOrganism.test.ts",
+      "bytes": 5257,
+      "sha256": "96794a92cbe37b7afb38c0ab150cefaf3eb317a09234638687e38be86538ea82"
+    },
+    {
+      "path": "src/engine/__tests__/strategyAndSim.test.ts",
+      "bytes": 22812,
+      "sha256": "70c21a2216edbe3a9faaaa222cb49e3e445a7604bf4d03dc8225b0c8f8c6b77f"
+    },
+    {
+      "path": "src/engine/__tests__/terrainAndChat.test.ts",
+      "bytes": 12355,
+      "sha256": "26fe23c4e43429d7f3c92bec630fa9e78c7270ae77d298017e37231b8ccd0607"
+    },
+    {
+      "path": "src/engine/__tests__/voiceCompanion.test.ts",
+      "bytes": 2451,
+      "sha256": "d62846fd0ede05ad8c4f22a85f4cee1d16d05dbe35b73a00485b5a5a8ac08d93"
+    },
+    {
+      "path": "src/engine/__tests__/worldManifest.test.ts",
+      "bytes": 5215,
+      "sha256": "5ddd0555acf415629a1a737b4a8635b4cec63fd8fa5ce4c64b95a5c071dac1e0"
+    },
+    {
+      "path": "src/engine/chatPatchEngine.ts",
+      "bytes": 72257,
+      "sha256": "5efacc42b8c49347f62fe382ef07d38cc12bfb8e0bfba9befc3d5ccf25956350"
+    },
+    {
+      "path": "src/engine/commandBus.ts",
+      "bytes": 17600,
+      "sha256": "0f30b7e3c633e0b2af9893ef204beefb65d3a93c026026bf628a36c65addb4e8"
+    },
+    {
+      "path": "src/engine/commands.ts",
+      "bytes": 20976,
+      "sha256": "a9e5725905c3b02e3b865cb2c4a9ac7962733872e1243b4cc3e43c3756868663"
+    },
+    {
+      "path": "src/engine/config.ts",
+      "bytes": 7771,
+      "sha256": "6606e61050c03e19974e51857428606204aee3336729de2603c2a09be1c3c024"
+    },
+    {
+      "path": "src/engine/graph.ts",
+      "bytes": 57477,
+      "sha256": "eb9b5ad04380746e0fee0c48eff7ec95fca7c54d89605af354468fed2a0cf1b5"
+    },
+    {
+      "path": "src/engine/hubDiagnostics.ts",
+      "bytes": 13874,
+      "sha256": "5a206f5770647490799ba09f88c65874efb4916c96d254789862ca48f466f3aa"
+    },
+    {
+      "path": "src/engine/identity.ts",
+      "bytes": 71107,
+      "sha256": "eb64f7603a8b0d260391657bd507001a1f4fcbc0452bce9e51104238dde037d7"
+    },
+    {
+      "path": "src/engine/invariants.ts",
+      "bytes": 13073,
+      "sha256": "581bfbe79eb9f54a748b174f57385370ab6735445e8afe2788056de24008a078"
+    },
+    {
+      "path": "src/engine/kernel.ts",
+      "bytes": 17810,
+      "sha256": "6068478ba630f6a0ff6be72e70850ac38c322bd1dcb28243e7030eb50a2f54e8"
+    },
+    {
+      "path": "src/engine/knowledgeIO.ts",
+      "bytes": 58912,
+      "sha256": "4ff0c34567f893b56fab3a51ca4b444363c1ab6793d1bbb51a5a801e2fc4723f"
+    },
+    {
+      "path": "src/engine/livingOrganism.ts",
+      "bytes": 35462,
+      "sha256": "3a9265a8466ccd03d2020ec19fcdc250d3c4cc9366813056cbf4f65c0e4345ac"
+    },
+    {
+      "path": "src/engine/localBackdrop.ts",
+      "bytes": 14069,
+      "sha256": "675ef9a4756c4e65533eb17eb9c199bc6f393628e28dad39f8e3404af2609db9"
+    },
+    {
+      "path": "src/engine/localPlans.ts",
+      "bytes": 31147,
+      "sha256": "39278202b1daf93280e471a9d229b1f8ca2343784f840f7fa03ef5aba009fcdf"
+    },
+    {
+      "path": "src/engine/mapChatContext.ts",
+      "bytes": 112827,
+      "sha256": "1084985fec634fd200d4547eb7126514d02a5340a2859b75e413824583fd5553"
+    },
+    {
+      "path": "src/engine/mapRenderer.ts",
+      "bytes": 79273,
+      "sha256": "f557645cb926ff4ec5bc71b89ef6f16c814822f2fcd648d45857507e9310be21"
+    },
+    {
+      "path": "src/engine/math.ts",
+      "bytes": 8288,
+      "sha256": "b4aa0a4fd79c867b9aa68a70481ff1fcf3fb22aa932e023ac1c7a877e2f102da"
+    },
+    {
+      "path": "src/engine/merge.ts",
+      "bytes": 23071,
+      "sha256": "7c3254ac1a157f0159f5ef9fa4e6d0bb6842e543f65d3822dbfb6b8b5ccddad8"
+    },
+    {
+      "path": "src/engine/registry.ts",
+      "bytes": 26568,
+      "sha256": "0be90fd1eb734f6ec1e7fce81592f7cffe1e285cd30f0bba41de073641fed87e"
+    },
+    {
+      "path": "src/engine/requirements.ts",
+      "bytes": 15492,
+      "sha256": "d6dc970b6ff536cd14278fbcee1514dfa5e0df1d739e1f09022fe37446e9a2aa"
+    },
+    {
+      "path": "src/engine/scenarios.ts",
+      "bytes": 14167,
+      "sha256": "ea7a65ae4ecba1bb51b987d6f0cbe5e831e89548e6216e612f78693f5783e45d"
+    },
+    {
+      "path": "src/engine/simulation.ts",
+      "bytes": 83843,
+      "sha256": "54356cbe2e76affa2a845cee09e5ee591b56634db775b3435df9bc483c3c598f"
+    },
+    {
+      "path": "src/engine/storage.ts",
+      "bytes": 4210,
+      "sha256": "d593aaef0240e8d0e68c0f92d7660b6712bf26ed7a73bff3dcaff3fb4d47e2e2"
+    },
+    {
+      "path": "src/engine/strategy.ts",
+      "bytes": 98926,
+      "sha256": "306c26d1abcde145f5710f5bfff314efc6125313f23d70047c2eaaf7d3242ed8"
+    },
+    {
+      "path": "src/engine/terminal.ts",
+      "bytes": 79658,
+      "sha256": "82af7b66b8c7832b6e0c990c42cd1e58f2bf54e920c534187436908c9c68e1d4"
+    },
+    {
+      "path": "src/engine/terrainIntel.ts",
+      "bytes": 3404,
+      "sha256": "981eba1f43da9c4218a6d150f150f731ef3cff79ebaa1dcb7a024f2556cb722f"
+    },
+    {
+      "path": "src/engine/terrainPainter.ts",
+      "bytes": 74730,
+      "sha256": "ff05559c8c277cb2d3a05e82bf4bc9f6f5c4498b820f85eb4442a09c04e5b929"
+    },
+    {
+      "path": "src/engine/tileUnderlay.ts",
+      "bytes": 14420,
+      "sha256": "f9781abc14eee836ae3d38b574f566139fe61bcbd29551eb24fb7b73fa13bc6e"
+    },
+    {
+      "path": "src/engine/topology.ts",
+      "bytes": 7828,
+      "sha256": "aedae09134a2e263942d36aac8bf9b01a105dc2113c5be106b015dc3244fb891"
+    },
+    {
+      "path": "src/engine/types.ts",
+      "bytes": 35159,
+      "sha256": "547ab6e823771f0737564fa77bef3afca40a2d43e023cfd3b050fb09565ed1cf"
+    },
+    {
+      "path": "src/engine/voiceCompanion.ts",
+      "bytes": 7752,
+      "sha256": "424b254bdef8acb1abe388aff582725b277931ac1ac79ec2706449dee6a42992"
+    },
+    {
+      "path": "src/engine/worldManifest.ts",
+      "bytes": 50717,
+      "sha256": "30f8d4fef87d4b8e58dc689ed32dd8921cffe71ccac134c327438ae8939ec8ea"
+    },
+    {
+      "path": "src/hooks/useFloatingWindow.ts",
+      "bytes": 15407,
+      "sha256": "9cb277a1a54b04d46180f79dc8e8530a6f62860bfc6f2780d0fe2761ca7e7aea"
+    },
+    {
+      "path": "src/hooks/useWorldStore.ts",
+      "bytes": 118330,
+      "sha256": "64e2a1ee6cb88c6e20e0a757eac0826847a3bc30c53c18605ba18a84fa0ce21c"
+    },
+    {
+      "path": "src/index.css",
+      "bytes": 30539,
+      "sha256": "3b43848166e3e47a9e59477372452064eb45b0fbd2f6d2e80029e3d9c0741340"
+    },
+    {
+      "path": "src/main.tsx",
+      "bytes": 2908,
+      "sha256": "a7ee21fdb0b6317a6867781920fb6672c525c6f468c3ca3c23233ecf0c16d561"
+    },
+    {
+      "path": "src/types/world.ts",
+      "bytes": 33,
+      "sha256": "e8a232cdfa4911655101a802b2872087c6df652addd7bfdb28a7069610e84a66"
+    },
+    {
+      "path": "src/utils/geo.ts",
+      "bytes": 2883,
+      "sha256": "1b5fa2d4eb18caf6ab556f1787463f86e1df0c389540c97b2993a02c209c21ee"
+    },
+    {
+      "path": "tools/provenance_kit/cve1_hash.mjs",
+      "bytes": 3681,
+      "sha256": "1868018bd4a9e920cd17a73797c3e6fa96a64d705826e23cfa32b2e0b993d424"
+    },
+    {
+      "path": "tools/provenance_kit/stamp_repo.mjs",
+      "bytes": 20100,
+      "sha256": "4806358070732d7ce7cf093725b399e9b73678590311fce52ec70714d3f2e1a6"
+    },
+    {
+      "path": "tsconfig.json",
+      "bytes": 576,
+      "sha256": "5b4e3b64fabe154255fbbc257037ea395d3be143a734a6f5f581295394efd3b3"
+    },
+    {
+      "path": "vite.config.ts",
+      "bytes": 1845,
+      "sha256": "165cacda665e02d7386791d1d5f896208bf1d469a3ff3a511ac13aaf21e6482b"
+    }
+  ]
+}

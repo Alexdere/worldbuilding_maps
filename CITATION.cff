@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+title: "worldbuilding_maps"
+message: "If you use, benchmark, or build upon this repository, please cite it using the metadata below."
+type: software
+# Entity-style author validates cleanly on GitHub CFF 1.2.0.
+authors:
+  - name: "Alexdere"
+    alias: "Alexdere"
+    website: "https://github.com/Alexdere"
+repository-code: "https://github.com/Alexdere/worldbuilding_maps"
+url: "https://github.com/Alexdere/worldbuilding_maps"
+license: "AGPL-3.0-or-later"
+version: "0.1.0"
+date-released: "2027-01-01"
+# After enabling Zenodo and publishing a GitHub Release, uncomment and fill:
+# doi: "10.5281/zenodo.XXXXXXX"
+abstract: "maps, engines, building and playing"

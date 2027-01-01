@@ -1,0 +1,20 @@
+{
+  "title": "worldbuilding_maps",
+  "upload_type": "software",
+  "description": "maps, engines, building and playing Dual-licensed: free under GNU AGPL-3.0-or-later (LICENSE); separate commercial license available per COMMERCIAL_LICENSE.md.",
+  "creators": [
+    {
+      "name": "Alexdere"
+    }
+  ],
+  "license": "AGPL-3.0-or-later",
+  "access_right": "open",
+  "related_identifiers": [
+    {
+      "scheme": "url",
+      "identifier": "https://github.com/Alexdere/worldbuilding_maps",
+      "relation": "isSupplementTo",
+      "resource_type": "software"
+    }
+  ]
+}
