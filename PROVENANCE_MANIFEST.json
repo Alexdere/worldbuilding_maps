@@ -7,19 +7,25 @@
     "license": "AGPL-3.0-or-later",
     "version": "0.1.0",
     "repository_url": "https://github.com/Alexdere/worldbuilding_maps",
-    "doi": null
+    "doi": "10.5281/zenodo.25868399"
   },
   "git": {
     "remote_url": "https://github.com/Alexdere/worldbuilding_maps.git",
     "branch": "main",
-    "parent_commit": "f736153a682cd72204f65a896de1f0de9ae546e1",
-    "milestone_tags": []
+    "parent_commit": "f54d1a5eac07ac13bbe2ac38dda758f08869b9e6",
+    "milestone_tags": [
+      {
+        "tag": "v0.1.0",
+        "commit": "678608e3a1ad383cdb397b4b451f42e52b3a0fd0",
+        "date": "2027-01-01T13:57:58Z"
+      }
+    ]
   },
   "summary": {
-    "file_count": 203,
-    "total_bytes": 18627960
+    "file_count": 204,
+    "total_bytes": 18631142
   },
-  "content_cve1_root": "606159350bc6450125ff79e9f637be826ab8462e16c67be77f434e005018850d",
+  "content_cve1_root": "01e380bf46bbe05b8c3c51227929cc8f0710a7c0964258af62786323d95c1a45",
   "note": "content_cve1_root is a pure deterministic function of the sorted `files` inventory (excluding PROVENANCE_MANIFEST.json and detached timestamp proofs). Committing this manifest never invalidates the root.",
   "files": [
     {
@@ -79,13 +85,18 @@
     },
     {
       "path": "CITATION.cff",
-      "bytes": 675,
-      "sha256": "7e5d7b6985efc23f390f77cd121e9c5959a28ce369d38e62ef8289a36c0d0b98"
+      "bytes": 597,
+      "sha256": "c5cc9522751477885fcc1f9ecf48976f755719f6c46bb96ff8a2a45f150ebb20"
     },
     {
       "path": "COMMERCIAL_LICENSE.md",
       "bytes": 1496,
       "sha256": "104bd35ee2e6eff5c4c349c33f467de7b025d42f13423d2e9bc76f41bbe022de"
+    },
+    {
+      "path": "CONTRIBUTING.md",
+      "bytes": 1457,
+      "sha256": "6e253b99cb2af7ef89913a150fa1ee4de5b032d3ba19f30731f414835eefda9d"
     },
     {
       "path": "LICENSE",
@@ -99,8 +110,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 13225,
-      "sha256": "aaca67a9be01a1cdb1864e64c03b17ffc9c8738e6257f8c1079dd687aa363886"
+      "bytes": 13422,
+      "sha256": "e76eb74a32723eaabf50c3f846ec2a816dfb33666649bc220447bfc692e37dae"
     },
     {
       "path": "START_ATLAS_STUDIO.bat",
@@ -1024,8 +1035,8 @@
     },
     {
       "path": "tools/provenance_kit/stamp_repo.mjs",
-      "bytes": 20100,
-      "sha256": "4806358070732d7ce7cf093725b399e9b73678590311fce52ec70714d3f2e1a6"
+      "bytes": 21706,
+      "sha256": "712bfb5f1e1e68af628c00cc0e58354d191c0ed9e5401c956625e9cec72c158b"
     },
     {
       "path": "tsconfig.json",

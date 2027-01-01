@@ -1,5 +1,8 @@
 # Thrace — Year 124 Situation Studio & Atlas Hub
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25868399.svg)](https://doi.org/10.5281/zenodo.25868399)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](./LICENSE)
+
 An open, modular **worldbuilding, cartography, grand-strategy progression, and tabletop wargaming studio** built on an anti-bloat **Layer 0 Invariant Core + Headless Engines + Equippable UI Heads** architecture (**React 19**, **Vite 8**, **Tailwind CSS v4**, **TypeScript**, and **Express**).
 
 ---
